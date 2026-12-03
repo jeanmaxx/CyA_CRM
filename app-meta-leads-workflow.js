@@ -567,7 +567,9 @@
         ultimaEmpresa:get('lead-com-empresa'),
         salarioDiarioSbc:sbcField.value.trim()===''?null:Math.max(0,Number(sbcField.value)||0),
         periodo:['2026','2027'].includes(period)?period:'2026',
-        retiroEstimado:Math.max(0,Number(amountField.value)||0)
+        retiroEstimado:Math.max(0,Number(amountField.value)||0),
+        maximoReferencia:document.getElementById('lead-com-max')?.dataset.manual?Math.max(0,Number(get('lead-com-max'))||0):null,
+        honorarios:document.getElementById('lead-com-honorarios')?.dataset.manual?Math.max(0,Number(get('lead-com-honorarios'))||0):null
       };
     }
     return extras;
