@@ -50,7 +50,7 @@ function snapshot(){
  const colId=value('lead-colaborador')||l?.colaboradorId||'';
  const col=typeof store!=='undefined'?(store.colaboradores||[]).find(x=>String(x.id)===String(colId)):null;
  const sbc=positive('lead-com-sbc'),amount=positive('lead-com-retiro');
- const withdrawal=amount??0,fee=Math.min(withdrawal*.3,10000),net=withdrawal-fee,ref=(sbc??0)*30;
+ const withdrawal=amount??0,fee=value('lead-com-honorarios')!==''?Math.max(0,Number(value('lead-com-honorarios'))||0):Math.min(withdrawal*.3,10000),net=withdrawal-fee,ref=(sbc??0)*30;
  const weeksRaw=value('lead-el-semanas');
  const weeks=weeksRaw||l?.elegibilidad?.semanas||'Por confirmar';
  const label=id=>{const el=$(id);if(!el)return '';return el.selectedOptions?.[0]?.textContent?.trim()||el.value||''};
