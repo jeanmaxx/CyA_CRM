@@ -47,14 +47,24 @@
   const state=activityState(c,step.key),complete=state==='done';
   return '<button type="button" class="ca-v2-step '+(complete?'is-done':state==='skipped'?'is-skipped':'')+'" aria-label="'+esc(step.title)+' de '+esc(c.name)+': '+(complete?'completado':state==='skipped'?'pendiente anterior':'pendiente')+'" title="'+esc(step.title)+'" onclick="caV2OpenActivity(\''+esc(c.id)+'\',\''+step.key+'\')">'+(complete?'✓':state==='skipped'?'!':'○')+'</button>';
  }
- function render(){
-  const clients=items();
-  return '<section class="clients-toolbar"><div><h1>Mis clientes</h1><p>Consulta y registra cada actividad en el expediente compartido con tu asesor.</p></div></section>'+
-  '<div class="ca-v2-table-wrap" tabindex="0" role="region" aria-label="Seguimiento de clientes, desplazamiento horizontal"><table class="ca-v2-table"><thead><tr><th class="ca-v2-sticky">Cliente</th>'+
+ function isAttended(c){return c.archived===true;}
+ function renderClientTable(clients){
+  return '<div class="ca-v2-table-wrap" tabindex="0" role="region" aria-label="Seguimiento de clientes, desplazamiento horizontal"><table class="ca-v2-table"><thead><tr><th class="ca-v2-sticky">Cliente</th>'+
   steps.map(s=>'<th scope="col" title="'+esc(s.title)+'">'+esc(s.short)+'</th>').join('')+'</tr></thead><tbody>'+
   (clients.length?clients.map(c=>'<tr><th scope="row" class="ca-v2-sticky"><button type="button" class="ca-v2-client-card" onclick="caOpenClient(\''+esc(c.id)+'\')" aria-label="Abrir expediente de '+esc(c.name)+'"><strong>'+esc(c.name)+'</strong><small>'+esc(c.curp||'CURP pendiente')+'</small></button></th>'+
-    steps.map(step=>'<td>'+(c.serviceId==='retiro_desempleo'?stepButton(c,step):'<span class="ca-v2-na" title="No aplica a este servicio">—</span>')+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="13">Todavía no hay clientes asignados.</td></tr>')+
-  '</tbody></table></div><div class="ca-v2-table-legend"><span><b class="good">✓</b> Completado</span><span><b class="pending-previous">!</b> Pendiente anterior</span><span>○ Futuro</span><span>Para depósito y honorarios se registra quién realizó la verificación externa. El cobro de comisiones se controla en Finanzas.</span></div>';
+    steps.map(step=>'<td>'+(c.serviceId==='retiro_desempleo'?stepButton(c,step):'<span class="ca-v2-na" title="No aplica a este servicio">—</span>')+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="13">No hay clientes en esta sección.</td></tr>')+
+  '</tbody></table></div>';
+ }
+
+ let attendedOverride=null;
+ function render(){
+  const clients=items(),active=clients.filter(c=>!isAttended(c)),attended=clients.filter(isAttended);
+  const open=attendedOverride===null?active.length<=7:attendedOverride;
+  return '<section class="clients-toolbar"><div><h1>Mis clientes</h1><p>Consulta y registra cada actividad en el expediente compartido con tu asesor.</p></div></section>'+
+  '<div style="display:flex;justify-content:space-between;align-items:center;margin:0 0 9px;color:var(--muted);font-size:12px;font-weight:600">CLIENTES ACTIVOS <span>'+active.length+'</span></div>'+
+  renderClientTable(active)+
+  (attended.length?'<details id="ca-v2-attended" '+(open?'open':'')+' style="margin-top:16px;border-top:1px solid var(--border);padding-top:10px"><summary style="cursor:pointer;color:var(--muted);font-size:12px;font-weight:600;padding:8px 0 12px">CLIENTES ATENDIDOS ('+attended.length+')</summary>'+renderClientTable(attended)+'</details>':'')+
+  '<div class="ca-v2-table-legend"><span><b class="good">✓</b> Completado</span><span><b class="pending-previous">!</b> Pendiente anterior</span><span>○ Futuro</span><span>Para depósito y honorarios se registra quién realizó la verificación externa. El cobro de comisiones se controla en Finanzas.</span></div>';
  }
  function ensure(){
   if($('ca-v2-activity-modal'))return;
@@ -143,7 +153,11 @@
  const baseNavigate=window.navigate;
  window.navigate=function(page,silent=false){
   const output=baseNavigate(page,silent);
-  if(page==='clientes')$('page-content').innerHTML=render();
+  if(page==='clientes'){
+   $('page-content').innerHTML=render();
+   const section=$('ca-v2-attended');
+   if(section) section.querySelector('summary').addEventListener('click',()=>{attendedOverride=!section.open;});
+  }
   return output;
  };
 })();
