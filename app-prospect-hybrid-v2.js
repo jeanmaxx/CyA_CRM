@@ -186,11 +186,12 @@
   const period=$('lead-com-periodo')?.value||defaultCommercialPeriod();
   const sbc=Math.max(0,Number($('lead-com-sbc')?.value)||0);
   const amount=Math.max(0,Number($('lead-com-retiro')?.value)||0);
-  const thirty=sbc*30,fee=Math.min(amount*0.30,10000),net=amount-fee;
+  const thirty=sbc*30,feeField=$('lead-com-honorarios'),maxField=$('lead-com-max');
+  if(maxField&&!maxField.dataset.manual)maxField.value=String(commercialMax(period));
+  if(feeField&&!feeField.dataset.manual)feeField.value=String(Math.min(amount*0.30,10000));
+  const fee=Math.max(0,Number(feeField?.value)||0),net=amount-fee;
   for(const [id,value] of [
-   ['lead-com-max',commercialMoney(commercialMax(period))],
    ['lead-com-referencia',sbc>0?commercialMoney(thirty):'—'],
-   ['lead-com-honorarios',commercialMoney(fee)],
    ['lead-com-neto',commercialMoney(net)],
    ['lead-com-comparacion',thirty>0?(net/thirty).toFixed(2)+' veces':'—']
   ]){const input=$(id);if(input)input.value=value;}
@@ -213,19 +214,21 @@
     '<div class="cya-com-group"><div class="cya-com-headrow"><span class="cya-com-heading">COMPARACIÓN COMERCIAL · RETIRO ESTIMADO</span>'+
      '<label class="cya-com-period-label" for="lead-com-periodo">Periodo <select class="form-select" id="lead-com-periodo"><option value="2026">2026</option><option value="2027">2027</option></select></label></div>'+
      '<div class="cya-com-values">'+
-      '<div class="cya-com-field"><label for="lead-com-max">Máximo de referencia</label><input class="form-input" id="lead-com-max" readonly tabindex="-1"></div>'+
+      '<div class="cya-com-field"><label for="lead-com-max">Máximo de referencia</label><input class="form-input" id="lead-com-max" type="number" min="0" step="0.01" inputmode="decimal"></div>'+
       '<div class="cya-com-field"><label for="lead-com-retiro">Retiro estimado</label><input class="form-input" id="lead-com-retiro" type="number" min="0" step="0.01" inputmode="decimal"></div>'+
-      '<div class="cya-com-field"><label for="lead-com-honorarios">Honorarios</label><input class="form-input" id="lead-com-honorarios" readonly tabindex="-1"></div>'+
+      '<div class="cya-com-field"><label for="lead-com-honorarios">Honorarios</label><input class="form-input" id="lead-com-honorarios" type="number" min="0" step="0.01" inputmode="decimal"></div>'+
       '<div class="cya-com-field"><label for="lead-com-neto">Neto estimado</label><input class="form-input" id="lead-com-neto" readonly tabindex="-1"></div>'+
       '<div class="cya-com-field"><label for="lead-com-comparacion">Comparación neta</label><input class="form-input cya-com-ratio" id="lead-com-comparacion" readonly tabindex="-1"></div></div>'+
      '<p class="cya-com-note" id="cya-commercial-estimate-note"></p>'+
      '<p class="cya-com-disclaimer">Referencia de 30 días del SBC y comparación interna después de honorarios. No es un retiro garantizado; la AFORE determina el monto según la modalidad aplicable.</p></div>';
    box.addEventListener('input',event=>{
+    if(['lead-com-max','lead-com-honorarios'].includes(event.target?.id)){event.target.dataset.manual='1';updateCommercial();}
     if(event.target?.id==='lead-com-sbc'||event.target?.id==='lead-com-retiro')updateCommercial();
    });
    box.addEventListener('change',event=>{
     if(event.target?.id==='lead-com-periodo'){
      // Changing the scenario year resets ONLY the commercial estimate.
+     delete $('lead-com-max').dataset.manual;delete $('lead-com-honorarios').dataset.manual;
      const amount=$('lead-com-retiro');if(amount)amount.value=String(commercialMax(event.target.value));
      updateCommercial();
     }
@@ -240,6 +243,7 @@
    $('lead-com-empresa').value=String(saved.ultimaEmpresa||'');
    $('lead-com-sbc').value=saved.salarioDiarioSbc==null?'':String(saved.salarioDiarioSbc);
    $('lead-com-retiro').value=String(saved.retiroEstimado??commercialMax(period));
+   for(const [id,val] of [['lead-com-max',saved.maximoReferencia],['lead-com-honorarios',saved.honorarios]]){const field=$(id);delete field.dataset.manual;if(val!=null){field.value=String(val);field.dataset.manual='1';}}
    box.dataset.loadedLead=key;
   }
   box.hidden=($('lead-servicio')?.value||'retiro_desempleo')!=='retiro_desempleo';
