@@ -952,7 +952,7 @@ function previewCalculo(){
   const colSugerida=monto>=35193?2000:redondearMoneda(calc.comision/2);
   const honField=document.getElementById('fc-honorarios');
   const commissionField=document.getElementById('fc-comision');
-  const editedHonorarios=tarifaActiva&&(editingId||honField?.dataset.cyaManual)&&honField?.value!==''&&Number.isFinite(Number(honField.value));
+  const editedHonorarios=(editingId||honField?.dataset.cyaManual)&&honField?.value!==''&&Number.isFinite(Number(honField.value));
   const editedCommission=tarifaActiva&&(editingId||commissionField?.dataset.cyaManual)&&commissionField?.value!==''&&Number.isFinite(Number(commissionField.value));
   const honShown=editedHonorarios?Number(honField.value):calc.honorarios;
   const commissionShown=editedCommission?Number(commissionField.value):calc.comision;
