@@ -875,7 +875,7 @@ function colaboradorDeCliente(cliente){
 // solo aplica a importes automáticos a menos de $10 del total exacto esperado.
 function comisionCompartidaPorConciliar(cliente){
   const colaborador=colaboradorDeCliente(cliente);
-  if(cliente?.crmReasignacionComercial===true||cliente?.tarifaComisionesVersion==='2026-11'||!colaborador||cliente?.comisionManual===true) return null;
+  if(cliente?.crmReasignacionComercial===true||cliente?.finanzasUnificadasV1===true||cliente?.tarifaComisionesVersion==='2026-11'||!colaborador||cliente?.comisionManual===true) return null;
   const porcentaje=porcentajeComisionColaborador(cliente,colaborador);
   if(porcentaje<=0||porcentaje>=1) return null;
   const actual=tieneMontoFinanciero(cliente?.comision)?Number(cliente.comision):Number(cliente?.comisionCalc||0);
@@ -898,11 +898,11 @@ function comisionDelColaborador(cliente,colaborador){
   // Las comisiones operativas se pagan en pesos completos; así no se generan
   // centavos artificiales al repartir un porcentaje.
   const importe=comisionEfectiva(cliente)*porcentajeComisionColaborador(cliente,colaborador);
-  return cliente?.tarifaComisionesVersion==='2026-11'?redondearMoneda(importe):Math.round(importe);
+  return (cliente?.tarifaComisionesVersion==='2026-11'||cliente?.finanzasUnificadasV1===true)?redondearMoneda(importe):Math.round(importe);
 }
 
 function comisionDelAsesor(cliente,colaborador){
-  return cliente?.tarifaComisionesVersion==='2026-11'
+  return cliente?.tarifaComisionesVersion==='2026-11'||cliente?.finanzasUnificadasV1===true
     ? redondearMoneda(comisionEfectiva(cliente)-comisionDelColaborador(cliente,colaborador))
     : Math.round(comisionEfectiva(cliente))-comisionDelColaborador(cliente,colaborador);
 }

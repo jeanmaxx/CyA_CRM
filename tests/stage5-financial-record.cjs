@@ -92,7 +92,7 @@ async function run(){
    const res=await rpc('pending',pending.updated_at,{montoRetiro:32200.05,honorarios:8500,comision:4000,colPct:0,maximoReferencia:37000});
    equal(res.changed,true);equal(res.id,'pending');equal(res.payload.montoAfore,32200.05);
    equal(res.payload.montoRetiro,32200.05);equal(res.payload.honorarios,8500);equal(res.payload.comision,4000);
-   equal(res.payload.colPct,0);equal(res.payload.comisionManual,true);equal(res.payload.estadoPago,'Pendiente');
+   equal(res.payload.colPct,0);equal(res.payload.comisionManual,true);equal(res.payload.finanzasUnificadasV1,true);equal(res.payload.estadoPago,'Pendiente');
    equal(res.payload.honorariosCalc,10000);equal(res.payload.historialContratos,p.historialContratos);
    equal(res.payload.historial.at(-1).finanzas.anterior.honorarios,10000);
    equal(res.payload.historial.at(-1).finanzas.nuevo.honorarios,8500);

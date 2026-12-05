@@ -19,7 +19,7 @@ create or replace function public.crm_update_client_financial_record(
 declare
   org uuid:=public.current_org_id(); actor uuid:=auth.uid(); app_role text:=public.current_app_role();
   c public.clients%rowtype; p jsonb; next_payload jsonb; change record;
-  prior jsonb:='{}'; updated jsonb:='{}'; saved jsonb; val numeric;
+  prior jsonb:='{}'; updated jsonb:='{}'; saved jsonb; val numeric; split_text text; unified_split boolean;
   reason text:=btrim(coalesce(p_reason,''));
 begin
   if not coalesce(public.crm_financial_record_enabled(),false) then
@@ -71,7 +71,21 @@ begin
   if updated='{}'::jsonb then
     return jsonb_build_object('changed',false,'id',c.id,'updated_at',c.updated_at);
   end if;
-  next_payload:=p||updated||jsonb_build_object('finanzasConfiguradas',true,
+  -- Freeze the known collaborator percentage for this explicit edit, so the
+  -- portal and CRM use the same split even if the collaborator's defaults change.
+  unified_split:=(updated?'comision' or updated?'colPct' or coalesce(p->'finanzasUnificadasV1'='true'::jsonb,false));
+  if unified_split and c.collaborator_id is not null and not (updated?'colPct')
+     and coalesce(p->>'colPct','') !~ '^[0-9]{1,3}(\.[0-9]{1,2})?$' then
+    select col.payload->>'pctComision' into split_text
+      from public.collaborators col where col.organization_id=org and col.id=c.collaborator_id;
+    val:=50;
+    if split_text ~ '^[0-9]{1,3}(\.[0-9]{1,2})?$' then
+      if split_text::numeric between 0 and 100 then val:=split_text::numeric; end if;
+    end if;
+    prior:=prior||jsonb_build_object('colPct',p->'colPct');
+    updated:=updated||jsonb_build_object('colPct',val);
+  end if;
+  next_payload:=p||updated||jsonb_build_object('finanzasConfiguradas',true,'finanzasUnificadasV1',unified_split,
     'historial',(case when jsonb_typeof(p->'historial')='array' then p->'historial' else '[]'::jsonb end)||
       jsonb_build_array(jsonb_build_object(
         'tipo','finanzas','texto','Registro financiero actualizado: '||reason,
@@ -103,7 +117,7 @@ begin
   if before_pay !~ pattern then return new; end if;
   after_pay:=lower(btrim(translate(coalesce(new.payload->>'estadoPago',''),'ÁÉÍÓÚáéíóú','AEIOUaeiou')));
   if after_pay !~ pattern then raise exception 'Un pago confirmado no puede volverse pendiente por edición ordinaria.' using errcode='42501'; end if;
-  foreach k in array array['montoAfore','montoRetiro','honorarios','comision','colPct','honorariosCalc','comisionCalc','comisionManual']
+  foreach k in array array['montoAfore','montoRetiro','honorarios','comision','colPct','honorariosCalc','comisionCalc','comisionManual','finanzasUnificadasV1']
   loop
     if nullif(old.payload->>k,'') is distinct from nullif(new.payload->>k,'') then
       raise exception 'Los importes de un pago confirmado requieren una corrección financiera explícita.' using errcode='42501';

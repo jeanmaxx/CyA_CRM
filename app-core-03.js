@@ -649,6 +649,7 @@ function renderFinanzas(){
     <div class="finance-view-selector">${getSelectorVistaHTML(true)}</div>
   </div>
 
+  ${window.CyaClientFinancialRecord?.finder(clientesVisibles())||''}
   <div class="kpi-grid finance-kpis">
     <div class="kpi-card kpi-accent-green">
       <div class="kpi-label">Total cobrado</div>

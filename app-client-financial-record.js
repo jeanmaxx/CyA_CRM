@@ -54,6 +54,17 @@
  }
  const launcher=(c,label='Editar importes')=>allowed(c)&&!blocked(c)
    ?'<button type="button" class="btn" data-cya-financial-record="'+esc(c.id)+'">'+esc(label)+'</button>':'';
+ function finder(clients){
+   if(!enabled())return '';
+   const editable=clients.filter(c=>allowed(c)&&!blocked(c));
+   if(!editable.length)return '';
+   return '<details class="card" data-cya-financial-finder style="padding:12px;margin:0 0 12px">'+
+     '<summary class="card-title">Editar importes por cliente</summary>'+
+     '<label class="form-label">Buscar por nombre <input class="form-input" type="search" autocomplete="off" data-cya-financial-query></label>'+
+     '<div role="list" style="max-height:240px;overflow:auto">'+[...editable].sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||''),'es'))
+        .map(c=>'<div role="listitem" data-cya-financial-result>'+launcher(c,c.nombre||'Cliente')+'</div>').join('')+'</div>'+
+     '<p role="status" data-cya-financial-empty hidden>No hay coincidencias.</p></details>';
+ }
  function summary(c){
    const f=read(c);
    return '<div class="info-rows"><div class="info-row"><span class="ir-label">Retiro / Honorarios / Neto estimado</span><span class="ir-value">'+
@@ -62,7 +73,17 @@
      '<div class="info-row"><span class="ir-label">Empresa / Asesor / Colaborador</span><span class="ir-value">'+
      esc([f.empresa,f.asesor,f.colaborador].map(money).join(' / '))+'</span></div></div>';
  }
- const financialKeys=['montoAfore','montoRetiro','honorarios','comision','colPct','honorariosCalc','comisionCalc','comisionManual','finanzasConfiguradas','maximoReferencia'];
+ function history(h){
+   if(h?.origen!=='registro_financiero'||!h.finanzas?.nuevo)return '';
+   const prior=h.finanzas.anterior||{};
+   const actor=(store.asesores||[]).find(a=>String(a.id)===String(h.usuarioId));
+   const change=Object.keys(fields).filter(k=>Object.hasOwn(h.finanzas.nuevo,k)).map(k=>{
+     const display=x=>k==='colPct'?(value(x)===null?'—':String(value(x))+'%'):money(value(x));
+     return '<li>'+esc(fields[k].label+': '+display(prior[k])+' → '+display(h.finanzas.nuevo[k]))+'</li>';
+   }).join('');
+   return '<ul>'+change+'</ul>'+(actor?.nombre?'<div class="td-muted">Por '+esc(actor.nombre)+'</div>':'');
+ }
+ const financialKeys=['montoAfore','montoRetiro','honorarios','comision','colPct','honorariosCalc','comisionCalc','comisionManual','finanzasConfiguradas','finanzasUnificadasV1','maximoReferencia'];
  function preserve(before,after){
    if(!before)return;
    for(const key of financialKeys)if(Object.hasOwn(before,key))after[key]=before[key];else delete after[key];
@@ -142,9 +163,18 @@
    };
    w.document.body.append(dlg);dlg.showModal();
  }
+ w.document.addEventListener('input',e=>{
+   if(!e.target.matches?.('[data-cya-financial-query]'))return;
+   const root=e.target.closest('[data-cya-financial-finder]'),norm=x=>String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
+   const term=norm(e.target.value);let hits=0;
+   for(const row of root.querySelectorAll('[data-cya-financial-result]')){
+     row.hidden=!norm(row.textContent).includes(term);if(!row.hidden)hits++;
+   }
+   root.querySelector('[data-cya-financial-empty]').hidden=hits!==0;
+ });
  w.document.addEventListener('click',e=>{
    const button=e.target.closest?.('[data-cya-financial-record]');if(!button)return;
    e.preventDefault();e.stopPropagation();open(button.dataset.cyaFinancialRecord);
  },true);
- w.CyaClientFinancialRecord={fields,read,paid,blocked,parseChange,money,enabled,allowed,load,clear,launcher,summary,preserve,offerQuotation,open};
+ w.CyaClientFinancialRecord={fields,read,paid,blocked,parseChange,money,enabled,allowed,load,clear,launcher,finder,summary,history,preserve,offerQuotation,open};
 })(window);
