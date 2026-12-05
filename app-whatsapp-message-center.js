@@ -458,6 +458,10 @@
     selectionSuggested=!validGroup;
     currentGroupKey=validGroup?groupKey:(type==='client'?recommendedClientGroup(contact):recommendedGroup(contact));
     currentMessageIndex=0;
+    if(archivedMessageMode&&type==='lead'&&currentGroupKey==='retiro_5'&&contact.causaArchivoId==='retiro_5_cuestionario'){
+      const questionnaireIndex=currentTemplates().findIndex(template=>template.id==='pl_wa_retiro_5_cuestionario');
+      if(questionnaireIndex>=0)currentMessageIndex=questionnaireIndex;
+    }
     currentDrafts=Object.create(null);
     const person=document.getElementById('cya-wa-center-person');
     const phone=normalizePhone(type==='client'?contact.telefono:(String(currentLead()?.id)===String(contact?.id)?(document.getElementById('lead-tel')?.value||contact.telefono):contact.telefono));
@@ -479,9 +483,8 @@
   window.cyaAbrirWhatsAppArchivado=function(leadId,groupKey){
     const lead=leadById(leadId);
     if(!lead){showToast?.('No se encontró el prospecto archivado','warn');return false;}
-    openContactCenter('lead',lead,groupKey);
     archivedMessageMode=true;
-    renderSelectedGroup();
+    openContactCenter('lead',lead,groupKey);
     return true;
   };
 

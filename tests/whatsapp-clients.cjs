@@ -116,6 +116,24 @@ store.clientes[0].etapasOperativasV2={honorarios:{done:true,verifiedExternally:t
 window.cyaAbrirWhatsAppCliente();
 assert.match(fields['cya-wa-block-list'].innerHTML,/Han transcurrido 20 días/,'External fee verification is not paid status');
 window.cyaCerrarCentroMensajesWhatsApp();
+// The archived reason, not a guessed date, selects the default editable message.
+const archiveLead=store.leads[0];
+const openedBeforeArchive=opened.length;
+const activeArchiveTemplate=()=>fields['cya-wa-block-list'].innerHTML.match(/data-cya-wa-part="(\d+)" aria-pressed="true"/)?.[1];
+Object.assign(archiveLead,{estado:'archivado',causaArchivoId:'retiro_5_cuestionario',causaArchivo:'Retiro menor a 5 años · Cuestionario'});
+const unverified=JSON.stringify(archiveLead);
+assert.equal(window.cyaAbrirWhatsAppArchivado(archiveLead.id,'retiro_5'),true);
+assert.equal(activeArchiveTemplate(),'1','Questionnaire archive selects the self-reported template first');
+assert.match(fields['cya-wa-block-list'].innerHTML,/Al revisar las respuestas que nos compartiste en el cuestionario/);
+assert.equal(JSON.stringify(archiveLead),unverified,'Opening WhatsApp does not change the unverified record');
+window.cyaSeleccionarMensajeWhatsApp(0);
+assert.equal(activeArchiveTemplate(),'0','The standard template remains manually selectable');
+window.cyaCerrarCentroMensajesWhatsApp();
+Object.assign(archiveLead,{causaArchivoId:'retiro_menos_5',causaArchivo:'Retiró hace menos de 5 años',fechaUltimoRetiro:'2025-02-12'});
+assert.equal(window.cyaAbrirWhatsAppArchivado(archiveLead.id,'retiro_5'),true);
+assert.equal(activeArchiveTemplate(),'0','Verified withdrawal keeps its usual template');
+assert.equal(opened.length,openedBeforeArchive,'Opening archived message previews never opens WhatsApp or sends a message');
+window.cyaCerrarCentroMensajesWhatsApp();
 const waSource=fs.readFileSync('app-whatsapp-message-center.js','utf8');
 assert.match(waSource,/class="cya-wa-nav"/,'navigation is grouped in the wide top area');
 assert.match(waSource,/grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/,'Six category buttons per desktop row');
