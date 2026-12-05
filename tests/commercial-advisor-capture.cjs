@@ -95,6 +95,7 @@ async function runTest(){
   const savedBefore=run('store.leads.length');
   run('openModalLead()');val('lead-nombre','PROSPECTO FICTICIO');
   assert.equal(by('lead-asesor').value,'');
+  assert.match([...by('lead-asesor').options].find(x=>x.value===AD).textContent,/Municipio A, Estado A/);
   await run('guardarLead()');
   assert.equal(run('store.leads.length'),savedBefore,'Director cannot save without choosing advisor');
   select('lead-asesor',AD);assert.deepEqual([...by('lead-colaborador').options].map(x=>x.value),['','col-a']);

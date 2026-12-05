@@ -225,7 +225,9 @@ function install(w){
    host.innerHTML='<label class="form-label" for="'+p.select+'">Asesor responsable <span>*</span></label>'+
    '<select class="form-select" required id="'+p.select+'" '+(current.phase!=='ready'?'disabled':'')+'>'+
    '<option value="">Selecciona un asesor</option>'+list.map(d=>'<option value="'+safe(d.id)+'">'+
-   safe(d.name)+(d.profileId?'':' · Sin cuenta')+'</option>').join('')+'</select>'+
+   safe(d.name)+([d.municipality,d.stateName].filter(Boolean).length?
+    ' · '+safe([d.municipality,d.stateName].filter(Boolean).join(', ')):'')+
+   (d.profileId?'':' · Sin cuenta')+'</option>').join('')+'</select>'+
    '<div class="form-helper">'+safe(current.phase==='error'?'No se pudo consultar el directorio; no se usará una asignación automática.':
     current.phase==='loading'?'Consultando directorio…':'El asesor se elige al capturar; no se toma automáticamente de Vista Director.')+'</div>';
    const sel=byId(p.select);sel.value=list.some(d=>d.id===selected)?selected:'';
