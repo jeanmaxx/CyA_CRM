@@ -13,7 +13,7 @@ function renderPage(page){
   else if(page==='contratos')   el.innerHTML=renderContratos();
   else if(page==='agenda')      el.innerHTML=renderAgenda();
   else if(page==='plantillas')  el.innerHTML=renderPlantillas();
-  else if(page==='asesores')    el.innerHTML=renderAsesores();
+  else if(page==='asesores')    el.innerHTML=window.CyaCommercialDirectory?.renderWorkspace(renderAsesores)??renderAsesores();
   else if(page==='colaboradores') el.innerHTML=renderColaboradores();
   else                          el.innerHTML=renderComingSoon(page);
   if(page==='cuenta') el.innerHTML=renderMiCuenta();

@@ -7,8 +7,8 @@ let leadEligibilityService='';
 const AFORE_OPTIONS=['Azteca','Banamex','Inbursa','Invercap','PensionISSSTE','Principal','Profuturo','SURA','XXI Banorte'];
 const esc=v=>escapeHTMLBasico(String(v??''));
 function canBootstrapTechnicalAdmin(){
-  const profiles=(store.asesores||[]).filter(a=>a.cloudUser&&a.activo!==false);
-  const first=profiles.filter(a=>a.rol==='admin').sort((a,b)=>String(a.fechaAlta).localeCompare(String(b.fechaAlta))||a.id.localeCompare(b.id))[0];
+  const profiles=(store.asesores||[]).filter(a=>a.cloudUser);
+  const first=profiles.filter(a=>a.rol==='admin'&&a.activo!==false).sort((a,b)=>String(a.fechaAlta).localeCompare(String(b.fechaAlta))||a.id.localeCompare(b.id))[0];
   return Boolean(sesionActiva&&first?.id===sesionActiva.id&&!profiles.some(a=>a.rol==='tech_admin'));
 }
 function renderMiCuenta(){
@@ -22,8 +22,7 @@ function renderMiCuenta(){
 }
 function abrirAltaTecnica(){
   if(!canBootstrapTechnicalAdmin()) return;
-  openModalAsesor();technicalBootstrapMode=true;
-  document.getElementById('modal-asesor-title').textContent='Crear administrador técnico';
+  openTechnicalAdvisorModal();
   setVal('as-nombres','Administrador');setVal('as-apellidos','Técnico');setVal('as-rol','tech_admin');
   document.getElementById('as-rol').disabled=true;setVal('as-activo','true');document.getElementById('as-activo').disabled=true;
   document.getElementById('asesor-foto-preview').parentElement.hidden=true;
@@ -62,9 +61,25 @@ updateRolUI=function(){
   const badge=document.getElementById('sidebar-rol-badge');if(badge) badge.textContent=isTechnicalAdmin()?'Admin técnico':sesionActiva.rol==='admin'?'Admin':'Asesor';
 };
 const originalOpenAsesor=openModalAsesor;
+function showAdvisorAccountModal(id,bootstrap){
+  technicalBootstrapMode=bootstrap;
+  originalOpenAsesor(id);
+  const technicalOption=document.querySelector('#as-rol option[value=tech_admin]');
+  const existingTechnical=id&&store.asesores.find(a=>a.id===id)?.rol==='tech_admin';
+  if(technicalOption){technicalOption.hidden=!bootstrap&&!existingTechnical;technicalOption.disabled=!bootstrap&&!existingTechnical;}
+  document.getElementById('as-rol').disabled=bootstrap||Boolean(existingTechnical);
+  document.getElementById('as-activo').disabled=bootstrap;
+  document.getElementById('as-btn-eliminar').hidden=bootstrap;
+  document.getElementById('asesor-foto-preview').parentElement.hidden=bootstrap;
+}
+function openTechnicalAdvisorModal(){
+  if(!canBootstrapTechnicalAdmin())return;
+  showAdvisorAccountModal(null,true);
+  document.getElementById('modal-asesor-title').textContent='Crear administrador técnico';
+}
 openModalAsesor=function(id){
-  if(!isAdmin()&&!canBootstrapTechnicalAdmin()) return showToast('Acceso reservado al administrador técnico','warn');
-  technicalBootstrapMode=false;originalOpenAsesor(id);document.getElementById('as-rol').disabled=false;document.getElementById('as-activo').disabled=false;document.getElementById('asesor-foto-preview').parentElement.hidden=false;
+  if(!isTechnicalAdmin()) return showToast('Acceso reservado al administrador técnico','warn');
+  showAdvisorAccountModal(id,false);
 };
 const originalActualizarLogo=actualizarLogoSidebar;
 actualizarLogoSidebar=function(){originalActualizarLogo();if(!store.configuracion.logo_empresa){const el=document.getElementById('login-logo-wrap');if(el) el.innerHTML='<img src="/assets/brand/cya-logo-dark.svg?v=20260919-brand-clean1" alt="Casillas & Asociados" style="width:100%;height:100%;object-fit:contain;background:transparent;">';}};

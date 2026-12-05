@@ -477,6 +477,7 @@ function poblarSelectColaborador(){
     if(col) setVal('fc-col-pct',col.pctComision||50);
     else setVal('fc-col-pct','');
   };
+  window.CyaCommercialDirectory?.populateCollaborators('client',{keep:true});
 }
 
 // ==================== LEADS / PROSPECTOS ====================
@@ -753,6 +754,7 @@ function openModalLead(id){
   if(btnEliminar) btnEliminar.style.display=id?'':'none';
   if(btnConvertir) btnConvertir.style.display=id&&l?.estado==='aprobado'?'':'none';
   document.getElementById('modal-lead').classList.add('open');
+  window.CyaCommercialDirectory?.mountCapture('lead',{record:l});
 }
 
 function onLeadServicioChange(){
@@ -771,17 +773,21 @@ function guardarLead(){
   const curp=getVal('lead-curp').toUpperCase();
   const validacion=validarCurpEstructura(curp,nombre);
   const leadAnterior=editingLeadId?store.leads.find(l=>l.id===editingLeadId):null;
+  const commercial=window.CyaCommercialDirectory?.selection('lead',{record:leadAnterior,expectsOrigin:Boolean(editingLeadId&&!leadAnterior)});
+  if(commercial&&!commercial.ok)return false;
+
   const lead={
     id:editingLeadId||'lead_'+Date.now(),
     nombre, telefono:getVal('lead-tel'), curp,
     servicio:getVal('lead-servicio')||'retiro_desempleo',
     estado:getVal('lead-estado')||'semanas',
-    colaboradorId:getVal('lead-colaborador')||null,
+    colaboradorId:commercial?commercial.collaboratorId:(getVal('lead-colaborador')||null),
     notas:getVal('lead-notas'),
     elegibilidad:{...recogerElegibilidadLead(),fechaRetiro:fechaRetiroElegibilidad},
     curpAdvertencias:validacion.errores,
     fechaInicio:leadAnterior?.fechaInicio||new Date().toISOString(),
-    asesorId:leadAnterior?.asesorId||asesorDestinoVista(),
+    asesorId:commercial?commercial.advisorId:(leadAnterior?.asesorId||asesorDestinoVista()),
+    ...(commercial?.commercialAdvisorId?{asesorComercialId:commercial.commercialAdvisorId,...(commercial.advisorName?{asesorNombre:commercial.advisorName}:{})}:{}),
   };
   if(editingLeadId){
     const idx=store.leads.findIndex(l=>l.id===editingLeadId);

@@ -75,7 +75,7 @@
     return `<article class="cya-person-row ${expanded?'is-expanded':''}">
       <div class="cya-person-main">
         <div class="cya-person-identity">${advisorAvatar(advisor)}<div class="cya-person-copy"><div class="cya-person-name-line"><strong>${safe(advisor.nombre)}</strong><span class="cya-role-chip ${roleClass(advisor)}">${safe(roleLabel(advisor))}</span><span class="cya-status-dot ${active?'is-active':'is-inactive'}">${active?'Activo':'Inactivo'}</span></div><div class="cya-person-meta">${safe(location)} · Alta: ${safe(joined)}</div></div></div>
-        <div class="cya-person-actions"><button class="btn" type="button" onclick="cyaTogglePersonalCollaborators('${safe(advisor.id)}')">${expanded?'Ocultar':'Colaboradores'} <span class="cya-action-count">${collaborators}</span></button><button class="btn btn-icon" type="button" onclick="cyaEditarPersonal('${safe(advisor.id)}')" title="Editar">✎</button></div>
+        <div class="cya-person-actions"><button class="btn" type="button" onclick="cyaTogglePersonalCollaborators('${safe(advisor.id)}')">${expanded?'Ocultar':'Colaboradores'} <span class="cya-action-count">${collaborators}</span></button>${isTechnicalAdmin()?`<button class="btn btn-icon" type="button" onclick="cyaEditarPersonal('${safe(advisor.id)}')" title="Editar acceso">✎</button>`:''}</div>
       </div>
       ${expanded?collaboratorPanel(advisor):''}
     </article>`;
@@ -88,7 +88,7 @@
       return String(a.nombre||'').localeCompare(String(b.nombre||''),'es');
     });
     return `<div class="cya-personnel-page">
-      <div class="module-toolbar cya-personnel-toolbar"><div><div class="section-title">Personal</div><div class="section-sub">Usuarios, roles, oficinas y colaboradores del equipo</div></div><button class="btn btn-primary" type="button" onclick="cyaNuevoPersonal()">+ Nuevo asesor</button></div>
+      <div class="module-toolbar cya-personnel-toolbar"><div><div class="section-title">Personal</div><div class="section-sub">Usuarios, roles, oficinas y colaboradores del equipo</div></div>${isTechnicalAdmin()?'<button class="btn btn-primary" type="button" onclick="cyaNuevoPersonal()">+ Usuario con acceso</button>':'<span class="form-helper">Los accesos los gestiona el administrador técnico.</span>'}</div>
       <section class="card cya-fold-card">
         <button class="cya-fold-head" type="button" onclick="cyaTogglePersonnelList()" aria-expanded="${personalOpen}"><span><b>${personalOpen?'▾':'▸'}</b><span><strong>Personal</strong><small>${advisors.length} usuario${advisors.length===1?'':'s'} registrado${advisors.length===1?'':'s'}</small></span></span><span class="cya-fold-hint">${personalOpen?'Minimizar':'Mostrar'}</span></button>
         ${personalOpen?`<div class="cya-fold-body cya-person-list">${advisors.length?advisors.map(personRow).join(''):'<div class="cya-person-empty">No hay personal registrado.</div>'}</div>`:''}
@@ -96,10 +96,11 @@
     </div>`;
   }
 
-  function advisorOpportunityMetrics(advisorId){
+  function advisorOpportunityMetrics(advisor){
+    const belongs=row=>advisor.sinCuenta?row.asesorComercialId===advisor.id:row.asesorId===advisor.id;
     const convertedLead=lead=>lead?.causaArchivoId==='convertido_cliente'||lead?.causaArchivo==='Convertido a cliente';
-    const prospects=(store.leads||[]).filter(lead=>lead.asesorId===advisorId&&!convertedLead(lead));
-    const clients=(store.clientes||[]).filter(client=>client.asesorId===advisorId);
+    const prospects=(store.leads||[]).filter(lead=>belongs(lead)&&!convertedLead(lead));
+    const clients=(store.clientes||[]).filter(client=>belongs(client));
     const opportunities=[...prospects,...clients];
     const fromCollaborators=opportunities.filter(item=>Boolean(item.colaboradorId)).length;
     const active=clients.filter(c=>c.etapa!=='concluido').length;
@@ -110,12 +111,13 @@
 
   function performanceTable(){
     const advisors=(store.asesores||[]).filter(a=>String(a.rol||a.role||'')!=='tech_admin');
+    advisors.push(...(window.CyaCommercialDirectory?.unlinkedForPerformance()||[]));
     return `<div class="cya-advisor-table-wrap"><table class="cya-advisor-table">
       <thead><tr><th>Asesor</th><th>Oportunidades</th><th>De colaboradores</th><th>Directos</th><th>Clientes</th><th>Activos</th><th>Concluidos</th><th>Comisiones</th><th>Efectividad</th></tr></thead>
       <tbody>${advisors.map(advisor=>{
-        const m=advisorOpportunityMetrics(advisor.id);
-        const conversion=metricasConversion({asesorId:advisor.id});
-        return `<tr><td><div class="cya-advisor-name">${advisorAvatar(advisor,true)}<span><strong>${safe(advisor.nombre)}</strong>${advisor.activo===false?'<small>Inactivo</small>':''}</span></div></td><td>${m.opportunities}</td><td>${m.fromCollaborators}</td><td>${m.direct}</td><td>${m.clients}</td><td>${m.active}</td><td>${m.concluded}</td><td class="money-collected">${safe(fmt(m.commissions))}</td><td><div class="cya-effectiveness"><span class="cya-effectiveness-track"><i style="width:${Math.min(100,Math.max(0,conversion.tasa))}%"></i></span><strong>${safe(formatoTasaConversion(conversion.tasa))}</strong></div></td></tr>`;
+        const m=advisorOpportunityMetrics(advisor);
+        const conversion=advisor.sinCuenta?{tasa:m.opportunities?Math.round(m.clients/m.opportunities*1000)/10:0}:metricasConversion({asesorId:advisor.id});
+        return `<tr><td><div class="cya-advisor-name">${advisorAvatar(advisor,true)}<span><strong>${safe(advisor.nombre)}</strong>${advisor.sinCuenta?'<small>Sin cuenta</small>':''}${advisor.activo===false?'<small>Inactivo</small>':''}</span></div></td><td>${m.opportunities}</td><td>${m.fromCollaborators}</td><td>${m.direct}</td><td>${m.clients}</td><td>${m.active}</td><td>${m.concluded}</td><td class="money-collected">${safe(fmt(m.commissions))}</td><td><div class="cya-effectiveness"><span class="cya-effectiveness-track"><i style="width:${Math.min(100,Math.max(0,conversion.tasa))}%"></i></span><strong>${safe(formatoTasaConversion(conversion.tasa))}</strong></div></td></tr>`;
       }).join('')}</tbody>
     </table></div>`;
   }

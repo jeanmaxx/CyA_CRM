@@ -17,6 +17,7 @@ const cloudDefaults = {
   servicios: SERVICIOS_DEFAULT.map(s => ({...s})),
 };
 let cloudReady = false;
+let cloudCommercialStage2Enabled = false;
 let cloudSyncTimer = null;
 let cloudSyncRunning = false;
 let cloudSyncPending = false;
@@ -230,6 +231,7 @@ async function cloudLoadStore(){
       ...cloudCleanObject(r.payload || {}),
       id:r.id,nombre:r.name,telefono:r.phone || '',curp:r.curp || '',
       servicio:r.service_id || '',etapa:r.stage,asesorId:resolvedAdvisorId(r.advisor_id,r.legacy_advisor_id),
+      ...(r.commercial_advisor_id?{asesorComercialId:r.commercial_advisor_id}:{}),
       colaboradorId:r.collaborator_id || null,archivado:r.archived,descartado:r.discarded,
       fechaRegistro:(r.payload || {}).fechaRegistro || r.created_at,
       fechaCaptura:(r.payload || {}).fechaCaptura || r.created_at,
@@ -240,6 +242,7 @@ async function cloudLoadStore(){
       servicio:r.service_id || '',estado:r.status,archivoTipo:r.archive_type || null,
       fechaCaptura:(r.payload || {}).fechaCaptura || r.created_at,
       fechaRecontacto:r.recontact_date || null,asesorId:resolvedAdvisorId(r.advisor_id,r.legacy_advisor_id),
+      ...(r.commercial_advisor_id?{asesorComercialId:r.commercial_advisor_id}:{}),
       colaboradorId:r.collaborator_id || null,
     })),
     agenda:events.map(r=>({
@@ -344,7 +347,7 @@ async function cloudSyncProfiles(){
   for(const a of profiles){
     const {error}=await supabaseClient.from('profiles').update({
       full_name:asesorNombreCompleto(a)||'Asesor',given_names:asesorNombres(a)||null,surnames:asesorApellidos(a)||null,
-      city:a.ciudad || null,active:a.activo !== false,
+      city:a.ciudad || null,
     }).eq('id',a.id);
     if(error) throw new Error(`profiles: ${error.message}`);
   }
@@ -529,6 +532,13 @@ async function cloudEnterSession(session){
       const canonical='/app/'+authenticatedSlug+'/';
       if(window.location.pathname!==canonical)window.history.replaceState({},'',canonical);
     }
+    cloudCommercialStage2Enabled=false;
+    if(authenticatedSlug==='casillas-asociados'){
+      try{
+        const flag=await supabaseClient.rpc('crm_commercial_stage2_enabled');
+        cloudCommercialStage2Enabled=!flag.error&&flag.data===true;
+      }catch(_){ /* Continue with the legacy workflow. */ }
+    }
     const loadState=await cloudLoadStore();
     const profile=store.asesores.find(a=>a.id===session.user.id);
     if(!profile || profile.activo===false) throw new Error('El perfil no está activo');
@@ -558,6 +568,8 @@ mostrarLogin=cloudPrepareLogin;
 verificarLoginPin=cloudLogin;
 volverLoginGrid=cloudPrepareLogin;
 cerrarSesion=async function(){
+  cloudCommercialStage2Enabled=false;
+  window.CyaCommercialDirectory?.forget();
   window.cyaAdvertisingForget?.();
   cloudReady=false;
   await supabaseClient.auth.signOut();
@@ -590,7 +602,7 @@ async function cloudInvokeAdvisor(body){
 }
 
 guardarAsesor=async function(){
-  if(!isAdmin() && !(technicalBootstrapMode&&canBootstrapTechnicalAdmin())) return showToast('Acceso reservado al administrador técnico','warn');
+  if(!isTechnicalAdmin() && !(technicalBootstrapMode&&canBootstrapTechnicalAdmin())) return showToast('Acceso reservado al administrador técnico','warn');
   const nombres=capitalizarNombre(getVal('as-nombres'));
   const apellidos=capitalizarNombre(getVal('as-apellidos'));
   const nombre=[nombres,apellidos].filter(Boolean).join(' ');
@@ -643,6 +655,7 @@ guardarAsesor=async function(){
 };
 
 eliminarAsesor=async function(){
+  if(!isTechnicalAdmin()) return showToast('Acceso reservado al administrador técnico','warn');
   const asesor=store.asesores.find(a=>a.id===editingAsesorId);
   if(!asesor) return;
   if(asesor.id===sesionActiva?.id){showToast('No puedes eliminar tu propia cuenta','warn');return;}
