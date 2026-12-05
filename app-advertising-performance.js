@@ -1,7 +1,7 @@
 /* Read-only advertising workspace. No changes to Meta integration. */
 (function(){
 'use strict';
-let tab='Resumen',from='',to='',campaign='',reportGroup='ad',reportMode='conversion',visibleReport=null;
+let tab='Resumen',from='',to='',campaign='',reportGroup='ad',reportMode='conversion',visibleReport=null,presenting=false;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const card=(label,value)=>'<div class="card" style="padding:16px;min-width:0"><div class="form-label">'+esc(label)+'</div><strong style="font-size:22px;overflow-wrap:anywhere">'+esc(value)+'</strong></div>';
 const meta=l=>l.metaLead||l.origenMeta||{};
@@ -24,7 +24,7 @@ function clearHistory(){
  if(old?.controller)old.controller.abort();
 }
 window.cyaAdvertisingForget=function(){
- clearHistory();lastView=null;selectedAccount='';campaign='';
+ clearHistory();lastView=null;selectedAccount='';campaign='';presenting=false;reportMode='conversion';
  const panel=document.querySelector('[data-advertising-workspace]');
  if(panel)panel.textContent='Inicia sesión para consultar tus resultados personales.';
 };
@@ -118,17 +118,24 @@ window.cyaAdvertisingFilter=function(key,value){
  visibleReport=null;
  refresh();
 };
-window.cyaAdvertisingTab=function(value){if(['Resumen','Campañas','Conversión','Finanzas','Reportes','Configuración'].includes(value)){tab=value;refresh();}};
+window.cyaAdvertisingTab=function(value){if(['Resumen','Campañas','Conversión','Finanzas','Reportes','Configuración'].includes(value)){presenting=false;tab=value;refresh();}};
+window.cyaAdvertisingPresentation=function(open){
+ if(open&&(!visibleReport||tab!=='Reportes'||!sameView(visibleReport.view,currentView())))return false;
+ presenting=open===true;refresh();return true;
+};
+window.cyaAdvertisingOpenSettings=function(){
+ presenting=false;tab='Configuración';navigate('rendimiento');
+};
 // The optional snapshot parameter also supports isolated rendering tests.
 window.renderAdvertisingPerformance=function(snapshot=null){
  visibleReport=null;
  const view=currentView(), advisor=view.advisorId;
- if(lastView&&!sameView(lastView,view)){clearHistory();selectedAccount='';campaign='';}
+ if(lastView&&!sameView(lastView,view)){clearHistory();selectedAccount='';campaign='';presenting=false;reportMode='conversion';}
  lastView=view;
  if(!advisor||!window.CyaAdvertisingMetrics)return '<div class="card">Inicia sesión para consultar tus resultados personales.</div>';
  if(!to){const d=new Date();to=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
  if(!from)from=to.slice(0,7)+'-01';
- if(!snapshot&&['Campañas','Finanzas','Reportes'].includes(tab)){
+ if(!snapshot&&['Campañas','Conversión','Finanzas','Reportes'].includes(tab)){
   startHistory(view);
   if(history?.status==='ready')snapshot=history.result?.snapshot;
  }
@@ -155,6 +162,11 @@ window.renderAdvertisingPerformance=function(snapshot=null){
  if(tab==='Resumen')body=cards([['Prospectos Meta en CRM (preliminar)',m.crmLeads],['Vínculos a cliente (sin conciliar)',m.converted],['Inversión Meta','Pendiente de conexión'],['Comisiones atribuidas','Pendiente de conciliación']]);
  if(tab==='Conversión')body=cards([['En seguimiento',m.followup],['Descartados',m.discarded],['Convertidos',m.converted],['Vínculos ambiguos',m.ambiguous],['Convertidos sin vínculo',m.unlinkedConverted]])+'<div class="card" style="padding:16px;margin-top:12px">'+Object.entries(m.causes).map(([k,v])=>'<p>'+esc(k)+': '+esc(v)+'</p>').join('')+'</div>';
  const build=(group,includeFinances)=>window.CyaAdvertisingMetrics.buildReport({snapshot,view,from,to,campaignId:campaign,group,includeFinances});
+ if(tab==='Conversión'&&snapshot?.providerLeads){
+  const conversion=build('campaign',false);
+  if(conversion?.rows.length)body=reportTable(conversion,['campaign','crmLeads','converted','activeClients','attendedClients','conversionRate','attribution'])+
+   '<p>Un cliente puede no estar clasificado como activo o atendido si su trámite fue descartado o devuelto.</p>';
+ }
  if(tab==='Campañas'){
   const campaignReport=build('campaign',false);
   body=campaignReport?.rows.length?reportTable(campaignReport):'<div class="card" style="padding:16px"><strong>Campañas identificadas en el CRM</strong>'+
@@ -167,11 +179,17 @@ window.renderAdvertisingPerformance=function(snapshot=null){
     'advertisingRoiPercent','totalKnownCosts','netAfterDirectCosts']):
     cards([['Inversión verificada',noData],['Comisiones cobradas atribuidas',noData],['Comisiones pendientes',noData],
       ['Saldo después de publicidad',noData],['Retorno publicitario',noData],['Ganancia neta después de costos directos',noData]]))+
-   '<p>Las comisiones pendientes no son ganancia. El saldo descuenta la inversión de lo ya cobrado; la ganancia neta requiere conocer también los demás costos directos.</p>';
+   '<p>Son comisiones personales del asesor; no incluyen ingresos de la empresa. Las comisiones pendientes no son ganancia. El saldo descuenta la inversión de lo ya cobrado; la ganancia neta requiere conocer también los demás costos directos.</p>';
  }
  if(tab==='Reportes'){
   const report=build(reportGroup,reportMode==='finance');
   if(report?.rows.length)visibleReport={view,report};
+  if(presenting&&visibleReport){
+   return '<section data-advertising-workspace data-advertising-presentation style="display:grid;gap:14px">'+
+    '<div class="section-title">Resultados de publicidad</div><p>'+esc(from+' a '+to+' · '+report.currency)+'</p>'+
+    '<p>'+esc(report.includeFinances?'Incluye finanzas verificadas; las pendientes se muestran aparte.':'Vista sin comisiones ni ganancias.')+'</p>'+
+    reportTable(report)+'<button class="btn" type="button" onclick="cyaAdvertisingPresentation(false)">Salir de presentación</button></section>';
+  }
   body='<div class="card" style="padding:16px;display:grid;gap:12px"><strong>Generar reporte</strong>'+
    '<div style="display:flex;flex-wrap:wrap;gap:12px"><label>Desglose <select class="form-input" onchange="cyaAdvertisingReportOption(\'group\',this.value)">'+
    '<option value="ad" '+(reportGroup==='ad'?'selected':'')+'>Por anuncio</option><option value="campaign" '+
@@ -184,10 +202,14 @@ window.renderAdvertisingPerformance=function(snapshot=null){
     '<p>El histórico disponible solo tiene cifras por campaña. Cambia el desglose para consultarlas; no se reparte el gasto entre anuncios.</p>':
     '<p>No hay cifras disponibles para generar un reporte de este periodo.</p>')+
    '<div><button type="button" class="btn btn-primary" onclick="cyaAdvertisingDownload()" '+
-   (visibleReport?'':'disabled')+'>Exportar CSV</button></div></div>';
+   (visibleReport?'':'disabled')+'>Exportar CSV</button> '+
+   '<button type="button" class="btn" onclick="cyaAdvertisingPresentation(true)" '+(visibleReport?'':'disabled')+
+   '>Modo presentación</button></div></div>';
  }
- if(tab==='Configuración')body='<div class="card" style="padding:16px"><strong>Integración Meta Ads existente</strong><p>La configuración permanece en Mi cuenta para evitar afectar la conexión activa.</p><button class="btn btn-primary" onclick="navigate(\'cuenta\')">Abrir Mi cuenta</button></div>';
+ if(tab==='Configuración')body='<div class="card" style="padding:16px"><strong>Integración Meta Ads</strong>'+
+  '<p>Es la misma conexión personal de Mi cuenta. Abrir esta pestaña no renueva claves, modifica formularios ni cambia su recepción.</p>'+
+  '<button class="btn" onclick="navigate(\'cuenta\')">Abrir también en Mi cuenta</button></div><div data-cya-meta-settings-host></div>';
  }catch(e){body='<div class="card" style="padding:16px">No se pudo calcular el periodo seleccionado. Verifica las fechas.</div>';}
- return '<section data-advertising-workspace style="display:grid;gap:14px"><div class="section-title">Rendimiento publicitario · Mi vista</div><div style="display:flex;flex-wrap:wrap;gap:6px">'+nav+'</div><div class="card" style="padding:12px;display:flex;flex-wrap:wrap;gap:12px"><label>Desde <input class="form-input" type="date" value="'+esc(from)+'" onchange="cyaAdvertisingFilter(\'from\',this.value)"></label><label>Hasta <input class="form-input" type="date" value="'+esc(to)+'" onchange="cyaAdvertisingFilter(\'to\',this.value)"></label><label>Campaña <select class="form-input" onchange="cyaAdvertisingFilter(\'campaign\',this.value)">'+opts+'</select></label></div><p style="color:var(--text-muted)">Resumen del CRM preliminar. Las ganancias y los reportes usan únicamente cifras del cruce verificable.</p>'+(sandboxAllowed()&&['Campañas','Finanzas','Reportes'].includes(tab)?historyPanel():'')+body+'</section>';
+ return '<section data-advertising-workspace style="display:grid;gap:14px"><div class="section-title">Rendimiento publicitario · Mi vista</div><div style="display:flex;flex-wrap:wrap;gap:6px">'+nav+'</div><div class="card" style="padding:12px;display:flex;flex-wrap:wrap;gap:12px"><label>Desde <input class="form-input" type="date" value="'+esc(from)+'" onchange="cyaAdvertisingFilter(\'from\',this.value)"></label><label>Hasta <input class="form-input" type="date" value="'+esc(to)+'" onchange="cyaAdvertisingFilter(\'to\',this.value)"></label><label>Campaña <select class="form-input" onchange="cyaAdvertisingFilter(\'campaign\',this.value)">'+opts+'</select></label></div><p style="color:var(--text-muted)">Resumen del CRM preliminar. Las ganancias y los reportes usan únicamente cifras del cruce verificable.</p>'+(sandboxAllowed()&&['Campañas','Conversión','Finanzas','Reportes'].includes(tab)?historyPanel():'')+body+'</section>';
 };
 })();

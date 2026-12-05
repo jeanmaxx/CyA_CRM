@@ -105,6 +105,11 @@ async function runConnectedUi({advisorA:A,advisorB:B,transport}){
   w.cyaAdvertisingReportOption('mode','conversion');
   assert.equal(w.cyaAdvertisingDownload(),true);
   assert.doesNotMatch(downloaded,/Ganancia|Comisiones|3000|1200|2000/);
+  assert.equal(w.cyaAdvertisingPresentation(true),true);
+  assert(el.querySelector('[data-advertising-presentation]'),'Report has a presentation mode');
+  assert.doesNotMatch(el.textContent,/Comisiones cobradas|Exportar CSV|Synthetic client/);
+  assert.equal(w.cyaAdvertisingPresentation(false),true);
+  assert.match(el.textContent,/Exportar CSV/);
   w.cyaAdvertisingTab('Finanzas');
   assert.match(el.textContent,/Ganancias reales/);
   assert.match(el.textContent,/pendientes no son ganancia/);
@@ -152,7 +157,7 @@ async function runStoredUi({advisorA:A,advisorB:B,transport}){
   const ownData=()=>({
    leads:[{id:'kept-record',asesorId:A.uid,nombre:'Private person',metaLead:{externalId:'l:9012345678901235',createdTime:'2026-12-01'}}],
    clients:[
-    {id:'converted-record',asesorId:A.uid,origenLeadId:'gone-record',comision:999998,estadoPago:'Pagado',
+    {id:'converted-record',asesorId:A.uid,origenLeadId:'gone-record',archivado:true,comision:999998,estadoPago:'Pagado',
      prospectoOrigen:{id:'gone-record',asesorId:A.uid,metaLead:{externalId:'l:9012345678901234',createdTime:'2026-12-01'}}},
     {id:'foreign-record',asesorId:B.uid,origenLeadId:'made-up',prospectoOrigen:{id:'made-up',metaLead:{externalId:'l:9012345678901234'}}}
    ]
@@ -163,7 +168,8 @@ async function runStoredUi({advisorA:A,advisorB:B,transport}){
   w.cyaAdvertisingTab('Reportes');
   await waitFor(()=>/Synthetic imported ad/.test(el.textContent));
   assert.equal(w.cyaAdvertisingDownload(),true);
-  assert.match(exported,/"Synthetic imported ad",350,"Registrada; cobertura no certificada",2,2,1,/);
+  assert.match(exported,/"Synthetic imported ad",350,"Registrada; cobertura no certificada",2,2,1,"No disponible",1,/);
+  assert.match(exported,/Clientes atendidos/);
   assert.doesNotMatch(exported,/901234567|Private person|999998|Comisiones/);
   w.cyaAdvertisingReportOption('mode','finance');
   assert.equal(w.cyaAdvertisingDownload(),true);

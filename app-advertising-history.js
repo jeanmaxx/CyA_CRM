@@ -35,9 +35,13 @@ function projectCrm(rows,view){
    ...(m?{metaLead:{externalId:metaId(m.externalId??m.external_id),createdTime:m.createdTime,
     campaignId:m.campaignId??m.campaign_id,adId:m.adId??m.ad_id,accountId:m.accountId??m.account_id}}:{})};
  };
- return {leads:(rows?.leads||[]).filter(scoped).map(lead),
+ return {includeClientBreakdown:true,
+  isClosed:c=>c.archivado===true&&!c.descartado&&!c.devueltoAProspectos,
+  isActive:c=>c.archivado!==true&&!c.descartado&&!c.devueltoAProspectos,
+  leads:(rows?.leads||[]).filter(scoped).map(lead),
   clients:(rows?.clients||[]).filter(scoped).map(c=>({
-   id:c.id,organizationId,advisorId,origenLeadId:c.origenLeadId,prospectoId:c.prospectoId,origenProspectoId:c.origenProspectoId,
+   id:c.id,organizationId,advisorId,archivado:c.archivado===true,descartado:c.descartado===true,
+   devueltoAProspectos:c.devueltoAProspectos===true,origenLeadId:c.origenLeadId,prospectoId:c.prospectoId,origenProspectoId:c.origenProspectoId,
    ...(c.prospectoOrigen&&typeof c.prospectoOrigen==='object'?{
     prospectoOrigen:{...lead(c.prospectoOrigen),
      organizationId:c.prospectoOrigen.organizationId??c.prospectoOrigen.organization_id??organizationId,
