@@ -8,6 +8,7 @@ function renderContratos(){
   return `
   <div class="section-title">Contratos</div>
   <div class="section-sub">Genera contratos y pagarés con los datos del cliente</div>
+  ${window.CyaHistoricalContracts?.controls()||''}
   <div style="display:grid;grid-template-columns:340px 1fr;gap:16px;">
     <div style="display:flex;flex-direction:column;gap:12px;">
       <div class="card">
