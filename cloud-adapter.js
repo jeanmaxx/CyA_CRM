@@ -545,6 +545,7 @@ async function cloudEnterSession(session){
     sesionActiva={...profile,email:session.user.email};
     cloudReady=true;
     syncInitialize(session.user.id);
+    window.CyaContractStage6?.configure(authenticatedSlug);
     if(authenticatedSlug==='casillas-asociados'){
       await Promise.all([window.CyaHistoricalContracts?.load(),window.CyaClientFinancialRecord?.load()]);
     }
@@ -575,6 +576,7 @@ cerrarSesion=async function(){
   window.CyaCommercialDirectory?.forget();
   window.CyaHistoricalContracts?.clear();
   window.CyaClientFinancialRecord?.clear();
+  window.CyaContractStage6?.clear();
   window.cyaAdvertisingForget?.();
   cloudReady=false;
   await supabaseClient.auth.signOut();

@@ -940,7 +940,9 @@ function convertirLeadACliente(){
   // Explicitly import a quotation only if the operator chooses it in the new-client form.
   const financial=window.CyaClientFinancialRecord;
   let quotation=null;
-  if(financial?.enabled()&&borrador.servicio==='retiro_desempleo'){
+  const stage6=window.CyaContractStage6;
+  const verified6=!stage6?.enabled()||document.getElementById('lead-com-verificado')?.checked===true&&stage6.cents(getVal('lead-com-retiro'))!==null;
+  if(financial?.enabled()&&borrador.servicio==='retiro_desempleo'&&verified6){
     const draft=l.simulacionComercial||{};
     quotation={
       retiroEstimado:getVal('lead-com-retiro')||draft.retiroEstimado,

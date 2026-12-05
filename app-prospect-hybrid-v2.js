@@ -187,17 +187,29 @@
   const sbc=Math.max(0,Number($('lead-com-sbc')?.value)||0);
   const amount=Math.max(0,Number($('lead-com-retiro')?.value)||0);
   const thirty=sbc*30,feeField=$('lead-com-honorarios'),maxField=$('lead-com-max');
+  const stage=window.CyaContractStage6,strict=stage?.enabled();
+  const checked=$('lead-com-verificado');
+  if(checked){
+   checked.closest('label').hidden=!strict;
+   checked.disabled=!strict||stage.cents($('lead-com-retiro')?.value)===null;
+   if(checked.disabled)checked.checked=false;
+  }
   if(maxField&&!maxField.dataset.manual)maxField.value=String(commercialMax(period));
-  if(feeField&&!feeField.dataset.manual)feeField.value=String(Math.min(amount*0.30,10000));
-  const fee=Math.max(0,Number(feeField?.value)||0),net=amount-fee;
+  const calc=strict?stage.calculate($('lead-com-retiro')?.value,{verified:checked?.checked===true,
+    manual:feeField?.dataset.manual?feeField.value:null}):null;
+  if(feeField){
+   feeField.disabled=!!strict&&!checked?.checked;
+   if(!feeField.dataset.manual)feeField.value=strict?(calc?.ready?String(calc.automatic):''):String(Math.min(amount*0.30,10000));
+  }
+  const fee=Math.max(0,Number(feeField?.value)||0),net=strict?(calc?.ready?calc.net:null):amount-fee;
   for(const [id,value] of [
    ['lead-com-referencia',sbc>0?commercialMoney(thirty):'—'],
-   ['lead-com-neto',commercialMoney(net)],
-   ['lead-com-comparacion',thirty>0?(net/thirty).toFixed(2)+' veces':'—']
+   ['lead-com-neto',net===null?'Por confirmar':commercialMoney(net)],
+   ['lead-com-comparacion',net!==null&&thirty>0?(net/thirty).toFixed(2)+' veces':'—']
   ]){const input=$(id);if(input)input.value=value;}
   const notice=$('cya-commercial-estimate-note');
-  if(notice)notice.textContent=period==='2027'?
-   'Proyección operativa de 2027: $37,200 a partir de la segunda semana de enero; no es un monto autorizado.':
+  if(notice)notice.textContent=strict?(calc?.error||(!calc?.ready?'Monto de retiro, honorarios y neto: por confirmar. El máximo es solo una referencia.': 'Monto revisado para la comparación; el importe definitivo lo determina la AFORE.')):
+   period==='2027'?'Proyección operativa de 2027: $37,200 a partir de la segunda semana de enero; no es un monto autorizado.':
    'Referencia operativa de 2026: $35,193; no es un monto autorizado.';
  }
  function ensureCommercial(){
@@ -219,17 +231,25 @@
       '<div class="cya-com-field"><label for="lead-com-honorarios">Honorarios</label><input class="form-input" id="lead-com-honorarios" type="number" min="0" step="0.01" inputmode="decimal"></div>'+
       '<div class="cya-com-field"><label for="lead-com-neto">Neto estimado</label><input class="form-input" id="lead-com-neto" readonly tabindex="-1"></div>'+
       '<div class="cya-com-field"><label for="lead-com-comparacion">Comparación neta</label><input class="form-input cya-com-ratio" id="lead-com-comparacion" readonly tabindex="-1"></div></div>'+
+     '<label class="cya-com-note" hidden><input type="checkbox" id="lead-com-verificado"> El importe de retiro fue verificado</label>'+
      '<p class="cya-com-note" id="cya-commercial-estimate-note"></p>'+
      '<p class="cya-com-disclaimer">Referencia de 30 días del SBC y comparación interna después de honorarios. No es un retiro garantizado; la AFORE determina el monto según la modalidad aplicable.</p></div>';
    box.addEventListener('input',event=>{
     if(['lead-com-max','lead-com-honorarios'].includes(event.target?.id)){event.target.dataset.manual='1';updateCommercial();}
-    if(event.target?.id==='lead-com-sbc'||event.target?.id==='lead-com-retiro')updateCommercial();
+    if(event.target?.id==='lead-com-retiro'&&window.CyaContractStage6?.enabled()){
+     if($('lead-com-verificado'))$('lead-com-verificado').checked=false;
+     if($('lead-com-honorarios'))delete $('lead-com-honorarios').dataset.manual;
+    }
+    if(event.target?.id==='lead-com-sbc'||event.target?.id==='lead-com-retiro'||event.target?.id==='lead-com-verificado')updateCommercial();
    });
    box.addEventListener('change',event=>{
     if(event.target?.id==='lead-com-periodo'){
      // Changing the scenario year resets ONLY the commercial estimate.
-     delete $('lead-com-max').dataset.manual;delete $('lead-com-honorarios').dataset.manual;
-     const amount=$('lead-com-retiro');if(amount)amount.value=String(commercialMax(event.target.value));
+     delete $('lead-com-max').dataset.manual;
+     if(!window.CyaContractStage6?.enabled()){
+      delete $('lead-com-honorarios').dataset.manual;
+      const amount=$('lead-com-retiro');if(amount)amount.value=String(commercialMax(event.target.value));
+     }
      updateCommercial();
     }
    });
@@ -242,7 +262,9 @@
    $('lead-com-periodo').value=period;
    $('lead-com-empresa').value=String(saved.ultimaEmpresa||'');
    $('lead-com-sbc').value=saved.salarioDiarioSbc==null?'':String(saved.salarioDiarioSbc);
-   $('lead-com-retiro').value=String(saved.retiroEstimado??commercialMax(period));
+   const stage=window.CyaContractStage6,strict=stage?.enabled();
+   $('lead-com-retiro').value=String(strict?(saved.retiroPorConfirmar??saved.retiroEstimado??''):(saved.retiroEstimado??commercialMax(period)));
+   $('lead-com-verificado').checked=!!strict&&stage.confirmed(saved);
    for(const [id,val] of [['lead-com-max',saved.maximoReferencia],['lead-com-honorarios',saved.honorarios]]){const field=$(id);delete field.dataset.manual;if(val!=null){field.value=String(val);field.dataset.manual='1';}}
    box.dataset.loadedLead=key;
   }
