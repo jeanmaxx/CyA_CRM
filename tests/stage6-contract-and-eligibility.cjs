@@ -77,6 +77,22 @@ async function tests(){
  share.close();
  tone='green';w.sesionActiva={id:'advisor',rol:'asesor'};m.configure('casillas-asociados');
  assert.equal(m.previewButton(),'');assert.equal(m.enabled(),true);
+ const received=[];
+ Object.assign(w,{CyaClientFinancialRecord:{enabled:()=>true,offerQuotation:q=>received.push(plain(q))},
+  getVal:id=>d.getElementById(id)?.value||'',setVal:()=>{},closeModal:()=>{},openModalCliente:id=>{w.leadConversionPendienteId=id;},
+  onServicioChange:()=>{},stagesFor:()=>[{id:'generando_contrato'}],poblarSelectColaborador:()=>{}});
+ const core6=code('app-core-06.js'),begin=core6.indexOf('function convertirLeadACliente(){'),end=core6.indexOf('function renderLeadElegibilidad',begin);
+ w.eval(core6.slice(begin,end));
+ const check=d.getElementById('lead-com-verificado'),amount=d.getElementById('lead-com-retiro'),fee=d.getElementById('lead-com-honorarios');
+ check.checked=false;w.convertirLeadACliente();
+ await new Promise(r=>w.setTimeout(r,120));
+ assert.equal(received.length,0,'No copying an unverified amount to the client form');
+ check.checked=true;amount.value='24000';fee.value='99999';fee.dataset.manual='1';w.convertirLeadACliente();
+ await new Promise(r=>w.setTimeout(r,120));
+ assert.equal(received.length,0,'No copying a verified basis with an invalid manual fee');
+ delete fee.dataset.manual;w.convertirLeadACliente();
+ await new Promise(r=>w.setTimeout(r,120));
+ assert.deepEqual(received,[{retiroEstimado:24000,honorarios:7200}]);
  assert.equal(writes,0);
  console.log('PASS stage 6: verified basis, monetary caps and split, version labels, draft isolation, conditional card and messages');
 }

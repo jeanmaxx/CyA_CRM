@@ -940,13 +940,16 @@ function convertirLeadACliente(){
   // Explicitly import a quotation only if the operator chooses it in the new-client form.
   const financial=window.CyaClientFinancialRecord;
   let quotation=null;
-  const stage6=window.CyaContractStage6;
-  const verified6=!stage6?.enabled()||document.getElementById('lead-com-verificado')?.checked===true&&stage6.cents(getVal('lead-com-retiro'))!==null;
-  if(financial?.enabled()&&borrador.servicio==='retiro_desempleo'&&verified6){
+  const stage6=window.CyaContractStage6, strict=stage6?.enabled();
+  const estimate=strict?stage6.calculate(getVal('lead-com-retiro'),{
+    verified:document.getElementById('lead-com-verificado')?.checked===true,
+    manual:document.getElementById('lead-com-honorarios')?.dataset.manual?getVal('lead-com-honorarios'):null
+  }):null;
+  if(financial?.enabled()&&borrador.servicio==='retiro_desempleo'&&(!strict||estimate?.ready)){
     const draft=l.simulacionComercial||{};
     quotation={
-      retiroEstimado:getVal('lead-com-retiro')||draft.retiroEstimado,
-      honorarios:getVal('lead-com-honorarios')||draft.honorarios,
+      retiroEstimado:strict?estimate.withdrawal:getVal('lead-com-retiro')||draft.retiroEstimado,
+      honorarios:strict?estimate.fee:getVal('lead-com-honorarios')||draft.honorarios,
       maximoReferencia:getVal('lead-com-max')||draft.maximoReferencia
     };
   }
