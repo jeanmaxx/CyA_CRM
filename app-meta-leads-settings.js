@@ -1,10 +1,22 @@
-/* Per-advisor Meta Leads configuration card for Mi cuenta. */
+/* Single per-advisor Meta Leads settings card, available in advertising and Mi cuenta. */
 (function installMetaLeadSettings(){
   if(window.__cyaMetaLeadSettingsInstalled)return;
   window.__cyaMetaLeadSettingsInstalled=true;
 
-  let state={loading:false,loaded:false,integration:null,revealed:null,manualSyncKey:null,error:''};
-  const safe=v=>typeof escapeHTMLBasico==='function'?escapeHTMLBasico(String(v??'')):String(v??'');
+  const sessionKey=()=>{
+    const user=typeof sesionActiva!=='undefined'?sesionActiva:null;
+    return user?.id?[String(typeof CA_ORG_ID!=='undefined'?CA_ORG_ID:''),String(user.id)].join(':'):'';
+  };
+  const makeState=owner=>({owner,loading:false,loaded:false,integration:null,revealed:null,manualSyncKey:null,error:''});
+  let state=makeState('');
+  const sessionState=()=>{
+    const key=sessionKey();
+    if(key!==state.owner)state=makeState(key);
+    return state;
+  };
+  const stillCurrent=initial=>initial===sessionState()&&Boolean(initial.owner);
+  const hostNode=()=>sessionState().owner&&typeof document!=='undefined'?document.querySelector('[data-cya-meta-settings-host], .account-sections'):null;
+  const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
   async function invoke(body){
     if(typeof supabaseClient==='undefined'||!supabaseClient)throw new Error('Supabase no está disponible');
@@ -15,11 +27,12 @@
   }
 
   async function refreshStatus(force=false){
-    if(state.loading||(!force&&state.loaded))return;
-    state.loading=true;state.error='';renderCard(true);
-    try{const data=await invoke({action:'status'});state.integration=data.integration||null;state.loaded=true;}
-    catch(error){state.error=error.message||String(error);state.loaded=true;}
-    finally{state.loading=false;renderCard(true);}
+    const owner=sessionState();
+    if(!owner.owner||owner.loading||(!force&&owner.loaded))return;
+    owner.loading=true;owner.error='';renderCard(true);
+    try{const data=await invoke({action:'status'});if(stillCurrent(owner)){owner.integration=data.integration||null;owner.loaded=true;}}
+    catch(error){if(stillCurrent(owner)){owner.error=error.message||String(error);owner.loaded=true;}}
+    finally{if(stillCurrent(owner)){owner.loading=false;renderCard(true);}}
   }
 
   function statusText(){
@@ -43,6 +56,7 @@
           <button class="btn btn-primary" type="button" onclick="cyaMetaCrearORotar()">${i?'Renovar clave':'Crear integración'}</button>
           ${i?`<button class="btn" type="button" onclick="cyaMetaToggle()">${i.enabled?'Desactivar':'Activar'}</button>`:''}
           <button class="btn" type="button" onclick="cyaMetaRefrescar()">Actualizar estado</button>
+          <button class="btn cya-meta-new-location" type="button" onclick="window.cyaAdvertisingOpenSettings?.()">Abrir en Rendimiento publicitario</button>
         </div>
 
         ${i?`<div class="cya-meta-manual-sync">
@@ -60,15 +74,22 @@
   }
 
   function renderCard(force=false){
-    const host=document.querySelector('.account-sections');if(!host)return;
+    const host=hostNode();if(!host)return;
+    const owner=sessionState();
     const old=document.getElementById('cya-meta-settings-card');
-    if(old&&!force)return;
-    const focusedId=document.activeElement?.id||'';
-    const liveUrl=document.getElementById('cya-meta-sheet-url')?.value;
-    const liveName=document.getElementById('cya-meta-sheet-name')?.value;
-    const liveManualUrl=document.getElementById('cya-meta-manual-url')?.value;
+    const sameCard=old?.dataset.owner===owner.owner&&old?.parentElement===host;
+    if(sameCard&&!force)return;
+    const focusedId=sameCard?document.activeElement?.id||'':'';
+    const edited=id=>{
+      const el=sameCard?document.getElementById(id):null;
+      return el&&el.value!==el.defaultValue?el.value:undefined;
+    };
+    const liveUrl=edited('cya-meta-sheet-url');
+    const liveName=edited('cya-meta-sheet-name');
+    const liveManualUrl=edited('cya-meta-manual-url');
     const tmp=document.createElement('div');tmp.innerHTML=html();const next=tmp.firstElementChild;
-    if(old)old.replaceWith(next);else host.appendChild(next);
+    next.dataset.owner=owner.owner;
+    if(sameCard)old.replaceWith(next);else{old?.remove();host.appendChild(next);}
     if(liveUrl!==undefined){const el=document.getElementById('cya-meta-sheet-url');if(el)el.value=liveUrl;}
     if(liveName!==undefined){const el=document.getElementById('cya-meta-sheet-name');if(el)el.value=liveName;}
     if(liveManualUrl!==undefined){const el=document.getElementById('cya-meta-manual-url');if(el)el.value=liveManualUrl;}
@@ -76,51 +97,65 @@
   }
 
   window.cyaMetaCrearORotar=async function(){
+    const owner=sessionState();if(!owner.owner||!hostNode())return;
     try{
       const sheet_url=String(document.getElementById('cya-meta-sheet-url')?.value||'').trim();
       const sheet_name=String(document.getElementById('cya-meta-sheet-name')?.value||'').trim();
       if(sheet_url&&!/^https:\/\/docs\.google\.com\/spreadsheets\//i.test(sheet_url))return showToast?.('Revisa la URL de Google Sheets','warn');
       const data=await invoke({action:'create_or_rotate',label:'Meta Ads',sheet_url,sheet_name});
+      if(!stillCurrent(owner)||!hostNode())return;
       state.revealed={endpoint:data.endpoint,token:data.token};state.integration=data.integration||{enabled:true,config:{sheetUrl:sheet_url,sheetName:sheet_name}};state.error='';state.loaded=true;
       renderCard(true);showToast?.('Integración preparada. Copia los datos al Apps Script.','success');
-    }catch(error){showToast?.(error.message||String(error),'warn');}
+    }catch(error){if(stillCurrent(owner))showToast?.(error.message||String(error),'warn');}
   };
   window.cyaMetaToggle=async function(){
-    try{const enabled=Boolean(state.integration?.enabled);await invoke({action:enabled?'disable':'enable'});state.revealed=null;await refreshStatus(true);showToast?.(enabled?'Integración desactivada':'Integración activada','success');}catch(error){showToast?.(error.message||String(error),'warn');}
+    const owner=sessionState();if(!owner.owner||!hostNode())return;
+    try{const enabled=Boolean(state.integration?.enabled);await invoke({action:enabled?'disable':'enable'});if(!stillCurrent(owner))return;state.revealed=null;await refreshStatus(true);if(!stillCurrent(owner))return;showToast?.(enabled?'Integración desactivada':'Integración activada','success');}catch(error){if(stillCurrent(owner))showToast?.(error.message||String(error),'warn');}
   };
   window.cyaMetaRefrescar=()=>refreshStatus(true);
   window.cyaMetaPrepararSyncManual=async function(){
+    const owner=sessionState();if(!owner.owner||!hostNode())return;
     try{
       const data=await invoke({action:'prepare_manual_sync'});
+      if(!stillCurrent(owner)||!hostNode())return;
       state.manualSyncKey=data.manual_sync_key||null;
       if(data.integration)state.integration=data.integration;
       renderCard(true);
       showToast?.('Clave manual generada. Cópiala a Propiedades del script.','success');
-    }catch(error){showToast?.(error.message||String(error),'warn');}
+    }catch(error){if(stillCurrent(owner))showToast?.(error.message||String(error),'warn');}
   };
   window.cyaMetaGuardarSyncUrl=async function(){
+    const owner=sessionState();if(!owner.owner||!hostNode())return;
     try{
       const manual_sync_url=String(document.getElementById('cya-meta-manual-url')?.value||'').trim();
       if(manual_sync_url&&!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec(?:\?.*)?$/i.test(manual_sync_url))return showToast?.('La URL debe ser la de una Aplicación web de Apps Script y terminar en /exec','warn');
       const data=await invoke({action:'set_manual_sync_url',manual_sync_url});
+      if(!stillCurrent(owner))return;
       if(data.integration)state.integration=data.integration;
       renderCard(true);
       showToast?.(state.integration?.config?.manualSyncConfigured?'Sincronización manual lista':'URL guardada. Falta preparar la clave manual.','success');
-    }catch(error){showToast?.(error.message||String(error),'warn');}
+    }catch(error){if(stillCurrent(owner))showToast?.(error.message||String(error),'warn');}
   };
 
   const style=document.createElement('style');style.id='cya-meta-settings-styles';style.textContent=`
     .cya-meta-settings-card{overflow:hidden}.cya-meta-settings-head,.cya-meta-manual-head{display:flex;justify-content:space-between;align-items:center;gap:16px}.cya-meta-settings-head{padding:15px 17px;border-bottom:1px solid var(--border)}.cya-meta-settings-head strong,.cya-meta-manual-head strong{display:block;font-family:var(--font-display);font-size:14px}.cya-meta-settings-head span:not(.cya-meta-settings-status),.cya-meta-manual-head span:not(.cya-meta-settings-status){display:block;font-size:10px;color:var(--text-muted);margin-top:2px}.cya-meta-settings-status{font-size:9px;font-weight:700;padding:5px 8px;border-radius:999px;background:var(--bg-secondary);color:var(--text-muted);border:1px solid var(--border);white-space:nowrap}.cya-meta-settings-status.is-on{color:var(--success);border-color:rgba(16,185,129,.35);background:rgba(16,185,129,.08)}.cya-meta-settings-body{padding:18px}.cya-meta-settings-body>p{font-size:11px;line-height:1.5;color:var(--text-muted);margin:0 0 14px}.cya-meta-settings-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}.cya-meta-settings-meta{display:flex;flex-direction:column;gap:4px;padding:10px 12px;background:var(--bg-secondary);border-radius:var(--radius-sm);font-size:10px;color:var(--text-muted)}.cya-meta-secret{display:grid;gap:8px;margin-top:12px;padding:12px;border:1px solid rgba(24,119,242,.35);background:rgba(24,119,242,.06);border-radius:var(--radius-sm)}.cya-meta-secret>strong{font-size:11px;color:#60a5fa}.cya-meta-secret label{font-size:9px;color:var(--text-muted)}.cya-meta-secret input{display:block;width:100%;margin-top:3px;background:var(--bg-primary);border:1px solid var(--border);color:var(--text-primary);padding:7px;border-radius:4px;font:inherit}.cya-meta-secret small{font-size:9px;color:var(--text-muted);line-height:1.4}.cya-meta-settings-error{padding:9px 10px;border-left:3px solid var(--warning);background:rgba(245,158,11,.06);font-size:10px;color:var(--warning);border-radius:4px}.cya-meta-manual-sync{margin-top:18px;padding-top:17px;border-top:1px solid var(--border)}.cya-meta-manual-sync>.form-group{margin-top:13px}.cya-meta-manual-note{display:block;margin-top:12px;font-size:9px;line-height:1.45;color:var(--text-muted)}.cya-meta-manual-note code{color:var(--accent-blue)}
+    body:not([data-cya-advertising-pilot]) .cya-meta-new-location,[data-cya-meta-settings-host] .cya-meta-new-location{display:none}
     @media(max-width:700px){.cya-meta-settings-head,.cya-meta-manual-head{align-items:flex-start}.cya-meta-settings-body .form-row{grid-template-columns:1fr}.cya-meta-settings-actions .btn{flex:1}}
   `;document.head.appendChild(style);
 
-  new MutationObserver(()=>{
-    if(document.querySelector('.account-sections')&&!document.getElementById('cya-meta-settings-card')){
-      renderCard(false);
-      refreshStatus();
+  function mount(){
+    const host=hostNode();
+    if(host){
+      const card=document.getElementById('cya-meta-settings-card');
+      if(!card||card.dataset.owner!==state.owner||card.parentElement!==host){renderCard(false);refreshStatus();}
+    }else{
+      // Forget any revealed token on exit from configuration. Normal settings
+      // are re-read on session change; never backfill another advisor's inputs.
+      state.revealed=null;state.manualSyncKey=null;
     }
-  }).observe(document.documentElement,{childList:true,subtree:true});
-  if(document.querySelector('.account-sections')){renderCard(false);refreshStatus();}
+  }
+  new MutationObserver(mount).observe(document.documentElement,{childList:true,subtree:true});
+  mount();
 })();
 
 /* Load Meta outcome/report enhancements from the same feature chain. */

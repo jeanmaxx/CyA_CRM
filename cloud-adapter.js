@@ -543,6 +543,7 @@ async function cloudEnterSession(session){
     currentPage='dashboard';
     actualizarSidebarSesion();updateRolUI();aplicarOrdenSidebar();cloudApplyModuleAccess();procesarRecontactosLeads();
     navigate('dashboard',document.querySelector('[data-page="dashboard"]'));
+    window.cyaAdvertisingCheckPilot?.();
     iniciarRecordatorioEventos();initSidebarState();
   }catch(error){
     console.error(error);
@@ -557,6 +558,7 @@ mostrarLogin=cloudPrepareLogin;
 verificarLoginPin=cloudLogin;
 volverLoginGrid=cloudPrepareLogin;
 cerrarSesion=async function(){
+  window.cyaAdvertisingForget?.();
   cloudReady=false;
   await supabaseClient.auth.signOut();
   CA_ORG_ID=window.CA_CLOUD_CONFIG.organizationId;

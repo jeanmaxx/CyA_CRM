@@ -841,6 +841,7 @@ function actualizarSidebarSesion(){
 }
 
 function cerrarSesion(){
+  window.cyaAdvertisingForget?.();
   sesionActiva=null;
   loginPinBuffer='';
   loginUserSeleccionado=null;

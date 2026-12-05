@@ -39,7 +39,7 @@
   }
 
   const core=document.createElement('script');
-  core.src='/app-ui-profile-polish-core.js?v=20261115-collab-whatsapp-f2';
+  core.src='/app-ui-profile-polish-core.js?v=20261205-stage1-pilot';
   core.async=false;
   core.dataset.cyaProfilePolishCore='1';
   core.onload=waitForStage1ThenLoadStage2;
