@@ -10,6 +10,8 @@
   // The official SINDOS module must not inject its legacy side-button into the new 6-column layout.
   window.__cyaWhatsAppSindosIntegrated=true;
 
+  const LEGACY_WITHDRAWAL_QUESTIONNAIRE_TEXT="¡Hola, {{NOMBRE}}!\n\nAl revisar las respuestas que nos compartiste en el cuestionario, observamos que anteriormente realizaste un retiro por desempleo de tu AFORE.\n\nDe acuerdo con la información que nos proporcionaste, *tu último retiro fue hace menos de 5 años*.\n\nPor el momento no es posible continuar con el trámite, ya que es necesario que hayan transcurrido al menos 5 años desde el retiro anterior.\n\n*¿No recuerdas con exactitud cuándo realizaste ese retiro?* Házmelo saber y con gusto podemos realizar una revisión más detallada para confirmar la fecha y determinar si ya puedes iniciar nuevamente el trámite.\n\nAgradecemos tu confianza y quedamos a tus órdenes.\n\n¡Saludos!";
+
   const TEMPLATE_DEFAULTS=[
     {
       id:'pl_wa_bienvenida_1',nombre:'WhatsApp · Bienvenida / requisitos (1/2)',etapa:'perfilamiento',tipo:'whatsapp',icono:'',cyaGrupo:'bienvenida',cyaOrden:1,
@@ -84,7 +86,7 @@
       texto:'¡Hola, {{NOMBRE}}!\n\nRevisamos tus datos en el sistema respecto a tu solicitud de Retiro por Desempleo de AFORE.\n\nPor disposición legal, para acceder nuevamente a este beneficio es obligatorio que hayan transcurrido al menos 5 años desde tu último retiro.\n\nLamentablemente, en tu caso aún no se cumple el plazo y la ley establece que solo es posible ejercer este derecho una vez cada 5 años, por lo que *no es viable iniciar el proceso por ahora.*\n\nCon gusto dejamos tu registro guardado para cuando se cumpla este plazo y te contactamos para intentarlo nuevamente.\n\n¡Coméntame si tienes alguna duda, que tengas un excelente día!'
     },
     {id:"pl_wa_imss_cuestionario",nombre:'De cuestionario',etapa:'',tipo:'whatsapp',icono:'',cyaGrupo:"imss_activo",cyaOrden:2,texto:"¡Hola, {{NOMBRE}}! {{SALUDO}}.\n\nAl revisar tu solicitud, observamos que en el cuestionario nos comentaste que actualmente te encuentras cotizando como trabajador activo ante el IMSS.\n\nDe acuerdo con los requisitos para el retiro por desempleo, es necesario contar con al menos 7 días naturales en estatus de baja laboral (sin cotizar ante el IMSS).\n\n*Por esta razón, de acuerdo con la información que nos proporcionaste, por el momento no es posible iniciar tu trámite.*\n\n*¿Qué podemos hacer?*\nSi concluyes tu relación de trabajo formal, con gusto conservaremos tu expediente para retomar tu solicitud cuando cumplas los requisitos.\n\nSi tu separación laboral fue reciente o no estás seguro de tu situación actual ante el IMSS, házmelo saber. Podemos realizar una segunda revisión la próxima semana para confirmar tu estatus.\n\n¡Seguimos a tus órdenes para cualquier duda sobre tu AFORE o trámites de pensión!"},
-    {id:"pl_wa_retiro_5_cuestionario",nombre:'De cuestionario',etapa:'',tipo:'whatsapp',icono:'',cyaGrupo:"retiro_5",cyaOrden:2,texto:"¡Hola, {{NOMBRE}}!\n\nAl revisar las respuestas que nos compartiste en el cuestionario, observamos que anteriormente realizaste un retiro por desempleo de tu AFORE.\n\nDe acuerdo con la información que nos proporcionaste, *tu último retiro fue hace menos de 5 años*.\n\nPor el momento no es posible continuar con el trámite, ya que es necesario que hayan transcurrido al menos 5 años desde el retiro anterior.\n\n*¿No recuerdas con exactitud cuándo realizaste ese retiro?* Házmelo saber y con gusto podemos realizar una revisión más detallada para confirmar la fecha y determinar si ya puedes iniciar nuevamente el trámite.\n\nAgradecemos tu confianza y quedamos a tus órdenes.\n\n¡Saludos!"}
+    {id:"pl_wa_retiro_5_cuestionario",nombre:'De cuestionario',etapa:'',tipo:'whatsapp',icono:'',cyaGrupo:"retiro_5",cyaOrden:2,texto:"¡Hola, {{NOMBRE}}!\n\nEn el cuestionario nos comentaste que hiciste un retiro por desempleo de tu AFORE hace menos de cinco años. *Según tus respuestas, por ahora no cumples el requisito de que hayan pasado al menos cinco años desde tu último retiro, así que no podemos iniciar el trámite.*\n\nSi no recuerdas la fecha exacta, avísanos. Con gusto te ayudamos a verificarla y, con ese dato, revisar cuándo podrías iniciar el trámite.\n\n¡Quedamos a tus órdenes!"}
   ];
 
   // Same institutional categories and order used by the collaborator portal.
@@ -212,9 +214,13 @@
       for(const tpl of TEMPLATE_DEFAULTS){
         if(!arr.some(p=>p.id===tpl.id)){arr.push({...tpl});changed=true;}
       }
+      const questionnaire=TEMPLATE_DEFAULTS.find(tpl=>tpl.id==='pl_wa_retiro_5_cuestionario');
+      const previousQuestionnaire=sanitizeWhatsAppText(LEGACY_WITHDRAWAL_QUESTIONNAIRE_TEXT);
       for(const tpl of arr){
         if(String(tpl?.tipo||'').toLowerCase()!=='whatsapp'||typeof tpl.texto!=='string')continue;
-        const clean=sanitizeWhatsAppText(tpl.texto,tpl.cyaGrupo==='finalizacion');
+        // Refresh only the previous stock copy; never overwrite customized text.
+        const source=tpl.id===questionnaire.id&&sanitizeWhatsAppText(tpl.texto)===previousQuestionnaire?questionnaire.texto:tpl.texto;
+        const clean=sanitizeWhatsAppText(source,tpl.cyaGrupo==='finalizacion');
         if(clean!==tpl.texto){tpl.texto=clean;changed=true;}
       }
       if(changed&&typeof saveStore==='function')saveStore();
