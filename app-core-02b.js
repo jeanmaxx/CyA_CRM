@@ -1,5 +1,5 @@
 function renderPipeline(){
-  const _clVista=(clientesVistaActual()||[]).filter(c=>!c.descartado&&!c.archivado);
+  const _clVista=cyaResumenCartera().activos;
   const retiro=_clVista.filter(c=>c.servicio==='retiro_desempleo');
   const otros=_clVista.filter(c=>c.servicio!=='retiro_desempleo');
   const pensiones=otros.filter(c=>c.servicio==='asesoria_pension');

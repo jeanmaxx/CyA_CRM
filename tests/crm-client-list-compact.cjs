@@ -2,7 +2,10 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),{JSDOM}=require('jsdom');
 const src=fs.readFileSync('app-core-02a.js','utf8');
 const section=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i+a.length);assert(i>=0&&j>i,'Missing production code '+a);return src.slice(i,j)};
-const app=section('function renderClientes(){','function elegibleChip(');
+const core=fs.readFileSync('app-core-07.js','utf8');
+const metrics=core.slice(core.indexOf('function cyaRegistrosUnicos('),core.indexOf('function cyaProspectosSinConvertir('));
+assert(metrics.includes('function cyaResumenCartera('));
+const app=metrics+section('function renderClientes(){','function elegibleChip(');
 const js=new Function('document','localStorage','clientesVisibles','alertasSeguimiento','colaboradoresVistaActual','getSelectorVistaHTML','flechaOrden','aplicarOrden','fechaSolicitudCliente','fmtDate','etiquetaSolicitudCliente','escapeHTMLBasico',
  app+';return {renderClientes,filtrarClientes};');
 const clients=[

@@ -952,15 +952,15 @@ async function verificarPin(asesor, pwd){
 let editingAsesorId=null;
 let asesorFotoTemp='';
 
-function metricasConversion({asesorId=null,colaboradorId=null}={}){
+function metricasConversion({asesorId=null,asesorComercialId=null,colaboradorId=null}={}){
   const coincideAmbito=registro=>{
     if(asesorId!==null&&registro.asesorId!==asesorId) return false;
+    if(asesorComercialId!==null&&registro.asesorComercialId!==asesorComercialId) return false;
     if(colaboradorId!==null&&registro.colaboradorId!==colaboradorId) return false;
     return true;
   };
-  const esConvertido=prospecto=>prospecto.causaArchivoId==='convertido_cliente'||prospecto.causaArchivo==='Convertido a cliente';
-  const prospectos=(store.leads||[]).filter(p=>coincideAmbito(p)&&!esConvertido(p));
-  const clientes=(store.clientes||[]).filter(coincideAmbito);
+  const prospectos=cyaProspectosSinConvertir((store.leads||[]).filter(coincideAmbito));
+  const clientes=cyaResumenCartera((store.clientes||[]).filter(coincideAmbito)).todos;
   const desdeProspecto=clientes.filter(c=>c.origenProspecto===true||Boolean(c.origenLeadId)).length;
   const directos=clientes.length-desdeProspecto;
   const oportunidades=prospectos.length+clientes.length;
@@ -976,18 +976,17 @@ function renderAsesores(){
   if(!isAdmin()) return renderComingSoon('asesores');
   const asesores=store.asesores||[];
   // Estadísticas por asesor
-  const statsAsesor=id=>({
-    total: store.clientes.filter(c=>c.asesorId===id).length,
-    activos: store.clientes.filter(c=>c.asesorId===id&&c.etapa!=='concluido').length,
-    concluidos: store.clientes.filter(c=>c.asesorId===id&&c.etapa==='concluido').length,
-    comisiones: store.clientes.filter(c=>c.asesorId===id&&comisionEstaCobrada(c)).reduce((s,c)=>s+comisionEfectiva(c),0),
-  });
+  const statsAsesor=id=>{
+    const scope=cyaResumenCartera((store.clientes||[]).filter(c=>c.asesorId===id));
+    return {total:scope.todos.length,activos:scope.activos.length,concluidos:scope.atendidos.length,
+      inconclusos:scope.inconclusos.length,comisiones:cyaResumenFinanciero(scope).totalCobrado};
+  };
 
   // Top asesor del mes
   const mesActual=new Date().toISOString().substring(0,7);
   const topStats=asesores.map(a=>({
     ...a,
-    cierresMes: store.clientes.filter(c=>c.asesorId===a.id&&c.etapa==='concluido'&&(c.fechaRegistro||'').startsWith(mesActual)).length,
+    cierresMes: cyaResumenCartera(store.clientes.filter(c=>c.asesorId===a.id)).atendidos.filter(c=>(c.fechaCierre||'').startsWith(mesActual)).length,
   })).sort((a,b)=>b.cierresMes-a.cierresMes);
   const topAsesor=topStats[0];
 
@@ -1029,7 +1028,7 @@ function renderAsesores(){
             ${isTechnicalAdmin()?`<button class="btn btn-icon" onclick="openModalAsesor('${a.id}')" title="Editar acceso">✎</button>`:''}
           </div>
           <div class="asesor-stats" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
-            ${[['Clientes',st.total],['Activos',st.activos],['Concluidos',st.concluidos],['Comisiones',formatoMoneda(st.comisiones)]].map(([l,v])=>`
+            ${[['Clientes',st.total],['Activos',st.activos],['Atendidos',st.concluidos],['Inconclusos',st.inconclusos],['Comisiones',formatoMoneda(st.comisiones)]].map(([l,v])=>`
               <div class="asesor-stat">
                 <div class="asesor-stat-val">${v}</div>
                 <div class="asesor-stat-lbl">${l}</div>
@@ -1045,7 +1044,7 @@ function renderAsesores(){
     <div class="card-header"><div class="card-title">Comparativa de rendimiento</div></div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Asesor</th><th>Oportunidades</th><th>Desde prospecto</th><th>Directos</th><th>Clientes totales</th><th>Activos</th><th>Concluidos</th><th>Comisiones</th><th>Efectividad</th></tr></thead>
+        <thead><tr><th>Asesor</th><th>Oportunidades</th><th>Desde prospecto</th><th>Directos</th><th>Clientes totales</th><th>Activos</th><th>Atendidos</th><th>Inconclusos</th><th>Comisiones</th><th>Efectividad</th></tr></thead>
         <tbody>
           ${asesores.map(a=>{
             const st=statsAsesor(a.id);
@@ -1063,6 +1062,7 @@ function renderAsesores(){
               <td>${st.total}</td>
               <td>${st.activos}</td>
               <td>${st.concluidos}</td>
+              <td>${st.inconclusos}</td>
               <td style="color:var(--success)">${formatoMoneda(st.comisiones)}</td>
               <td>
                 <div style="display:flex;align-items:center;gap:8px;">

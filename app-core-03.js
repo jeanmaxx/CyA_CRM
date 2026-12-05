@@ -608,13 +608,7 @@ function renderConfiguracion(){
 }
 
 function renderFinanzas(){
-  const cl=(clientesVistaActual()||[]).filter(c=>!c.descartado);
-  // Las comisiones cobradas se conservan en el concentrado al cerrar/archivar el expediente.
-  const cobradas=cl.filter(c=>comisionEfectiva(c)>0&&comisionEstaCobrada(c));
-  const totalCobrado=redondearMoneda(cobradas.reduce((s,c)=>s+comisionEfectiva(c),0));
-  // Próximas (calculadas, no cobradas)
-  const proximas=cl.filter(c=>!c.archivado&&comisionEstaPendiente(c)&&c.fechaRetiroEstimada);
-  const totalProximo=redondearMoneda(proximas.reduce((s,c)=>s+comisionEfectiva(c),0));
+  const {cl,cobradas,proximas,totalCobrado,totalProximo,cobrosPorRevisar}=cyaResumenFinanciero();
 
   // Comisiones de colaboradores
   const misColabs=colaboradoresVistaActual();
@@ -628,7 +622,9 @@ function renderFinanzas(){
   const totalColaboradoresCobrado=redondearMoneda(resumenColabs.reduce((s,r)=>s+r.cobradoCol,0));
   const totalColaboradoresPendiente=redondearMoneda(resumenColabs.reduce((s,r)=>s+r.pendienteCol,0));
   const totalColaboradores=redondearMoneda(totalColaboradoresCobrado+totalColaboradoresPendiente);
-  const totalProximoReal=redondearMoneda(Math.max(0,totalProximo-totalColaboradoresPendiente));
+  const colPorId=new Map((store.colaboradores||[]).map(c=>[c.id,c]));
+  const netoProyectado=c=>colPorId.has(c.colaboradorId)?comisionDelAsesor(c,colPorId.get(c.colaboradorId)):comisionEfectiva(c);
+  const totalProximoReal=redondearMoneda(proximas.reduce((total,c)=>total+netoProyectado(c),0));
   const totalComisiones=redondearMoneda(totalCobrado+totalProximo);
 
   // Agrupar próximas por mes
@@ -639,8 +635,7 @@ function renderFinanzas(){
     const label=fecha.toLocaleDateString('es-MX',{month:'long',year:'numeric'});
     if(!porMes[key]) porMes[key]={label,clientes:[],total:0};
     porMes[key].clientes.push(c);
-    const col=c.colaboradorId?(store.colaboradores||[]).find(x=>x.id===c.colaboradorId):null;
-    porMes[key].total=redondearMoneda(porMes[key].total+(col?comisionDelAsesor(c,col):comisionEfectiva(c)));
+    porMes[key].total=redondearMoneda(porMes[key].total+netoProyectado(c));
   });
   const mesesOrdenados=Object.keys(porMes).sort();
 
@@ -657,7 +652,7 @@ function renderFinanzas(){
       <div class="kpi-sub">${cobradas.length} trámite${cobradas.length!==1?'s':''} cobrado${cobradas.length!==1?'s':''}</div>
     </div>
     <div class="kpi-card kpi-accent-amber">
-      <div class="kpi-label">Próximas comisiones reales</div>
+      <div class="kpi-label">Próximas comisiones estimadas</div>
       <div class="kpi-value">${formatoMoneda(totalProximoReal)}</div>
       <div class="kpi-sub">Después de colaboraciones</div>
     </div>
@@ -669,10 +664,11 @@ function renderFinanzas(){
     <div class="kpi-card kpi-accent-blue">
       <div class="kpi-label">Comisiones totales</div>
       <div class="kpi-value">${formatoMoneda(totalComisiones)}</div>
-      <div class="kpi-sub">Total bruto cobrado + por cobrar</div>
+      <div class="kpi-sub">Cobrado bruto + proyección con fecha</div>
     </div>
   </div>
 
+  ${cobrosPorRevisar.length?`<p class="form-helper" role="note" style="margin:0 0 12px">Hay ${cobrosPorRevisar.length} expediente(s) inconcluso(s) con comisión marcada como cobrada. Revísalos en Clientes → Inconclusos: no están incluidos en el total operativo.</p>`:''}
   <div class="finance-grid">
     <div class="card finance-detail-card">
       <div class="card-header">
@@ -698,7 +694,7 @@ function renderFinanzas(){
                 <div class="comision-nombre">${c.nombre}</div>
                 <div class="comision-fecha">Retiro est. ${fmtDate(c.fechaRetiroEstimada)} · ${c.etapa==='espera_45'?'En espera':stageLabel(c.etapa,c.servicio)}</div>
               </div>
-              ${(()=>{const col=c.colaboradorId?(store.colaboradores||[]).find(x=>x.id===c.colaboradorId):null;return `<div class="comision-monto">${formatoMoneda(col?comisionDelAsesor(c,col):comisionEfectiva(c))}</div>`;})()}
+              ${`<div class="comision-monto">${formatoMoneda(netoProyectado(c))}</div>`}
             </div>
           `).join('')}
         </div>
