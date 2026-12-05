@@ -55,6 +55,13 @@
    }catch(_){if(scope()===who)toast('No se pudo confirmar la configuración.');}
    finally{waiting=false;if(button.isConnected)button.disabled=false;}
  }
+ const todayInMexico=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Mexico_City',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ function inferredClosureLabel(c,today){
+   const iso=/^(\d{4}-\d{2}-\d{2})(?:$|T)/.exec((String(c?.fechaSolicitudManual||'').trim()||String(c?.fechaSolicitudRealizada||'').trim()))?.[1];
+   if(!iso||iso<'1900-01-01'||iso>today)return '';
+   const date=new Date(iso+'T12:00:00Z');
+   return Number.isFinite(+date)&&date.toISOString().slice(0,10)===iso?iso.split('-').reverse().join('/'):'';
+ }
  function open(batch,id){
    if(dialog||!config()?.enabled||batch&&(!technical()||!config().batch))return;
    if(dirty()){toast('Guarda y sincroniza tus otros cambios antes de regularizar un contrato.');return;}
@@ -66,19 +73,19 @@
    dialog=dlg;dlg.className=batch?'card cya-hc-batch':'card cya-hc-individual';
    dlg.setAttribute('aria-labelledby','hc-title');
    dlg.innerHTML='<form class="cya-hc-form"><header class="cya-hc-header"><h2 id="hc-title" class="section-title">'+(batch?'Clientes por mes · Contratos históricos':'Contrato histórico manual')+
-     '</h2><p>Confirma solo documentos que existen. No se marca firma ni se registra un pago. Si el expediente está completo, pasará a Atendidos con su fecha de conclusión, no la de hoy.</p></header>'+
+     '</h2><p>Confirma solo documentos que existen. No se marca firma ni se registra un pago. Si el expediente está completo, pasará a Atendidos con su fecha de conclusión. Si no tiene una, se usará la fecha de solicitud registrada, salvo que indiques otra.</p></header>'+
      (batch?'<div class="filter-bar client-filter-bar cya-hc-filters"><label class="form-label">Mes <select class="form-input" data-hc-month></select></label>'+
        '<label class="form-label">Buscar por nombre <input class="form-input" type="search" autocomplete="off" data-hc-search></label>'+
        '<label class="cya-hc-pending"><input type="checkbox" checked data-hc-pending> Solo pendientes</label>'+
-       '<label class="form-label cya-hc-close-period">Mes real de conclusión del lote (opcional) <input class="form-input" type="month" min="1900-01" data-hc-close-month>'+
-       '<small>Solo si lo conoces. No reemplaza fechas ya registradas ni la fecha exacta que indiques por expediente.</small></label></div>':'')+
+       '<label class="form-label cya-hc-close-period">Cambiar mes de conclusión del lote (opcional) <input class="form-input" type="month" min="1900-01" data-hc-close-month>'+
+       '<small>Si lo dejas vacío, se usará la fecha de solicitud registrada, no una estimación. No reemplaza conclusiones registradas ni una fecha exacta indicada por expediente.</small></label></div>':'')+
      '<div class="cya-hc-rows" data-hc-rows></div><footer class="cya-hc-footer"><div><p data-hc-count aria-live="polite"></p><p role="status"></p></div>'+
      '<div class="cya-hc-actions">'+(batch?'<button class="btn" type="button" data-hc-clear hidden>Vaciar selección</button> ':'')+
      '<button class="btn" type="button" data-hc-cancel>Cancelar</button> <button class="btn btn-primary" type="submit" disabled>Confirmar selección</button></div></footer></form>';
    const form=dlg.querySelector('form'), area=dlg.querySelector('[data-hc-rows]'), count=dlg.querySelector('[data-hc-count]'),
      status=dlg.querySelector('[role=status]'), submit=form.querySelector('[type=submit]'), cancel=form.querySelector('[data-hc-cancel]'),
      month=dlg.querySelector('[data-hc-month]'), clearSelection=dlg.querySelector('[data-hc-clear]');
-   const selected=new Set(),dates=new Map(),closing=new Map(),closeMonth=dlg.querySelector('[data-hc-close-month]');
+   const today=todayInMexico(), selected=new Set(),dates=new Map(),closing=new Map(),closeMonth=dlg.querySelector('[data-hc-close-month]');
    const refresh=()=>{
      count.textContent=selected.size+' seleccionado'+(selected.size===1?'':'s')+(batch?' · Máximo 50 por tanda':'');
      submit.disabled=waiting||!selected.size||selected.size>50;
@@ -94,16 +101,16 @@
      const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s.trim());
      if(!m)return false;
      const iso=[m[3],m[2],m[1]].join('-'), parsed=new Date(iso+'T12:00:00Z');
-     const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Mexico_City',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
      return !Number.isNaN(+parsed)&&parsed.toISOString().slice(0,10)===iso&&iso>= '1900-01-01'&&iso<=today?iso:false;
    };
-   if(batch)monthlyReview(base,clients,{dlg,area,selected,dates,closing,refresh,status,scopeKey:who});
+   if(batch)monthlyReview(base,clients,{dlg,area,selected,dates,closing,refresh,status,today,scopeKey:who});
    else{
      const c=clients[0],k=String(c.id);
      area.innerHTML='<section class="card cya-hc-single-row"><label><input type="checkbox" data-hc-check> '+esc(c.nombre||'Expediente sin nombre')+
        ' · '+esc(c.archivado?'Atendido':'Activo')+'</label>'+
        '<label class="form-label">Fecha de generación (opcional) <input class="form-input" type="text" placeholder="dd/mm/aaaa" inputmode="numeric" maxlength="10" data-hc-date aria-label="Fecha de generación '+esc(c.nombre)+'"></label>'+
-       '<label class="form-label">Fecha real de conclusión (opcional) <input class="form-input" type="text" placeholder="dd/mm/aaaa" inputmode="numeric" maxlength="10" data-hc-close-date></label></section>';
+       (cyaClientClosureMonth(c)?'<small>'+esc(cyaClientClosureLabel(c))+'</small>':'')+
+       '<label class="form-label">Cambiar fecha de conclusión (opcional) <input class="form-input" type="text" placeholder="'+esc(inferredClosureLabel(c,today)||'dd/mm/aaaa')+'" inputmode="numeric" maxlength="10" data-hc-close-date'+(cyaClientClosureMonth(c)?' disabled':'')+'></label></section>';
      const check=area.querySelector('[data-hc-check]'),date=area.querySelector('[data-hc-date]');
      check.onchange=()=>{if(check.checked)selected.add(k);else selected.delete(k);refresh();};
      date.oninput=()=>dates.set(k,date.value);
@@ -142,7 +149,7 @@
    };
    w.document.body.append(dlg);refresh();dlg.showModal();
  }
- function monthlyReview(base, clients, {dlg,area,selected,dates,closing,refresh,status,scopeKey}){
+ function monthlyReview(base, clients, {dlg,area,selected,dates,closing,refresh,status,today,scopeKey}){
    const cartera=cyaResumenCartera(base), active=new Map(cyaMonthGroups(cartera.activos)),
      attended=new Map(cyaMonthGroups(cartera.atendidos,true));
    const months=[...new Set([...active.keys(),...attended.keys()])].sort((a,b)=>a==='unknown'?1:b==='unknown'?-1:b.localeCompare(a));
@@ -164,14 +171,15 @@
      const k=String(c.id),i=indexes.get(k);
      if(i===undefined)return '<span class="td-muted">'+(c.contratoHistorico?'Histórico confirmado':
        c.historialContratos?.length?'Generado en CRM':c.servicio!=='retiro_desempleo'?'No aplica':'Sin sincronizar')+'</span>';
-     const hasClosure=!!cyaClientClosureMonth(c);
+     const hasClosure=!!cyaClientClosureMonth(c), defaultDay=inferredClosureLabel(c,today);
      return '<label class="cya-hc-select"><input type="checkbox" data-hc-check="'+i+'"'+(selected.has(k)?' checked':'')+
        ' aria-label="Seleccionar contrato de '+esc(c.nombre||'Cliente')+'"><span>Pendiente</span></label>'+
        '<input class="form-input cya-hc-date" type="text" placeholder="dd/mm/aaaa" inputmode="numeric" maxlength="10" data-hc-date="'+i+'" value="'+esc(dates.get(k))+
        '" aria-label="Fecha de generación opcional de '+esc(c.nombre||'Cliente')+'" title="Fecha de generación del contrato (opcional)"'+(selected.has(k)?'':' hidden')+'>'+
        (hasClosure?'<small class="cya-client-closure">'+esc(cyaClientClosureLabel(c))+'</small>':
-        '<input class="form-input cya-hc-date" type="text" placeholder="Conclusión dd/mm/aaaa" inputmode="numeric" maxlength="10" data-hc-close-date="'+i+'" value="'+esc(closing.get(k))+
-        '" aria-label="Fecha real de conclusión de '+esc(c.nombre||'Cliente')+'" title="Fecha exacta de conclusión (opcional)"'+(selected.has(k)?'':' hidden')+'>');
+        '<input class="form-input cya-hc-date" type="text" placeholder="'+esc(defaultDay||'Conclusión dd/mm/aaaa')+'" inputmode="numeric" maxlength="10" data-hc-close-date="'+i+'" value="'+esc(closing.get(k))+
+        '" aria-label="Fecha real de conclusión de '+esc(c.nombre||'Cliente')+'" title="Cambiar la fecha de conclusión (opcional)"'+(selected.has(k)?'':' hidden')+'>'+
+        (defaultDay?'<small class="cya-client-closure">Por defecto: '+esc(defaultDay)+'</small>':'<small class="cya-client-closure">Sin solicitud registrada</small>'));
    };
    const render=()=>{
      const k=month.value,q=normalize(search.value).trim();
