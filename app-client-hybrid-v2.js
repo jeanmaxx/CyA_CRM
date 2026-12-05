@@ -264,6 +264,7 @@ function clientIsDirty(){
  const formDirty=clientChangedKeys(clientBaseline,current).length>0;
  return formDirty||profileHasPending();
 }
+window.cyaClientHistoricalHasDraft=clientIsDirty;
 function clearClientDraft(){
  clientBaseline=null;clientDraft=null;clientDraftId='';clientProfileBaseline=null;clientTouched.clear();
  if(typeof clienteFormDirty!=='undefined')clienteFormDirty=false;

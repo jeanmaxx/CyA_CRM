@@ -45,7 +45,7 @@
  const allDocuments=c=>Object.values(documents(c)).every(Boolean);
  const flags=c=>{
   const done={
-   contrato:flag(c,'contrato')||Boolean((c?.historialContratos||[]).length),
+   contrato:c?.contratoHistorico?.fuente==='manual'||flag(c,'contrato')||Boolean((c?.historialContratos||[]).length),
    firmas:flag(c,'firmas')||Boolean(c?.contratoFirmado)||legacyAt(c,'contrato_firmado'),
    firmado:flag(c,'firmado')||Boolean(c?.contratoFirmado)||legacyAt(c,'contrato_firmado'),
    alta:flag(c,'alta')||Boolean(c?.fechaAltaAfore),
@@ -110,7 +110,7 @@
  // antes de habilitar el cierre automático. Nunca crea cobros ni hitos.
  function reconcileCompleted(clients){
   if(reconciliationBusy||saving||typeof cloudReady==='undefined'||!cloudReady||typeof cloudSyncNow!=='function')return;
-  const eligible=(Array.isArray(clients)?clients:[]).filter(c=>!c.archivado&&authorized(c)&&fullyCompleted(c)&&!reconciliationAttempted.has(String(c.id)));
+  const eligible=(Array.isArray(clients)?clients:[]).filter(c=>!c.archivado&&!c.contratoHistorico&&authorized(c)&&fullyCompleted(c)&&!reconciliationAttempted.has(String(c.id)));
   if(!eligible.length)return;
   reconciliationBusy=true;
   const snapshots=eligible.map(c=>({c,etapa:c.etapa,archivado:c.archivado,fechaCierre:c.fechaCierre,historial:JSON.parse(JSON.stringify(c.historial||[]))}));
@@ -200,7 +200,7 @@
   const docChecks={curp:Boolean($('cya-op-doc-curp')?.checked),csf:Boolean($('cya-op-doc-csf')?.checked),acta:Boolean($('cya-op-doc-acta')?.checked)};
   // Individual checks are saved, even when the checklist is incomplete.
   if((stepId==='firmado'||stepId==='firmas')&&!c.archivado&&!flags(c).contrato)return msg('Primero genera el contrato desde el expediente');
-  if(stepId==='contrato'&&!c.archivado&&!(c.historialContratos||[]).length)return msg('Primero genera el contrato desde Contratos');
+  if(stepId==='contrato'&&!c.archivado&&!flags(c).contrato)return msg('Primero genera el contrato desde Contratos');
   const selectedBank=String($('cya-op-bank')?.value||'').trim().toUpperCase();
   if(stepId==='banco_n4'&&!selectedBank)return msg('Selecciona o captura el banco del cliente para confirmar nivel 4');
   const citaMode=String($('cya-op-cita-mode')?.value||'programada');

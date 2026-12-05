@@ -196,6 +196,7 @@ function openPerfil(id){
     <div class="tab-panel" id="pd-cita-afore">${fichaAforeHTML(c.afore)}<p>Cita: ${fmtDate(c.fechaBiometrica)} ${esc(c.horaBiometrica||'Hora por confirmar')}</p><p>${esc(c.sucursalAfore||'')}</p><button class="btn" onclick="editCliente('${c.id}');switchTab('tab-cita-afore',2)">Editar cita</button></div>
     <!-- CONTRATOS -->
     <div class="tab-panel" id="pd-contratos">
+      ${window.CyaHistoricalContracts?.section(c)||''}
       <!-- Estado firma -->
       <div style="margin-bottom:16px;">
         <div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">Estado del contrato</div>
