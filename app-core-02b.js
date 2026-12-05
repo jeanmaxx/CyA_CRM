@@ -223,7 +223,7 @@ function openPerfil(id){
         <div class="hist-contrato-item">
           <div class="hist-contrato-icon">▤</div>
           <div style="flex:1;">
-            <div style="font-size:12px;font-weight:500;">${h.servicio||'—'}</div>
+            <div style="font-size:12px;font-weight:500;">${h.servicio||'—'}${window.CyaContractStage6?.enabled()?' · '+escapeHTMLBasico(window.CyaContractStage6.historyLabel(h,c.historialContratos)):''}</div>
             <div style="font-size:11px;color:var(--text-muted);">Generado el ${fmtDateTime(h.fecha)} · Por ${h.generadoPor||'—'}</div>
           </div>
           <div style="display:flex;gap:6px;align-items:center;">

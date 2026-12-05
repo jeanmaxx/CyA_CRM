@@ -563,13 +563,18 @@
     const amountField=document.getElementById('lead-com-retiro');
     if(sbcField&&amountField&&get('lead-servicio')==='retiro_desempleo'){
       const period=get('lead-com-periodo');
+      const stage=window.CyaContractStage6, strict=stage?.enabled();
+      const input=strict?stage.cents(amountField.value):null;
+      const verified=!!strict&&document.getElementById('lead-com-verificado')?.checked===true&&input!==null;
+      const calc=verified?stage.calculate(amountField.value,{verified:true,manual:document.getElementById('lead-com-honorarios')?.dataset.manual?get('lead-com-honorarios'):null}):null;
       extras.simulacionComercial={
         ultimaEmpresa:get('lead-com-empresa'),
         salarioDiarioSbc:sbcField.value.trim()===''?null:Math.max(0,Number(sbcField.value)||0),
         periodo:['2026','2027'].includes(period)?period:'2026',
-        retiroEstimado:Math.max(0,Number(amountField.value)||0),
+        retiroEstimado:strict?(verified?input/100:null):Math.max(0,Number(amountField.value)||0),
+        ...(strict?{retiroPorConfirmar:input===null?null:input/100,retiroVerificado:verified,retiroMontoVerificado:verified?input/100:null}:{}),
         maximoReferencia:document.getElementById('lead-com-max')?.dataset.manual?Math.max(0,Number(get('lead-com-max'))||0):null,
-        honorarios:document.getElementById('lead-com-honorarios')?.dataset.manual?Math.max(0,Number(get('lead-com-honorarios'))||0):null
+        honorarios:strict?(calc?.ready&&calc.manual?calc.fee:null):document.getElementById('lead-com-honorarios')?.dataset.manual?Math.max(0,Number(get('lead-com-honorarios'))||0):null
       };
     }
     return extras;

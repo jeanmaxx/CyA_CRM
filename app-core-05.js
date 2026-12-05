@@ -394,6 +394,7 @@ function guardarVersionContrato(clienteId, servicioNombre, htmlContrato){
     servicio: servicioNombre,
     generadoPor: store.configuracion.asesor||'Sistema',
     estado: 'Generado',
+    ...window.CyaContractStage6?.identityForNew(c.historialContratos),
     htmlSnapshot: htmlContrato, // HTML completo del contrato renderizado
   };
   c.historialContratos.push(entry);

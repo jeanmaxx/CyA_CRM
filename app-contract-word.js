@@ -236,14 +236,15 @@ guardarContratoHistorial=async function(){
   const c=store.clientes.find(c=>c.id===version.clienteId);if(!c)throw new Error('El expediente ya no está disponible');
   const path=`${CA_ORG_ID}/${c.id}/${version.id}.docx`;
   if(!version.uploaded){const {error}=await supabaseClient.storage.from('crm-contracts').upload(path,new Blob([version.bytes],{type:DOCX_MIME}),{contentType:DOCX_MIME,upsert:false});if(error)throw error;version.uploaded=true;}
-  const entry={id:version.id,fecha:new Date().toISOString(),servicio:getSvcLabel('retiro_desempleo'),generadoPor:sesionActiva?.nombre||'',generadoPorId:sesionActiva?.id,estado:'Generado',docxPath:path,templateVersion:version.templateVersion,campos:{...version.vars}};
+  const prior=(c.historialContratos||[]).find(h=>h.id===version.id);
+  const entry=prior||{...window.CyaContractStage6?.identityForNew(c.historialContratos),id:version.id,fecha:new Date().toISOString(),servicio:getSvcLabel('retiro_desempleo'),generadoPor:sesionActiva?.nombre||'',generadoPorId:sesionActiva?.id,estado:'Generado',docxPath:path,templateVersion:version.templateVersion,campos:{...version.vars}};
   c.historialContratos||=[];
-  if(!c.historialContratos.some(h=>h.id===entry.id)){c.historialContratos.push(entry);addHist(c,'contrato','Contrato y pagaré generados · versión '+version.id.slice(0,8));}
-  try{await cloudSyncNow({throwOnError:true});version.saved=true;const b=document.getElementById('ct-guardado-badge');if(b){b.style.display='';b.textContent='✓ Versión guardada en historial';}const btn=document.getElementById('btn-guardar-historial');if(btn)btn.style.display='none';}
+  if(!c.historialContratos.some(h=>h.id===entry.id)){c.historialContratos.push(entry);addHist(c,'contrato','Contrato y pagaré generados · '+(window.CyaContractStage6?.historyLabel(entry,c.historialContratos)||('versión '+version.id.slice(0,8))));}
+  try{await cloudSyncNow({throwOnError:true});version.saved=true;version.issueNumber=entry.issueNumber;version.documentVersion=entry.documentVersion;const b=document.getElementById('ct-guardado-badge');if(b){b.style.display='';b.textContent='✓ Versión guardada en historial';}const btn=document.getElementById('btn-guardar-historial');if(btn)btn.style.display='none';}
   catch(e){const b=document.getElementById('btn-guardar-historial');if(b)b.style.display='';throw new Error('El documento se generó, pero el historial está pendiente de guardar. Pulsa Guardar en historial.');}
 };
 function descargarBytesWord(bytes,nombre){const url=URL.createObjectURL(new Blob([bytes],{type:DOCX_MIME}));const a=document.createElement('a');a.href=url;a.download=nombre;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
-async function descargarContratoWord(){if(!wordContractCurrent)return;try{await guardarContratoHistorial();descargarBytesWord(wordContractCurrent.bytes,'Contrato-y-pagare-'+wordContractCurrent.id.slice(0,8)+'.docx');}catch(e){showToast(e.message,'warn');}}
+async function descargarContratoWord(){if(!wordContractCurrent)return;try{await guardarContratoHistorial();descargarBytesWord(wordContractCurrent.bytes,'Contrato-y-pagare-'+(wordContractCurrent.documentVersion&&wordContractCurrent.issueNumber?wordContractCurrent.documentVersion+'-emision-'+String(wordContractCurrent.issueNumber).padStart(3,'0')+'-':'')+wordContractCurrent.id.slice(0,8)+'.docx');}catch(e){showToast(e.message,'warn');}}
 async function descargarVersionWord(clienteId,id){
   const entry=store.clientes.find(c=>c.id===clienteId)?.historialContratos?.find(h=>h.id===id);if(!entry?.docxPath)return;
   const {data,error}=await supabaseClient.storage.from('crm-contracts').download(entry.docxPath);if(error)return showToast('No se pudo descargar esta versión: '+error.message,'warn');
