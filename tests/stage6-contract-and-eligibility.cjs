@@ -36,7 +36,8 @@ async function tests(){
  assert.equal(m.confirmed({retiroPorConfirmar:35193,retiroVerificado:true,retiroMontoVerificado:35193}),true);
  const previous=[{id:'a',templateVersion:'legacy-v3',htmlSnapshot:'immutable'},{id:'b',issueNumber:4,documentVersion:'V1'}];
  const previousBytes=JSON.stringify(previous);
- assert.equal(m.historyLabel(previous[0],previous),'V1 · Emisión 001');
+ assert.equal(m.historyLabel(previous[0],previous),'Plantilla v3 · Emisión 001');
+ assert.equal(m.historyLabel(previous[1],previous),'V1 comercial · Emisión 004');
  assert.deepEqual(plain(m.identityForNew(previous)),{documentVersion:'V1',issueNumber:5});
  assert.equal(JSON.stringify(previous),previousBytes);
  d.body.insertAdjacentHTML('beforeend',m.previewButton());d.querySelector('[data-cya-v2-preview]').click();
