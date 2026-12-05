@@ -74,6 +74,8 @@ async function runTest(){
   run("store.asesores.push(...window.syntheticProfiles);store.colaboradores=window.syntheticCollaborators;supabaseClient.from=window.fakeFrom;vistaActual='director';");
   for(const file of ['app-workflow.js','app-prospect-workflow.js','app-contract-word.js','app-operations.js','app-commercial-advisors.js','app-client-advisor.js'])run(fs.readFileSync(file,'utf8'));
   run("currentPage='asesores';renderPage('asesores')");
+  assert.match(by('main-content').textContent,/Gestión del equipo y rendimiento/);
+  w.CyaCommercialDirectory.tabs('directory');
   await settle(()=>d.querySelector('#main-content article'));
   let view=by('main-content');
   assert.match(view.textContent,/Directorio comercial/);assert.doesNotMatch(view.textContent,/Usuarios con acceso/);
@@ -97,7 +99,10 @@ async function runTest(){
   assert.match(view.textContent,/Usuarios con acceso/);
   w.CyaCommercialDirectory.tabs('accounts');
   assert.match(view.textContent,/Ir a Personal/);
+  assert.doesNotMatch(view.textContent,/Gestión del equipo y rendimiento/);
+  w.CyaCommercialDirectory.tabs('performance');
   assert.match(view.textContent,/Gestión del equipo y rendimiento/);
+  w.CyaCommercialDirectory.tabs('directory');
   run('openModalAsesor()');
   assert.equal(by('modal-asesor').classList.contains('open'),true);
   run("closeModal('modal-asesor');sesionActiva.rol='admin';renderPage('asesores')");
@@ -127,7 +132,27 @@ async function runTest(){
   assert.equal(run('store.leads.at(-1).asesorId'),null);
   assert.equal(run('store.leads.at(-1).asesorComercialId'),U);
   const noAccountLead=run('store.leads.at(-1).id');
+  w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};
+  w.reassignmentCalls=[];
+  run("let syncFlight=null;let syncVersions={leads:{'test-lead':'2026-12-05T15:00:00Z'}};function syncDiff(){return [];}supabaseClient.rpc=(name,args)=>{window.reassignmentCalls.push({name,args});return Promise.resolve({error:{code:'PT409'}});};");
   run("openModalLead('test-lead')");
+  by('commercial-lead-assignment').querySelector('button').click();
+  await settle(()=>d.querySelector('dialog[open] select')?.disabled===false);
+  const dialog=d.querySelector('dialog[open]');
+  const to=dialog.querySelector('select[name=advisor]');
+  to.value=BD;to.dispatchEvent(new w.Event('change'));
+  dialog.querySelector('select[name=collab]').value='none';
+  dialog.querySelector('form').dispatchEvent(new w.Event('submit',{cancelable:true}));
+  await settle(()=>dialog.textContent.includes('El expediente cambió'));
+  assert.equal(w.reassignmentCalls.length,1);
+  assert.equal(w.reassignmentCalls[0].name,'crm_reassign_commercial_record');
+  assert.equal(w.reassignmentCalls[0].args.p_record,'test-lead');
+  assert.equal(w.reassignmentCalls[0].args.p_commercial_advisor,BD);
+  assert.equal(w.reassignmentCalls[0].args.p_expected,'2026-12-05T15:00:00Z');
+  assert.equal(w.reassignmentCalls[0].args.p_collaborator,null);
+  dialog.querySelector('[type=button]').click();
+  assert.equal(d.querySelector('dialog[open]'),null);
+
   assert.equal(by('lead-asesor'),null);
   assert.equal(by('lead-colaborador').disabled,true);
   await run('guardarLead()');
@@ -167,6 +192,8 @@ async function runTest(){
    remote.window.CA_CLOUD_CONFIG={commercialDirectoryPreview:true};
    remote.window.eval(fs.readFileSync('app-commercial-advisors.js','utf8'));
    assert.equal(remote.window.CyaCommercialDirectory.enabled(),false);
+   remote.window.eval('window.cloudCommercialStage2Enabled=true');
+   assert.equal(remote.window.CyaCommercialDirectory.enabled(),true);
   }finally{remote.window.close();}
   console.log('PASS: separate directory form, mandatory advisor in administrative capture, scoped collaborator, real prospect/client save, preserved conversion and disabled hosted preview');
  }finally{dom.window.close();}

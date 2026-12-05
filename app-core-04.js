@@ -861,7 +861,7 @@ function colaboradorDeCliente(cliente){
 // solo aplica a importes automáticos a menos de $10 del total exacto esperado.
 function comisionCompartidaPorConciliar(cliente){
   const colaborador=colaboradorDeCliente(cliente);
-  if(cliente?.tarifaComisionesVersion==='2026-11'||!colaborador||cliente?.comisionManual===true) return null;
+  if(cliente?.crmReasignacionComercial===true||cliente?.tarifaComisionesVersion==='2026-11'||!colaborador||cliente?.comisionManual===true) return null;
   const porcentaje=porcentajeComisionColaborador(cliente,colaborador);
   if(porcentaje<=0||porcentaje>=1) return null;
   const actual=tieneMontoFinanciero(cliente?.comision)?Number(cliente.comision):Number(cliente?.comisionCalc||0);

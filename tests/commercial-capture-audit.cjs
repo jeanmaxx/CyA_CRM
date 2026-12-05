@@ -26,7 +26,7 @@ async function run(){
       $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
    grant usage on schema auth to authenticated;
   `);
-  for(const n of ['organizations','profiles','collaborators','leads','clients']){
+  for(const n of ['organizations','profiles','collaborators','leads','clients','agenda_events']){
    const block=DDL.match(new RegExp(`create table if not exists public\\.${n} \\([\\s\\S]*?\\n\\);`))?.[0];
    assert(block);await db.exec(block);
   }
@@ -40,7 +40,7 @@ async function run(){
   const updated=DDL.match(/create or replace function public\.set_updated_at\(\)[\s\S]*?\$\$;/)?.[0];
   const idx=read('20261205070357_advertising_private_history.sql').match(/create unique index profiles_org_id_advertising_uidx[^;]+;/)?.[0];
   assert(acl&&updated&&idx);await db.exec(acl+'\n'+updated+'\n'+idx);
-  for(const table of ['leads','clients']){
+  for(const table of ['leads','clients','agenda_events']){
    await db.exec(`alter table public.${table} enable row level security;
       grant select,insert,update,delete on public.${table} to authenticated;
       create policy synthetic_owner on public.${table} for all to authenticated
@@ -97,9 +97,20 @@ async function run(){
    equal((await fetchRow('leads','unlinked')),undefined);
    const dst=await fetchRow('clients','conversion');
    equal([dst.commercial_advisor_id,dst.advisor_id,dst.payload.origenLeadId],[noLogin.id,null,'unlinked']);
+   await rows(`insert into public.agenda_events(organization_id,id,client_id,title,event_type,event_date,payload) values($1,'event-one','conversion','Test','test','2026-12-05','{"keep":true}'),($1,'event-unrelated','other','Test','test','2026-12-05','{}')`,[A]);
    await deny(()=>reassign('clients','conversion',advisor,'col-advisor','2020-01-01'),'PT409');
+   equal((await rows("select advisor_id from public.agenda_events where id='event-one'"))[0].advisor_id,null);
+   await deny(()=>reassign('clients','conversion',advisor,'col-other',dst.updated_at),'22023');
+   equal((await rows("select advisor_id from public.agenda_events where id='event-one'"))[0].advisor_id,null);
    await reassign('clients','conversion',advisor,'col-advisor',dst.updated_at);
    const updated=await fetchRow('clients','conversion');
+   await save(make('clients','paid-protected',{directory:advisor,account:advisor,payload:{estadoPago:'Pago recibido',comision:3150,honorarios:9000}}));
+   const paid=await fetchRow('clients','paid-protected');
+   await deny(()=>reassign('clients','paid-protected',noLogin.id,null,paid.updated_at),'55000');
+   equal((await fetchRow('clients','paid-protected')).payload.comision,3150);
+   equal(await rows("select id,advisor_id,payload from public.agenda_events order by id"),[
+     {id:'event-one',advisor_id:advisor,payload:{keep:true,asesorId:advisor}},{id:'event-unrelated',advisor_id:null,payload:{}}
+   ]);
    equal([updated.commercial_advisor_id,updated.advisor_id,updated.collaborator_id],[advisor,advisor,'col-advisor']);
    equal((await audit('conversion')).map(e=>[e.action,e.actor_profile_id,e.previous_commercial_advisor_id,e.commercial_advisor_id]),
     [['created',admin,null,noLogin.id],['reassigned',admin,noLogin.id,advisor]]);
@@ -130,6 +141,31 @@ async function run(){
   });
   await as(other,async()=>{equal(await fetchRow('leads','owner-hidden'),undefined);});
   await as(null,async()=>{await deny(()=>rows('select id from public.crm_capture_audit'),'42501');},'anon');
+  await rows("update public.organizations set slug='casillas-asociados' where id=$1",[A]);
+  await db.exec('create schema if not exists private');
+  await db.exec(read('20261205194000_commercial_stage2_rollout.sql'));
+  const enabled=async ()=>(await rows('select public.crm_commercial_stage2_enabled() as enabled'))[0].enabled;
+  await as(admin,async()=>{
+   equal(await enabled(),false);
+   equal(await rows('select id from public.commercial_advisors'),[]);
+   await deny(()=>save(make('leads','paused-write',{directory:noLogin.id})),'55000');
+   await deny(()=>save(make('clients','paused-conversion',{payload:{origenLeadId:'owner-hidden'}})),'55000');
+   await save(make('leads','normal-while-paused',{account:advisor}));
+   equal((await fetchRow('leads','normal-while-paused')).advisor_id,advisor);
+  });
+  await rows('update private.commercial_stage2_rollout set enabled=true where organization_id=$1',[A]);
+  const newAccount='20000000-0000-4000-8000-000000000008';
+  await rows('insert into auth.users values($1)',[newAccount]);
+  await rows("insert into public.profiles(id,organization_id,role,full_name) values($1,$2,'advisor','New trusted user')",[newAccount,A]);
+  await as(foreign,async()=>{equal(await enabled(),false);equal(await rows('select id from public.commercial_advisors'),[]);});
+  await as(admin,async()=>{
+   equal(await enabled(),true);
+   equal((await rows('select id,profile_id from public.commercial_advisors where id=$1',[newAccount]))[0],{id:newAccount,profile_id:newAccount});
+   equal(await audit('normal-while-paused'),[]);
+   const lead=await fetchRow('leads','normal-while-paused');
+   await reassign('leads',lead.id,noLogin.id,null,lead.updated_at);
+   equal((await fetchRow('leads',lead.id)).commercial_advisor_id,noLogin.id);
+  });
   console.log(`PASS: actual transactional CRM save, unlinked owner, actor audit, rollback and role isolation (${proofs} checks)`);
  }finally{await db.close();}
 }

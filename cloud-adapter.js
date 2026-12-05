@@ -17,6 +17,7 @@ const cloudDefaults = {
   servicios: SERVICIOS_DEFAULT.map(s => ({...s})),
 };
 let cloudReady = false;
+let cloudCommercialStage2Enabled = false;
 let cloudSyncTimer = null;
 let cloudSyncRunning = false;
 let cloudSyncPending = false;
@@ -531,6 +532,13 @@ async function cloudEnterSession(session){
       const canonical='/app/'+authenticatedSlug+'/';
       if(window.location.pathname!==canonical)window.history.replaceState({},'',canonical);
     }
+    cloudCommercialStage2Enabled=false;
+    if(authenticatedSlug==='casillas-asociados'){
+      try{
+        const flag=await supabaseClient.rpc('crm_commercial_stage2_enabled');
+        cloudCommercialStage2Enabled=!flag.error&&flag.data===true;
+      }catch(_){ /* Continue with the legacy workflow. */ }
+    }
     const loadState=await cloudLoadStore();
     const profile=store.asesores.find(a=>a.id===session.user.id);
     if(!profile || profile.activo===false) throw new Error('El perfil no está activo');
@@ -560,6 +568,7 @@ mostrarLogin=cloudPrepareLogin;
 verificarLoginPin=cloudLogin;
 volverLoginGrid=cloudPrepareLogin;
 cerrarSesion=async function(){
+  cloudCommercialStage2Enabled=false;
   window.CyaCommercialDirectory?.forget();
   window.cyaAdvertisingForget?.();
   cloudReady=false;

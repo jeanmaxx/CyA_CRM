@@ -80,6 +80,10 @@ begin
      (tg_op='UPDATE' and old_id is not null and assign_changed)) then
      raise exception 'No puedes cambiar el asesor comercial de este expediente' using errcode='42501';
    end if;
+   if tg_op='UPDATE' and (assign_changed or new.collaborator_id is distinct from old_collaborator)
+     and coalesce(current_setting('crm.explicit_commercial_reassign',true),'')<>'1' then
+     raise exception 'Usa la reasignación del expediente para cambiar su responsable o colaborador' using errcode='42501';
+   end if;
    if actor is null and assign_changed then
      raise exception 'Se requiere una cuenta autenticada para asignar un asesor comercial' using errcode='42501';
    end if;
@@ -157,6 +161,8 @@ declare
    scoped_org uuid:=public.current_org_id();
    prior jsonb;
    payload jsonb;
+   receipt jsonb;
+   saved_owner uuid;
 begin
   if auth.uid() is null or scoped_org is null or coalesce(public.current_app_role(),'') not in ('admin','tech_admin') then
     raise exception 'La reasignación requiere administración' using errcode='42501';
@@ -171,8 +177,11 @@ begin
   if (prior->>'updated_at')::timestamptz is distinct from p_expected then
     raise sqlstate 'PT409' using message='El expediente cambió; recarga antes de reasignar';
   end if;
+  if p_type='clients' and lower(btrim(coalesce(prior->'payload'->>'estadoPago',''))) in ('cobrado','pago recibido','pagado','recibido') then
+    raise exception 'El expediente tiene un pago confirmado; no se puede cambiar su atribución histórica' using errcode='55000';
+  end if;
   payload:=coalesce(prior->'payload','{}'::jsonb)||jsonb_build_object(
-    'asesorComercialId',p_commercial_advisor,'colaboradorId',nullif(btrim(p_collaborator),''));
+    'asesorComercialId',p_commercial_advisor,'colaboradorId',nullif(btrim(p_collaborator),''),'crmReasignacionComercial',true);
   -- Force a logical change even if this record was originally written with the
   -- same value in its JSON but never linked to its relational directory row.
   if prior->'payload'=payload and prior->>'commercial_advisor_id' is distinct from p_commercial_advisor::text then
@@ -180,7 +189,20 @@ begin
   end if;
   prior:=prior||jsonb_build_object('commercial_advisor_id',p_commercial_advisor,
     'collaborator_id',nullif(btrim(p_collaborator),''),'payload',payload);
-  return public.crm_save_changes(jsonb_build_array(jsonb_build_object('table',p_type,'id',p_record,'expected',p_expected,'row',prior)));
+  perform set_config('crm.explicit_commercial_reassign','1',true);
+  receipt:=public.crm_save_changes(jsonb_build_array(jsonb_build_object('table',p_type,'id',p_record,'expected',p_expected,'row',prior)));
+  execute format('select r.advisor_id from public.%I r where r.organization_id=$1 and r.id=$2',p_type)
+    into saved_owner using scoped_org,p_record;
+  -- Use the persisted owner, not values supplied by the browser. Events are
+  -- updated in the same transaction, so a failure also rolls back the record.
+  update public.agenda_events e
+     set advisor_id=saved_owner,legacy_advisor_id=null,
+         payload=coalesce(e.payload,'{}'::jsonb)||jsonb_build_object('asesorId',saved_owner)
+   where e.organization_id=scoped_org
+     and ((p_type='clients' and e.client_id=p_record) or (p_type='leads' and e.lead_id=p_record and e.client_id is null))
+     and (e.advisor_id is distinct from saved_owner or e.legacy_advisor_id is not null);
+  perform set_config('crm.explicit_commercial_reassign','',true);
+  return receipt;
 end $reassign$;
 revoke all on function public.crm_reassign_commercial_record(text,text,uuid,text,timestamptz) from public,anon,authenticated,service_role;
 grant execute on function public.crm_reassign_commercial_record(text,text,uuid,text,timestamptz) to authenticated;

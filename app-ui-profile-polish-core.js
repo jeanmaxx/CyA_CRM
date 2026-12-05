@@ -2,7 +2,7 @@
 (function loadCollaboratorDraftRecovery(){
   if(document.querySelector('script[data-cya-sync-recovery]'))return;
   const script=document.createElement('script');
-  script.src='/app-sync-recovery.js?v=20261205-stage2-preview';
+  script.src='/app-sync-recovery.js?v=20261205-stage2-rollout';
   script.async=false;
   script.dataset.cyaSyncRecovery='1';
   document.head.appendChild(script);
@@ -140,7 +140,7 @@
   }
   if(document.querySelector('script[data-cya-personnel-workspace]'))return;
   const script=document.createElement('script');
-  script.src='/app-personnel-workspace.js?v=20260919-routing1';
+  script.src='/app-personnel-workspace.js?v=20261205-stage2-rollout';
   script.async=false;
   script.dataset.cyaPersonnelWorkspace='1';
   document.head.appendChild(script);

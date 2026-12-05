@@ -53,11 +53,11 @@ function resolveCapture({actor,organizationId,directory=[],profiles=[],collabora
 }
 
 function install(w){
- let state=null,section='directory',draft=null, savePending=false,auditState=null;
+ let state=null,section='performance',draft=null, savePending=false,auditState=null,reassignDialog=null;
  const mounts={lead:null,client:null};
  const byId=id=>w.document.getElementById(id);
- const flag=()=>w.CA_CLOUD_CONFIG?.commercialDirectoryPreview===true&&
-   ['localhost','127.0.0.1','[::1]'].includes(w.location.hostname);
+ const flag=()=>Boolean((typeof cloudCommercialStage2Enabled!=='undefined'&&cloudCommercialStage2Enabled) ||
+   (w.CA_CLOUD_CONFIG?.commercialDirectoryPreview===true&&['localhost','127.0.0.1','[::1]'].includes(w.location.hostname)));
  const actor=()=>typeof sesionActiva!=='undefined'?sesionActiva:null;
  const organizationId=()=>str(typeof CA_ORG_ID!=='undefined'?CA_ORG_ID:actor()?.organizationId);
  const actorKey=()=>flag()&&actor()?.id&&organizationId()?[organizationId(),actor().id,actor().rol??actor().role].join(':'):'';
@@ -73,7 +73,7 @@ function install(w){
   if(!state||state.key!==key){state={key,phase:'idle',rows:[],error:''};draft=null;savePending=false;}
   return state;
  }
- function forget(){state=null;auditState=null;draft=null;savePending=false;section='directory';mounts.lead=null;mounts.client=null;}
+ function forget(){reassignDialog?.remove();reassignDialog=null;state=null;auditState=null;draft=null;savePending=false;section='performance';mounts.lead=null;mounts.client=null;}
  function rerender(){
   if(typeof currentPage!=='undefined'&&currentPage==='asesores'&&typeof renderPage==='function'&&isAdmin())renderPage('asesores');
  }
@@ -131,13 +131,15 @@ function install(w){
  }
  function renderWorkspace(legacy){
   if(!flag()||!isAdmin())return legacy();
-  if(section==='accounts'&&!canManageAccounts())section='directory';
-  const current=fresh();if(section==='directory')void load();if(section==='audit')void loadAudit();
+  if(section==='accounts'&&!canManageAccounts())section='performance';
+  const current=fresh();if(section==='directory'||section==='performance')void load();if(section==='audit')void loadAudit();
   const bar='<div class="card" style="display:flex;gap:8px;padding:10px;margin-bottom:14px;flex-wrap:wrap">'+
+   '<button type="button" class="btn '+(section==='performance'?'btn-primary':'')+'" onclick="CyaCommercialDirectory.tabs(\'performance\')">Rendimiento</button>'+
    '<button type="button" class="btn '+(section==='directory'?'btn-primary':'')+'" onclick="CyaCommercialDirectory.tabs(\'directory\')">Directorio comercial</button>'+
    (canManageAccounts()?'<button type="button" class="btn '+(section==='accounts'?'btn-primary':'')+'" onclick="CyaCommercialDirectory.tabs(\'accounts\')">Usuarios con acceso</button>':'')+
    '<button type="button" class="btn '+(section==='audit'?'btn-primary':'')+'" onclick="CyaCommercialDirectory.tabs(\'audit\')">Bitácora</button></div>';
-  if(section==='accounts')return bar+'<section class="card" style="padding:12px"><div class="section-title">Usuarios con acceso</div><p>Las altas, desactivaciones y cambios de credenciales se administran en Personal.</p><button class="btn btn-primary" type="button" onclick="navigate(\'personal\')">Ir a Personal</button></section>'+legacy();
+  if(section==='performance')return bar+legacy();
+  if(section==='accounts')return bar+'<section class="card" style="padding:12px"><div class="section-title">Usuarios con acceso</div><p>Las altas, desactivaciones y cambios de credenciales se administran en Personal.</p><button class="btn btn-primary" type="button" onclick="navigate(\'personal\')">Ir a Personal</button></section>';
   if(section==='audit')return bar+renderAudit();
   const editor=draft?'<form class="card" style="padding:14px;display:grid;gap:9px" onsubmit="event.preventDefault();CyaCommercialDirectory.save(this)">'+
    '<label>Nombre completo <input class="form-input" name="full_name" maxlength="220" required value="'+safe(draft.name)+'"></label>'+
@@ -160,7 +162,7 @@ function install(w){
    (current.phase==='error'?'<button type="button" class="btn" onclick="CyaCommercialDirectory.reload()">Reintentar</button>':'')+
    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr));gap:10px">'+cards+'</div></section>';
  }
- function tabs(value){if(!isAdmin()||!['directory','accounts','audit'].includes(value)||(value==='accounts'&&!canManageAccounts()))return;section=value;draft=null;rerender();}
+ function tabs(value){if(!isAdmin()||!['performance','directory','accounts','audit'].includes(value)||(value==='accounts'&&!canManageAccounts()))return;section=value;draft=null;rerender();}
  function edit(id){
   const current=fresh();
   if(!isAdmin()||current.phase!=='ready')return;
@@ -212,6 +214,69 @@ function install(w){
   sel.disabled=locked||!owner;
   return true;
  }
+ async function openReassignment(kind,record){
+  const table=kind==='lead'?'leads':'clients';
+  const key=actorKey(), id=str(record?.id), db=database();
+  if(!isAdmin()||!id||!db||reassignDialog||typeof syncDiff!=='function'||typeof syncVersions==='undefined')return;
+  if(syncFlight||syncDiff().length){notify('Guarda y sincroniza tus cambios pendientes antes de reasignar.');return;}
+  const expected=syncVersions[table]?.[id];
+  if(!expected){notify('Recarga el expediente para verificar su versión.');return;}
+  const d=w.document.createElement('dialog');
+  if(typeof d.showModal!=='function'){notify('Este navegador no puede abrir la reasignación.');return;}
+  reassignDialog=d;d.className='card';
+  d.style.cssText='width:min(460px,calc(100% - 28px));max-height:90vh;overflow:auto;color:var(--text-primary);background:var(--bg-card);border:1px solid var(--border);padding:18px';
+  d.setAttribute('aria-labelledby','commercial-reassign-title');
+  d.innerHTML='<form style="display:grid;gap:12px"><strong class="section-title" id="commercial-reassign-title">Reasignar expediente</strong>'+
+   '<p>Cambia el responsable y los recordatorios. Si hay comisión pendiente, su atribución seguirá al nuevo responsable y colaborador. Los pagos confirmados quedan protegidos. Si editaste otros campos, cancela y guárdalos primero.</p>'+
+   '<label class="form-label">Nuevo asesor <select class="form-select" name="advisor" required disabled><option value="">Cargando directorio…</option></select></label>'+
+   '<label class="form-label">Colaborador <select class="form-select" name="collab" required><option value="">Elige una opción</option><option value="none">Sin colaborador</option></select></label>'+
+   '<p role="status"></p><div><button type="button" class="btn">Cancelar</button> <button type="submit" class="btn btn-primary" disabled>Confirmar reasignación</button></div></form>';
+  w.document.body.append(d);
+  const form=d.querySelector('form'), a=form.elements.namedItem('advisor'),c=form.elements.namedItem('collab'),
+   status=d.querySelector('[role=status]'),submit=d.querySelector('[type=submit]'),cancel=d.querySelector('[type=button]');
+  let pending=false;const close=()=>{d.remove();if(reassignDialog===d)reassignDialog=null;};
+  cancel.onclick=close;
+  d.addEventListener('cancel',e=>{e.preventDefault();if(!pending)close();});
+  d.showModal();
+  if(fresh().phase!=='ready')await load(true);
+  if(reassignDialog!==d||key!==actorKey())return;
+  const current=fresh();
+  if(current.phase!=='ready'){status.textContent='No se pudo consultar el directorio. Cierra e inténtalo de nuevo.';return;}
+  const choices=current.rows.filter(r=>r.active&&(!r.profileId||crm().asesores?.some(p=>p.id===r.profileId&&p.activo!==false)));
+  const options=(sel,items)=>sel.replaceChildren(...items.map(({id,label})=>new w.Option(label,id)));
+  options(a,[{id:'',label:'Selecciona un asesor'},...choices.map(x=>({id:x.id,label:[x.name,x.municipality,x.stateName,!x.profileId?'Sin cuenta':''].filter(Boolean).join(' · ')}))]);
+  a.disabled=false;
+  a.onchange=()=>{
+   const target=choices.find(x=>x.id===a.value);
+   const linked=target?.profileId?collaborate(crm().colaboradores,target.profileId,organizationId()):[];
+   options(c,[{id:'',label:'Elige una opción'},{id:'none',label:'Sin colaborador'},...linked.map(x=>({id:x.id,label:x.nombre}))]);
+   submit.disabled=!target;
+   status.textContent=target&&!target.profileId?'Los recordatorios quedarán visibles para administración.':'';
+  };
+  form.onsubmit=async e=>{
+   e.preventDefault();
+   const target=choices.find(x=>x.id===a.value);
+   if(pending||!target||!c.value||key!==actorKey()||!isAdmin())return;
+   if(syncFlight||syncDiff().length||syncVersions[table]?.[id]!==expected){status.textContent='El expediente o la sincronización cambiaron. Cierra y recarga antes de reintentar.';return;}
+   if(target.id===(record.asesorComercialId||record.asesorId)&&str(record.colaboradorId)===(c.value==='none'?'':c.value)){status.textContent='Selecciona un asesor o colaborador diferente.';return;}
+   pending=true;cancel.disabled=true;submit.disabled=true;status.textContent='Guardando reasignación…';
+   try{
+    const result=await db.rpc('crm_reassign_commercial_record',{p_type:table,p_record:id,p_commercial_advisor:target.id,p_collaborator:c.value==='none'?null:c.value,p_expected:expected});
+    if(result?.error)throw result.error;
+    if(key!==actorKey()||reassignDialog!==d)return;
+    if(!Array.isArray(result?.data)||!result.data.some(r=>r.table===table&&r.id===id&&r.updated_at)){
+     status.textContent='No se pudo verificar el resultado. Recarga antes de volver a intentarlo.';cancel.disabled=false;return;
+    }
+    notify('Reasignación guardada. Actualizando el expediente…','success');
+    // Keep the stale record out of the regular edit flow after a verified move.
+    w.location.reload();
+   }catch(err){
+    if(key!==actorKey())return;
+    status.textContent=err?.code==='PT409'?'El expediente cambió. Cierra y recarga antes de reintentar.':err?.code==='55000'&&/pago confirmado/i.test(err.message||'')?'Este expediente tiene un pago confirmado. Se conservó su atribución.':'No se confirmó la reasignación. Recarga antes de reintentar.';
+    cancel.disabled=false;
+   }
+  };
+ }
  function renderCapture(kind,keep=false){
   const m=mounts[kind],p=captureFields[kind],host=byId(p.host);
   if(!flag()||!host||!m||m.key!==fresh().key)return;
@@ -222,6 +287,10 @@ function install(w){
    const id=str(existing?.asesorId||(!locked&&actor()?.id));
    const recordName=existing?.asesorNombre||crm().asesores?.find(x=>str(x.id)===id)?.nombre||'Sin asesor verificado';
    host.innerHTML='<div class="form-helper">'+(locked?'Se conserva la asignación: ':'Asesor responsable: ')+safe(recordName)+'</div>';
+   if(isAdmin()&&m.record){
+    const button=w.document.createElement('button');button.type='button';button.className='btn';
+    button.textContent='Reasignar expediente';button.onclick=()=>void openReassignment(kind,m.record);host.append(button);
+   }
   }else{
    const list=current.rows.filter(d=>d.active);
    host.innerHTML='<label class="form-label" for="'+p.select+'">Asesor responsable <span>*</span></label>'+
@@ -257,6 +326,7 @@ function install(w){
   return r;
  }
  return {enabled:flag,renderWorkspace,tabs,edit,save,reload:()=>load(true),refreshAudit:()=>loadAudit(true),forget,mountCapture,populateCollaborators,selection,
+   unlinkedForPerformance:()=>isAdmin()&&fresh().phase==='ready'?fresh().rows.filter(r=>!r.profileId).map(r=>({id:r.id,nombre:r.name,activo:r.active,sinCuenta:true})):[],
    selectedOwner:kind=>flag()?values(kind).owner:null};
 }
 return {resolveCapture,adaptDirectory,collaborate,install};
