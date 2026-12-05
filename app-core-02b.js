@@ -81,9 +81,13 @@ function openPerfil(id){
   const colaboradorFinanzas=colaboradorDeCliente(c);
   const esRetiro=c.servicio==='retiro_desempleo';
   const finanzasConfiguradas=c.finanzasConfiguradas===true;
-  const finMontoValor=finanzasConfiguradas?(c.montoRetiro??c.montoAfore??''):(c.montoRetiro||c.montoAfore||(esRetiro?35190:''));
-  const finHonorariosValor=finanzasConfiguradas?(c.honorarios??''):(c.honorarios||c.honorariosCalc||(esRetiro?(c.tarifaComisionesVersion==='2026-11'?calcComision(Number(c.montoAfore)||35193,c.servicio,c.asesorId,c).honorarios:8000):''));
-  const finComisionValor=finanzasConfiguradas?(tieneMontoFinanciero(c.comision)?comisionEfectiva(c):''):(c.comision||c.comisionCalc||(esRetiro?(c.tarifaComisionesVersion==='2026-11'?calcComision(Number(c.montoAfore)||35193,c.servicio,c.asesorId,c).comision:comisionDefaultParaAsesor(c.asesorId)):''));
+  const financeApi=window.CyaClientFinancialRecord;
+  const financeOn=financeApi?.enabled();
+  const financialReadonly=financeOn?' readonly':'';
+  const central=financeOn?financeApi.read(c):null;
+  const finMontoValor=central?(central.montoRetiro??''):finanzasConfiguradas?(c.montoRetiro??c.montoAfore??''):(c.montoRetiro||c.montoAfore||(esRetiro?35190:''));
+  const finHonorariosValor=central?(central.honorarios??''):finanzasConfiguradas?(c.honorarios??''):(c.honorarios||c.honorariosCalc||(esRetiro?(c.tarifaComisionesVersion==='2026-11'?calcComision(Number(c.montoAfore)||35193,c.servicio,c.asesorId,c).honorarios:8000):''));
+  const finComisionValor=central?(central.comision??''):finanzasConfiguradas?(tieneMontoFinanciero(c.comision)?comisionEfectiva(c):''):(c.comision||c.comisionCalc||(esRetiro?(c.tarifaComisionesVersion==='2026-11'?calcComision(Number(c.montoAfore)||35193,c.servicio,c.asesorId,c).comision:comisionDefaultParaAsesor(c.asesorId)):''));
   const estadoPagoPerfil=estadoPagoEfectivo(c);
   perfilClienteActivo=id;
   perfilDirty=false;
@@ -243,7 +247,7 @@ function openPerfil(id){
     </div>
     <!-- FINANZAS -->
     <div class="tab-panel" id="pd-finanzas">
-      ${esRetiro&&c.montoAfore?`
+      ${financeOn?`<div class="profile-finance-auto"><div class="section-title">Comparación comercial y registro financiero</div>${financeApi.summary(c)}${financeApi.launcher(c)}${financeApi.blocked(c)?'<p class="section-sub">Expediente cerrado, inconcluso o cobrado: importes protegidos.</p>':''}</div>`:esRetiro&&c.montoAfore?`
       <div class="profile-finance-auto">
         <div style="font-size:11px;color:var(--accent-blue);font-weight:600;margin-bottom:8px;">CÁLCULO AUTOMÁTICO — Monto AFORE: $${Number(c.montoAfore).toLocaleString('es-MX')}</div>
         <div class="profile-finance-auto-grid">
@@ -253,8 +257,8 @@ function openPerfil(id){
         </div>
       </div>`:''}
       <div class="info-rows" style="margin-bottom:14px;">
-        <div class="info-row"><span class="ir-label">Cantidad a retirar de AFORE</span><span class="ir-value">${(c.montoRetiro||c.montoAfore)?'$'+Number(c.montoRetiro||c.montoAfore).toLocaleString('es-MX'):'— (pendiente)'}</span></div>
-        <div class="info-row"><span class="ir-label">Honorarios empresa</span><span class="ir-value">${c.honorarios?'$'+Number(c.honorarios).toLocaleString('es-MX'):'—'}</span></div>
+        <div class="info-row"><span class="ir-label">Cantidad a retirar de AFORE</span><span class="ir-value">${central?financeApi.money(central.montoRetiro):(c.montoRetiro||c.montoAfore)?'$'+Number(c.montoRetiro||c.montoAfore).toLocaleString('es-MX'):'— (pendiente)'}</span></div>
+        <div class="info-row"><span class="ir-label">Honorarios empresa</span><span class="ir-value">${central?financeApi.money(central.honorarios)+(central.honorariosReferencia?' (referencia)':''):c.honorarios?'$'+Number(c.honorarios).toLocaleString('es-MX'):'—'}</span></div>
         <div class="info-row"><span class="ir-label">Comisión aplicada</span><span class="ir-value" style="color:var(--success);font-size:15px;">${comisionEfectiva(c)>0?formatoMoneda(comisionEfectiva(c))+(tieneMontoFinanciero(c.comision)?'':' (estimada)'):'—'}</span></div>
         ${colaboradorFinanzas&&comisionEfectiva(c)>0?`<div class="info-row"><span class="ir-label">Distribución de comisión</span><span class="ir-value">Asesor ${formatoMoneda(comisionDelAsesor(c,colaboradorFinanzas))} · ${escapeHTMLBasico(colaboradorFinanzas.nombre)} ${formatoMoneda(comisionDelColaborador(c,colaboradorFinanzas))}</span></div>`:''}
         <div class="info-row"><span class="ir-label">Estado de pago</span><span class="ir-value" style="${estadoPagoPerfil==='Cobrado'?'color:var(--success)':estadoPagoPerfil==='Pendiente'?'color:var(--warning)':''}">${estadoPagoPerfil||'—'}</span></div>
@@ -262,16 +266,16 @@ function openPerfil(id){
       <hr class="divider">
       <div style="font-size:11px;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:12px;">Editar / confirmar datos de cobro</div>
       <div class="form-row">
-        <div class="form-group"><label class="form-label">Cantidad a retirar de AFORE</label><input class="form-input" id="fin-monto-${c.id}" value="${finMontoValor}" type="number" style="font-size:12px;"></div>
-        <div class="form-group"><label class="form-label">Honorarios <span style="color:var(--text-muted);font-weight:400">(editable)</span></label><input class="form-input" id="fin-hon-${c.id}" value="${finHonorariosValor}" type="number" style="font-size:12px;"></div>
+        <div class="form-group"><label class="form-label">Cantidad a retirar de AFORE</label><input class="form-input" id="fin-monto-${c.id}"${financialReadonly} value="${finMontoValor}" type="number" style="font-size:12px;"></div>
+        <div class="form-group"><label class="form-label">Honorarios <span style="color:var(--text-muted);font-weight:400">${financeOn?'(editar en Registro financiero)':'(editable)'}</span></label><input class="form-input" id="fin-hon-${c.id}"${financialReadonly} value="${finHonorariosValor}" type="number" style="font-size:12px;"></div>
       </div>
       <div class="form-row">
-        <div class="form-group"><label class="form-label">${colaboradorFinanzas?'Comisión total a repartir':'Comisión'} <span style="color:var(--text-muted);font-weight:400">(editable)</span></label><input class="form-input" id="fin-com-${c.id}" value="${finComisionValor}" type="number" style="font-size:12px;"></div>
+        <div class="form-group"><label class="form-label">${colaboradorFinanzas?'Comisión total a repartir':'Comisión'} <span style="color:var(--text-muted);font-weight:400">(editable)</span></label><input class="form-input" id="fin-com-${c.id}"${financialReadonly} value="${finComisionValor}" type="number" style="font-size:12px;"></div>
         <div class="form-group"><label class="form-label">Fecha retiro estimada <span style="color:var(--text-muted);font-weight:400">(editable)</span></label><input class="form-input input-fecha-mx" id="fin-fecha-${c.id}" value="${fechaISOaMX(c.fechaRetiroEstimada||'')}" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" autocomplete="off" oninput="mascaraFechaMX(this)" onblur="validarVisualFechaMX(this)" style="font-size:12px;"></div>
       </div>
       <div class="form-row">
         <div class="form-group"><label class="form-label">Estado de pago</label>
-          <select class="form-select" id="fin-estado-${c.id}" style="font-size:12px;">
+          <select class="form-select" id="fin-estado-${c.id}"${financeOn&&financeApi.paid(c)?' disabled':''} style="font-size:12px;">
             <option value="">— Seleccionar —</option>
             ${['Pendiente','Cobrado','Pagará con pagaré'].map(o=>`<option value="${o}" ${estadoPagoPerfil===o?'selected':''}>${o}</option>`).join('')}
           </select>
@@ -350,9 +354,25 @@ function editCliente(id){
   clienteFormDirty=false;
   activarSeguimientoFormularioCliente();
   window.CyaCommercialDirectory?.mountCapture('client',{record:c});
+  if(window.CyaClientFinancialRecord?.enabled()){
+    for(const key of ['fc-monto','fc-honorarios','fc-comision','fc-col-pct']){
+      const field=document.getElementById(key);
+      if(field)field.readOnly=true;
+    }
+    const oldBtn=document.getElementById('cya-financial-edit-client');
+    oldBtn?.remove();
+    document.getElementById('fc-honorarios')?.closest('.form-group')?.insertAdjacentHTML('afterend',
+      '<span id="cya-financial-edit-client">'+window.CyaClientFinancialRecord.launcher(c)+'</span>');
+  }
 }
 
 function clearModalCliente(){
+  document.getElementById('cya-financial-edit-client')?.remove();
+  document.getElementById('cya-financial-quotation')?.remove();
+  if(window.CyaClientFinancialRecord?.enabled())for(const key of ['fc-monto','fc-honorarios','fc-comision','fc-col-pct']){
+    const field=document.getElementById(key);
+    if(field)field.readOnly=false;
+  }
   ['fc-nombre','fc-telefono','fc-email','fc-ciudad','fc-nss','fc-curp','fc-rfc','fc-monto','fc-honorarios','fc-comision','fc-domicilio','fc-notas','el-semanas','el-fecha','fc-prox-fecha','fc-prox-nota','fc-prox-hora','fc-banco','fc-clabe','fc-col-pct','fc-fecha-biometrica','fc-fecha-solicitud-manual'].forEach(id=>setVal(id,''));
   for(const id of ['fc-honorarios','fc-comision','fc-col-comision']){
     const field=document.getElementById(id);if(field)delete field.dataset.cyaManual;
@@ -580,6 +600,10 @@ async function guardarCliente(){
         cliente.estadoPago='Pendiente';
         addHist(cliente,'finanzas',`Cálculo automático: honorarios $${calc.honorarios.toLocaleString('es-MX')}, comisión $${calc.comision.toLocaleString('es-MX')}`);
       }
+      if(window.CyaClientFinancialRecord?.enabled()){
+        window.CyaClientFinancialRecord.preserve(old,cliente);
+        if(window.CyaClientFinancialRecord.paid(old))cliente.colaboradorId=old.colaboradorId;
+      }
       addHist(cliente,'edicion','Datos actualizados');
       store.clientes[idx]=cliente;
 
@@ -597,6 +621,9 @@ async function guardarCliente(){
 
     cliente.fechaRetiroEstimada=calcFechaRetiro(cliente.fechaRegistro);
     cliente.fechaRetiroEstimadaManual=false;
+    const acceptedReference=document.getElementById('cya-financial-quotation')?.dataset.maxReference;
+    if(window.CyaClientFinancialRecord?.enabled()&&leadOrigenConversion&&acceptedReference!==undefined)
+      cliente.maximoReferencia=Number(acceptedReference);
     cliente.origenProspecto=Boolean(leadOrigenConversion);
     if(leadOrigenConversion){
       cliente.origenLeadId=leadOrigenConversion.id;

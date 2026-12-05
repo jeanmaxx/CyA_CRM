@@ -334,11 +334,14 @@ function accionEvento(accion){
 // ==================== EXPORTAR EXCEL ====================
 function exportarClientesExcel(){
   // Construir CSV compatible con Excel (UTF-8 BOM para acentos)
+  const shared=window.CyaClientFinancialRecord;
+  const enabled=shared?.enabled();
   const headers = ['Nombre','Teléfono','Correo','Ciudad','Servicio','Fuente','Etapa',
     'Elegible','NSS','CURP','RFC','Domicilio','Monto AFORE','Contrato Firmado',
     'Fecha Firma','Fecha Retiro Estimada','Comisión','Estado Pago','Registro'];
 
-  const rows = clientesVistaActual().map(c=>[
+  if(enabled)headers.push('Honorarios','Neto estimado','Máximo de referencia','Tipo de honorarios','Tipo de comisión');
+  const rows = clientesVistaActual().map(c=>{const f=enabled?shared.read(c):null;return [
     c.nombre||'',
     c.telefono||'',
     c.email||'',
@@ -351,14 +354,15 @@ function exportarClientesExcel(){
     c.curp||'',
     c.rfc||'',
     c.domicilio||'',
-    c.montoAfore||'',
+    f?(f.montoRetiro??''):c.montoAfore||'',
     c.contratoFirmado?'Sí':'No',
     c.fechaFirmaContrato||'',
     c.fechaRetiroEstimada||'',
-    c.comision||c.comisionCalc||'',
+    f?(f.comision??''):c.comision||c.comisionCalc||'',
     c.estadoPago||'',
     fmtDate(c.fechaRegistro)||'',
-  ]);
+    ...(f?[f.honorarios??'',f.neto??'',f.maximoReferencia??'',f.honorarios===null?'Sin importe':f.honorariosReferencia?'Referencia':'Registrados',f.comision===null?'Sin importe':f.comisionReferencia?'Referencia':'Registrada']:[]),
+  ];});
 
   const csvContent = [headers, ...rows]
     .map(row=>row.map(v=>{

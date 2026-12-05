@@ -412,7 +412,7 @@ function cloudRepairOperationalOwnership(){
     const agendaBefore=JSON.stringify(store.agenda);
     sincronizarCitaAfore(client);
     if(agendaBefore!==JSON.stringify(store.agenda))changed=true;
-    if(conciliarComisionCompartida(client)) changed=true;
+    if(!(window.CyaClientFinancialRecord?.enabled()&&window.CyaClientFinancialRecord.paid(client))&&conciliarComisionCompartida(client)) changed=true;
     if(!client.archivado&&!client.descartado&&comisionEfectiva(client)>0&&!String(client.estadoPago||'').trim()){
       client.estadoPago='Pendiente';
       changed=true;
@@ -545,7 +545,9 @@ async function cloudEnterSession(session){
     sesionActiva={...profile,email:session.user.email};
     cloudReady=true;
     syncInitialize(session.user.id);
-    if(authenticatedSlug==='casillas-asociados')await window.CyaHistoricalContracts?.load();
+    if(authenticatedSlug==='casillas-asociados'){
+      await Promise.all([window.CyaHistoricalContracts?.load(),window.CyaClientFinancialRecord?.load()]);
+    }
     const repairedOperationalData=cloudRepairOperationalOwnership();
     if((isAdmin()&&(loadState?.needsSeed||loadState?.normalizedProfileNames))||repairedOperationalData) await cloudSyncNow();
     const screen=document.getElementById('login-screen'); if(screen) screen.style.display='none';
@@ -572,6 +574,7 @@ cerrarSesion=async function(){
   cloudCommercialStage2Enabled=false;
   window.CyaCommercialDirectory?.forget();
   window.CyaHistoricalContracts?.clear();
+  window.CyaClientFinancialRecord?.clear();
   window.cyaAdvertisingForget?.();
   cloudReady=false;
   await supabaseClient.auth.signOut();

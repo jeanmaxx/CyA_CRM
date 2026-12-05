@@ -194,6 +194,14 @@ function onContratoClienteChange(){
   // Precargar monto pagaré (honorarios + 5000)
   if(honCalculado>0) setVal('ct-pagare-monto', honCalculado+5000);
 
+  const financial=window.CyaClientFinancialRecord;
+  if(financial?.enabled()){
+    const record=financial.read(c);
+    setVal('ct-monto',record.montoRetiro??'');
+    setVal('ct-honorarios',record.honorarios??'');
+    setVal('ct-pagare-monto',record.honorarios===null?'':record.honorarios+5000);
+  }
+
   // Precargar fecha pagaré (60 días desde fecha contrato)
   actualizarFechaPagare();
 
@@ -211,8 +219,12 @@ function generarContrato(){
   const cfg=store.configuracion;
   const c=cId?store.clientes.find(x=>x.id===cId):null;
   const fecha=document.getElementById('ct-fecha')?.value||new Date().toISOString().split('T')[0];
-  const monto=document.getElementById('ct-monto')?.value||(c&&c.montoAfore)||'35000';
-  const honorarios=document.getElementById('ct-honorarios')?.value||s.honorariosFijo||'8000';
+  const financial=c&&window.CyaClientFinancialRecord?.enabled()?window.CyaClientFinancialRecord.read(c):null;
+  if(financial&&(financial.montoRetiro===null||financial.honorarios===null)){
+    showToast('Completa retiro y honorarios en el registro financiero antes de emitir un contrato.','warn');return;
+  }
+  const monto=financial?financial.montoRetiro:document.getElementById('ct-monto')?.value||(c&&c.montoAfore)||'35000';
+  const honorarios=financial?financial.honorarios:document.getElementById('ct-honorarios')?.value||s.honorariosFijo||'8000';
   const pagareFecha=document.getElementById('ct-pagare-fecha')?.value||'';
   const pagareMonto=document.getElementById('ct-pagare-monto')?.value||(Number(honorarios)+5000)||'13000';
   const fechaFormateada=fmtDate(fecha);
@@ -833,6 +845,7 @@ function comisionEfectiva(cliente){
 }
 
 function comisionEstaCobrada(cliente){
+  if(typeof window!=='undefined'&&window.CyaClientFinancialRecord?.enabled())return window.CyaClientFinancialRecord.paid(cliente);
   const estado=String(cliente?.estadoPago||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es-MX');
   return ['cobrado','pago recibido','pagado','recibido'].includes(estado);
 }

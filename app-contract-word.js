@@ -78,7 +78,15 @@ onContratoClienteChange=function(){
   if(tieneMontoFinanciero(c.honorarios)){setVal('ct-honorarios',c.honorarios);setVal('ct-pagare-monto',Number(c.honorarios)+5000);}
   setVal('ct-fecha',fechaISOaMX(c.fechaFirmaContrato||fechaISOLocal(new Date())));
   actualizarFechaPagare();
-  cyaContractInitAmounts(c);
+  const shared=window.CyaClientFinancialRecord;
+  if(shared?.enabled()){
+    const record=shared.read(c), mode=document.getElementById('ct-honorarios-modo');
+    if(mode)mode.value='fijo';
+    if(record.honorarios!==null){setVal('ct-honorarios',record.honorarios);cyaContractSync('honorarios');}
+    for(const id of ['ct-monto','ct-word-saldo','ct-honorarios'])if(document.getElementById(id))document.getElementById(id).readOnly=true;
+    if(mode)mode.disabled=true;
+    el?.insertAdjacentHTML('beforeend','<p class="form-helper">Retiro e importes del expediente financiero.</p>'+shared.launcher(c));
+  }else cyaContractInitAmounts(c);
   invalidarContratoActual();
 };
 actualizarFechaPagare=function(){const fecha=fechaMXaISO(getVal('ct-fecha'));if(fecha)setVal('ct-pagare-fecha',fechaISOaMX(sumarDiasISO(fecha,60)));};
@@ -113,6 +121,13 @@ function datosContratoWord(){
   const vars={CLIENTE_NOMBRE:getVal('ct-word-nombre').trim().toUpperCase(),CLIENTE_DOMICILIO:getVal('ct-word-domicilio').trim().toUpperCase(),EMPRESA_REPRESENTANTE:getVal('ct-word-representante').trim().toUpperCase(),EMPRESA_DOMICILIO:getVal('ct-word-empresa-dom').trim(),CIUDAD_CONTRATO:getVal('ct-word-ciudad').trim(),ESTADO_OFICINA:estadoOficinaContrato(),FECHA_CONTRATO:fechaContratoLarga(fecha),PAGARE_VENCIMIENTO:fechaContratoLarga(vence)};
   for(const v of Object.values(vars))if(!v)throw new Error('Completa nombre, domicilios, representante, lugar y fechas del documento');
   const withdrawal=cyaContractAmountNumber('ct-monto'),balance=cyaContractAmountNumber('ct-word-saldo');
+  const c=store.clientes.find(item=>item.id===selectedClienteId);
+  if(c&&window.CyaClientFinancialRecord?.enabled()){
+    const f=window.CyaClientFinancialRecord.read(c);
+    if(f.montoRetiro===null||f.honorarios===null||Math.abs(withdrawal-f.montoRetiro)>.009||
+       Math.abs(cyaContractAmountNumber('ct-honorarios')-f.honorarios)>.009)
+      throw new Error('Completa o actualiza los importes en el registro financiero antes de emitir el contrato.');
+  }
   if(!Number.isFinite(withdrawal)||withdrawal<0||!Number.isFinite(balance)||Math.abs(withdrawal-balance)>.009)throw new Error('Monto de retiro y saldo de retiro deben coincidir');
   const selectedMode=document.getElementById('ct-honorarios-modo')?.value;
   if(selectedMode==='porcentaje'){
