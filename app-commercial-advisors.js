@@ -1,4 +1,4 @@
-/* Stage 2 directory and capture preview. Existing permissions are unchanged. */
+/* Stage 2 commercial directory and capture preview. */
 (function(root,factory){
  const api=factory();
  if(typeof module==='object'&&module.exports)module.exports=api;
@@ -62,6 +62,7 @@ function install(w){
  const organizationId=()=>str(typeof CA_ORG_ID!=='undefined'?CA_ORG_ID:actor()?.organizationId);
  const actorKey=()=>flag()&&actor()?.id&&organizationId()?[organizationId(),actor().id,actor().rol??actor().role].join(':'):'';
  const isAdmin=()=>Boolean(actorKey()&&admin(actor()?.rol??actor()?.role));
+ const canManageAccounts=()=>Boolean(actorKey()&&(actor()?.rol??actor()?.role)==='tech_admin');
  const database=()=>typeof supabaseClient!=='undefined'?supabaseClient:null;
  const crm=()=>typeof store!=='undefined'?store:{};
  const captureFields={client:{host:'commercial-client-assignment',select:'fc-asesor',collab:'fc-colaborador'},
@@ -130,12 +131,13 @@ function install(w){
  }
  function renderWorkspace(legacy){
   if(!flag()||!isAdmin())return legacy();
+  if(section==='accounts'&&!canManageAccounts())section='directory';
   const current=fresh();if(section==='directory')void load();if(section==='audit')void loadAudit();
   const bar='<div class="card" style="display:flex;gap:8px;padding:10px;margin-bottom:14px;flex-wrap:wrap">'+
    '<button type="button" class="btn '+(section==='directory'?'btn-primary':'')+'" onclick="CyaCommercialDirectory.tabs(\'directory\')">Directorio comercial</button>'+
-   '<button type="button" class="btn '+(section==='accounts'?'btn-primary':'')+'" onclick="CyaCommercialDirectory.tabs(\'accounts\')">Usuarios con acceso</button>'+
+   (canManageAccounts()?'<button type="button" class="btn '+(section==='accounts'?'btn-primary':'')+'" onclick="CyaCommercialDirectory.tabs(\'accounts\')">Usuarios con acceso</button>':'')+
    '<button type="button" class="btn '+(section==='audit'?'btn-primary':'')+'" onclick="CyaCommercialDirectory.tabs(\'audit\')">Bitácora</button></div>';
-  if(section==='accounts')return bar+legacy();
+  if(section==='accounts')return bar+'<section class="card" style="padding:12px"><div class="section-title">Usuarios con acceso</div><p>Las altas, desactivaciones y cambios de credenciales se administran en Personal.</p><button class="btn btn-primary" type="button" onclick="navigate(\'personal\')">Ir a Personal</button></section>'+legacy();
   if(section==='audit')return bar+renderAudit();
   const editor=draft?'<form class="card" style="padding:14px;display:grid;gap:9px" onsubmit="event.preventDefault();CyaCommercialDirectory.save(this)">'+
    '<label>Nombre completo <input class="form-input" name="full_name" maxlength="220" required value="'+safe(draft.name)+'"></label>'+
@@ -158,7 +160,7 @@ function install(w){
    (current.phase==='error'?'<button type="button" class="btn" onclick="CyaCommercialDirectory.reload()">Reintentar</button>':'')+
    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr));gap:10px">'+cards+'</div></section>';
  }
- function tabs(value){if(!isAdmin()||!['directory','accounts','audit'].includes(value))return;section=value;draft=null;rerender();}
+ function tabs(value){if(!isAdmin()||!['directory','accounts','audit'].includes(value)||(value==='accounts'&&!canManageAccounts()))return;section=value;draft=null;rerender();}
  function edit(id){
   const current=fresh();
   if(!isAdmin()||current.phase!=='ready')return;

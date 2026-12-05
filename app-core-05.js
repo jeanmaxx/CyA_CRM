@@ -994,7 +994,7 @@ function renderAsesores(){
   return `
   <div class="module-toolbar advisors-toolbar">
     <div><div class="section-title">Asesores</div><div class="section-sub">Gestión del equipo y rendimiento</div></div>
-    <button class="btn btn-primary" onclick="openModalAsesor()">+ Nuevo asesor</button>
+    ${isTechnicalAdmin()?'<button class="btn btn-primary" onclick="openModalAsesor()">+ Nuevo asesor</button>':''}
   </div>
 
   ${topAsesor&&topAsesor.cierresMes>0?`
@@ -1026,7 +1026,7 @@ function renderAsesores(){
               </div>
               <div class="asesor-detalle">${a.ciudad||'—'} · Alta: ${fmtDate(a.fechaAlta)||'—'}</div>
             </div>
-            <button class="btn btn-icon" onclick="openModalAsesor('${a.id}')" title="Editar">✎</button>
+            ${isTechnicalAdmin()?`<button class="btn btn-icon" onclick="openModalAsesor('${a.id}')" title="Editar acceso">✎</button>`:''}
           </div>
           <div class="asesor-stats" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
             ${[['Clientes',st.total],['Activos',st.activos],['Concluidos',st.concluidos],['Comisiones',formatoMoneda(st.comisiones)]].map(([l,v])=>`

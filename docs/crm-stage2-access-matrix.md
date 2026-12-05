@@ -5,20 +5,31 @@ La ficha comercial identifica a quién pertenece el trabajo. El perfil de acceso
 | Rol | Expedientes y directorio | Publicidad personal | Cuentas de acceso |
 |---|---|---|---|
 | Administrador técnico | Consulta y operación de su organización. Captura, reasignación y lectura de bitácora con los permisos del módulo. | Solo si existe un piloto activo a nombre de ese perfil; no hereda cifras de asesores. | Administra perfiles, roles y acceso. |
-| Administración operativa | Consulta y operación de expedientes de la organización, con elección del asesor y colaborador. Puede crear fichas comerciales sin acceso. | No ve los datos publicitarios personales de otro perfil, aunque supervise sus expedientes. | No puede dar acceso administrativo, eliminar usuarios ni modificar la cuenta técnica. Actualmente puede gestionar credenciales y vigencia de cuentas de asesores comunes; véase el punto de revisión. |
+| Administración operativa | Consulta y operación de expedientes de la organización, con elección del asesor y colaborador. Puede crear fichas comerciales sin acceso. | No ve los datos publicitarios personales de otro perfil, aunque supervise sus expedientes. | No puede crear ni administrar cuentas internas, cambiar sus credenciales o vigencia. Conserva el directorio, prospectos, clientes y seguimiento. |
 | Asesor con cuenta | Expedientes asignados a su propio perfil y ficha comercial vinculada. No consulta bitácoras administrativas ni registra fichas ajenas. | Solo su ámbito explícitamente habilitado, cuenta, organización y periodo. | No gestiona cuentas de otras personas. |
 | Asesor sin cuenta | Puede figurar como responsable comercial de un expediente administrado por el equipo, sin identidad de acceso. No es una cuenta de usuario. | Sin sesión ni acceso. | Crear o desactivar su ficha comercial no da ni quita credenciales. |
 
 “Mi vista” limita qué puede consultar la cuenta de asesor. No hace invisible al equipo operativo autorizado un expediente que forma parte del CRM de la organización. Las cifras y datos publicitarios privados tienen sus propias políticas; no se heredan por ser administrador. La bitácora contiene identificadores internos y acciones, no contactos ni notas.
 
-## Punto de revisión antes de activar el nuevo esquema de acceso
+## Separación de accesos en el borrador
 
-El servicio actual de gestión de usuarios permite que un administrador operativo haga cambios a un perfil con rol de asesor común, incluidos sus datos de inicio de sesión y vigencia. La gestión de administradores y la eliminación de usuarios ya están restringidas. Si se decide que las credenciales, habilitación de acceso y roles queden exclusivamente en la cuenta técnica, hay que cerrar esa excepción en el servidor y en la interfaz, sin quitar al equipo la gestión del directorio comercial o la operación de expedientes.
+- Solo la cuenta activa con rol técnico gestiona altas, roles, vigencia y credenciales **de otras cuentas internas**. El servidor verifica el perfil y la organización, no la pantalla ni un rol enviado en el formulario. La interfaz oculta esos controles a operaciones. Permanece el cambio de la propia contraseña y foto de cada usuario.
+- La excepción de alta técnica inicial se reserva al primer administrador activo de una organización que nunca configuró una cuenta técnica. No aplica si ya existe una, aunque esté inactiva, y no reasigna el rol de ninguna cuenta existente.
+- La migración elimina el alta implícita de un perfil de CRM por registrarse en Auth. Cada flujo de aprovisionamiento autorizado vincula explícitamente sus identidades. Los campos de acceso del perfil dejan de poder modificarse mediante la API pública; el mantenimiento legítimo de fichas y los cambios de foto se conservan.
+- Esto no cambia el permiso del portal separado de colaboradores ni del panel maestro de la plataforma. Tampoco incluye altas, desactivaciones, migraciones o despliegues en producción.
 
 No se debe cambiar la lista real a partir del número de usuarios o de nombres parecidos. Antes de altas, invitaciones, bajas o cambios, confirmar por cuenta cuál es el perfil técnico, cuáles son los operativos, cuál es la cuenta personal y qué accesos se conservarán. Desactivar acceso no significa eliminar una ficha, borrar expedientes o transferir clientes.
 
 ## Pruebas
 
-- `tests/commercial-access-actions.cjs` ejecuta las decisiones de autorización de la función de gestión de cuentas con respuestas ficticias, sin red. Verifica que se bloquean cambios administrativos desde rol operativo y confirma la excepción vigente para cuentas de asesor común.
+- `tests/commercial-access-actions.cjs` ejecuta las decisiones de autorización de la función de gestión de cuentas con respuestas ficticias, sin red. Verifica que las solicitudes operativas de alta, credenciales y desactivación se rechazan antes de modificar Auth o el perfil.
 - `tests/commercial-role-matrix-rest.cjs` es una prueba para un servicio local y desechable con Supabase Auth y PostgREST. Comprueba sesiones firmadas de cuatro operadores, un administrador técnico, un asesor personal y controles negativos de misma y distinta organización. Incluye directorio comercial, guardado sin cuenta, auditoría no editable y aislamiento del piloto publicitario.
+- `tests/internal-account-provisioning.cjs` ejecuta la migración en PostgreSQL desechable (PGlite) y comprueba los permisos de perfil, la ausencia de altas implícitas y la permanencia de los perfiles existentes.
 - `npm test` incluye las pruebas de directorio, captura, guardado transaccional y controles de cuenta, sin credenciales. No crea cuentas reales, no modifica roles y no publica el borrador.
+
+## Checklist de transición (todavía sin ejecutar)
+
+1. Confirmar con el titular los perfiles exactos: técnico, operativos y asesor personal. No usar nombres parecidos como identificador ni desactivar cuentas por descarte.
+2. Inventariar en solo lectura los expedientes, colaboradores y eventos vinculados a cada cuenta cuya vigencia pueda cambiar. Documentar excepciones y conservar sus fichas, asignaciones e historial.
+3. Ensayar con cuentas ficticias la entrada del técnico, los permisos de operación, el aislamiento de la cuenta de asesor y la desactivación sin eliminar expedientes. Probar también el cambio de contraseña propia y la recuperación técnica acordada.
+4. Acordar ventana, responsable y reversión antes de cualquier cambio real. Confirmar el acceso funcional del técnico antes de reducir permisos de otros perfiles. Actualizar primero la función de aprovisionamiento, luego la migración y la interfaz en una ventana coordinada, validando cada paso. No habilitar altas implícitas como recuperación automática.

@@ -346,7 +346,7 @@ async function cloudSyncProfiles(){
   for(const a of profiles){
     const {error}=await supabaseClient.from('profiles').update({
       full_name:asesorNombreCompleto(a)||'Asesor',given_names:asesorNombres(a)||null,surnames:asesorApellidos(a)||null,
-      city:a.ciudad || null,active:a.activo !== false,
+      city:a.ciudad || null,
     }).eq('id',a.id);
     if(error) throw new Error(`profiles: ${error.message}`);
   }
@@ -593,7 +593,7 @@ async function cloudInvokeAdvisor(body){
 }
 
 guardarAsesor=async function(){
-  if(!isAdmin() && !(technicalBootstrapMode&&canBootstrapTechnicalAdmin())) return showToast('Acceso reservado al administrador técnico','warn');
+  if(!isTechnicalAdmin() && !(technicalBootstrapMode&&canBootstrapTechnicalAdmin())) return showToast('Acceso reservado al administrador técnico','warn');
   const nombres=capitalizarNombre(getVal('as-nombres'));
   const apellidos=capitalizarNombre(getVal('as-apellidos'));
   const nombre=[nombres,apellidos].filter(Boolean).join(' ');
@@ -646,6 +646,7 @@ guardarAsesor=async function(){
 };
 
 eliminarAsesor=async function(){
+  if(!isTechnicalAdmin()) return showToast('Acceso reservado al administrador técnico','warn');
   const asesor=store.asesores.find(a=>a.id===editingAsesorId);
   if(!asesor) return;
   if(asesor.id===sesionActiva?.id){showToast('No puedes eliminar tu propia cuenta','warn');return;}

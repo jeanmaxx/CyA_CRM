@@ -59,28 +59,38 @@ Deno.serve(async (req: Request) => {
       .select('id,organization_id,role,active')
       .eq('id', authData.user.id).single();
     if (!caller || caller.active !== true) return respond(req, 403, { error: 'Cuenta inactiva' });
-    const { data: tenant } = await admin.from('platform_tenants').select('status,suspension_reason,seat_limit').eq('organization_id', caller.organization_id).maybeSingle();
+    const { data: tenant, error: tenantError } = await admin.from('platform_tenants').select('status,suspension_reason,seat_limit').eq('organization_id', caller.organization_id).maybeSingle();
+    if (tenantError) return respond(req,403,{error:'No se pudo verificar la organización'});
     if (tenant && ['suspended','cancelled'].includes(String(tenant.status))) {
       return respond(req, 403, { error: tenant.status === 'cancelled' ? 'El servicio de esta organización está cancelado' : ('El servicio de esta organización está suspendido' + (tenant.suspension_reason ? ': ' + tenant.suspension_reason : '')) });
     }
     const body = await req.json();
     const action = String(body.action || 'upsert');
-    if (caller.role !== 'tech_admin' && !(caller.role === 'admin' && action === 'upsert')) {
-      const { data: technical } = await admin.from('profiles').select('id').eq('organization_id',caller.organization_id).eq('role','tech_admin').eq('active',true).limit(1);
-      const { data: founders } = await admin.from('profiles').select('id').eq('organization_id',caller.organization_id).eq('role','admin').eq('active',true).order('created_at').order('id').limit(1);
-      if (action !== 'bootstrap' || technical?.length || founders?.[0]?.id !== caller.id) {
-        return respond(req,403,{error:'Solo el administrador técnico puede gestionar cuentas'});
-      }
-    }
-    if (caller.role === 'admin' && action === 'upsert' && body.role !== 'advisor') return respond(req,403,{error:'Solo puedes gestionar cuentas de asesores comunes'});
     if (!['upsert','bootstrap','delete'].includes(action)) return respond(req,400,{error:'Acción inválida'});
+    if (action === 'bootstrap') {
+      // Initial setup only. An inactive technical account is not an invitation to create another.
+      if (caller.role !== 'admin') return respond(req,403,{error:'Alta técnica inicial no autorizada'});
+      const { data: technical, error: technicalError } = await admin.from('profiles').select('id')
+        .eq('organization_id',caller.organization_id).eq('role','tech_admin').limit(1);
+      if (technicalError || !Array.isArray(technical) || technical.length) {
+        return respond(req,403,{error:'Alta técnica inicial no disponible'});
+      }
+      const { data: founders, error: foundersError } = await admin.from('profiles').select('id')
+        .eq('organization_id',caller.organization_id).eq('role','admin').eq('active',true)
+        .order('created_at').order('id').limit(1);
+      if (foundersError || founders?.[0]?.id !== caller.id) return respond(req,403,{error:'Alta técnica inicial no autorizada'});
+    } else if (caller.role !== 'tech_admin') {
+      return respond(req,403,{error:'Solo el administrador técnico puede gestionar cuentas'});
+    }
     const targetId = String(body.id || '');
-    if (action === 'bootstrap' && targetId) return respond(req,400,{error:'La cuenta técnica debe ser una cuenta nueva'});
+    if (action === 'bootstrap' && (targetId || body.legacyId)) {
+      return respond(req,400,{error:'La cuenta técnica inicial no puede vincular un usuario o expediente existente'});
+    }
 
     let existingBirthDate: string | null = null;
     if (targetId) {
       const { data: target } = await admin.from('profiles').select('id,organization_id,role,birth_date').eq('id',targetId).single();
-      if (!target || target.organization_id !== caller.organization_id || (caller.role === 'admin' && action === 'upsert' && target.role !== 'advisor')) return respond(req,403,{error:'La cuenta no pertenece a esta organización'});
+      if (!target || target.organization_id !== caller.organization_id) return respond(req,403,{error:'La cuenta no pertenece a esta organización'});
       existingBirthDate = target.birth_date || null;
     }
 
@@ -98,10 +108,13 @@ Deno.serve(async (req: Request) => {
     const city = String(body.city || '').trim();
     const role = action === 'bootstrap' ? 'tech_admin' : body.role === 'tech_admin' ? 'tech_admin' : body.role === 'admin' ? 'admin' : 'advisor';
     const active = action === 'bootstrap' || body.active !== false;
-    const requestedId = String(body.id || '');
+    const requestedId = targetId;
     const legacyId = String(body.legacyId || '') || null;
     if (!fullName || !email) return respond(req, 400, { error: 'Nombre y correo son obligatorios' });
     if (!requestedId && !validPassword(password)) return respond(req, 400, { error: 'La contraseña temporal no cumple los requisitos' });
+    if (action === 'upsert' && role === 'tech_admin' && requestedId !== caller.id) {
+      return respond(req, 403, { error: 'No puedes asignar el acceso técnico a otra cuenta' });
+    }
     if (requestedId === authData.user.id && (role !== 'tech_admin' || !active)) return respond(req, 400, { error: 'No puedes quitar tu propio acceso de administrador' });
 
     let birthDate = existingBirthDate;

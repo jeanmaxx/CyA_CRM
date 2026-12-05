@@ -360,6 +360,7 @@
 
     const saveAdvisorBase=guardarAsesor;
     guardarAsesor=async function(){
+      if(!isTechnicalAdmin()&&!(technicalBootstrapMode&&canBootstrapTechnicalAdmin()))return guardarAsesorBase.apply(this,arguments);
       const targetId=editingAsesorId||null;
       const previous=targetId?(store.asesores||[]).find(a=>a.id===targetId):null;
       const previousBirth=previous?.fechaNacimiento||'';

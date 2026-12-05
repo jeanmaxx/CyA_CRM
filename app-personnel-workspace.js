@@ -75,7 +75,7 @@
     return `<article class="cya-person-row ${expanded?'is-expanded':''}">
       <div class="cya-person-main">
         <div class="cya-person-identity">${advisorAvatar(advisor)}<div class="cya-person-copy"><div class="cya-person-name-line"><strong>${safe(advisor.nombre)}</strong><span class="cya-role-chip ${roleClass(advisor)}">${safe(roleLabel(advisor))}</span><span class="cya-status-dot ${active?'is-active':'is-inactive'}">${active?'Activo':'Inactivo'}</span></div><div class="cya-person-meta">${safe(location)} · Alta: ${safe(joined)}</div></div></div>
-        <div class="cya-person-actions"><button class="btn" type="button" onclick="cyaTogglePersonalCollaborators('${safe(advisor.id)}')">${expanded?'Ocultar':'Colaboradores'} <span class="cya-action-count">${collaborators}</span></button><button class="btn btn-icon" type="button" onclick="cyaEditarPersonal('${safe(advisor.id)}')" title="Editar">✎</button></div>
+        <div class="cya-person-actions"><button class="btn" type="button" onclick="cyaTogglePersonalCollaborators('${safe(advisor.id)}')">${expanded?'Ocultar':'Colaboradores'} <span class="cya-action-count">${collaborators}</span></button>${isTechnicalAdmin()?`<button class="btn btn-icon" type="button" onclick="cyaEditarPersonal('${safe(advisor.id)}')" title="Editar acceso">✎</button>`:''}</div>
       </div>
       ${expanded?collaboratorPanel(advisor):''}
     </article>`;
@@ -88,7 +88,7 @@
       return String(a.nombre||'').localeCompare(String(b.nombre||''),'es');
     });
     return `<div class="cya-personnel-page">
-      <div class="module-toolbar cya-personnel-toolbar"><div><div class="section-title">Personal</div><div class="section-sub">Usuarios, roles, oficinas y colaboradores del equipo</div></div><button class="btn btn-primary" type="button" onclick="cyaNuevoPersonal()">+ Nuevo asesor</button></div>
+      <div class="module-toolbar cya-personnel-toolbar"><div><div class="section-title">Personal</div><div class="section-sub">Usuarios, roles, oficinas y colaboradores del equipo</div></div>${isTechnicalAdmin()?'<button class="btn btn-primary" type="button" onclick="cyaNuevoPersonal()">+ Usuario con acceso</button>':'<span class="form-helper">Los accesos los gestiona el administrador técnico.</span>'}</div>
       <section class="card cya-fold-card">
         <button class="cya-fold-head" type="button" onclick="cyaTogglePersonnelList()" aria-expanded="${personalOpen}"><span><b>${personalOpen?'▾':'▸'}</b><span><strong>Personal</strong><small>${advisors.length} usuario${advisors.length===1?'':'s'} registrado${advisors.length===1?'':'s'}</small></span></span><span class="cya-fold-hint">${personalOpen?'Minimizar':'Mostrar'}</span></button>
         ${personalOpen?`<div class="cya-fold-body cya-person-list">${advisors.length?advisors.map(personRow).join(''):'<div class="cya-person-empty">No hay personal registrado.</div>'}</div>`:''}

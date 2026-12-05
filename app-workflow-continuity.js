@@ -233,6 +233,7 @@
 
     const saveAdvisorBase=guardarAsesor;
     guardarAsesor=async function(){
+      if(!isTechnicalAdmin()&&!(technicalBootstrapMode&&canBootstrapTechnicalAdmin()))return guardarAsesorBase.apply(this,arguments);
       const amount=money(document.getElementById('as-comision-default')?.value);
       const editingBefore=typeof editingAsesorId!=='undefined'?editingAsesorId:null;
       const beforeIds=new Set((store.asesores||[]).map(a=>String(a.id)));

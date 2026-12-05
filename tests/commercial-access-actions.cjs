@@ -23,7 +23,7 @@ async function run(){
    const f={};
    return {select(){return this;},eq(k,v){f[k]=v;return this;},order(){return this;},
     single:async()=>({data:profiles[f.id]||null}),maybeSingle:async()=>({data:{status:'active',seat_limit:50}}),
-    async limit(){return {data:Object.values(profiles).filter(p=>p.organization_id===f.organization_id&&p.role===f.role&&p.active).slice(0,1)};},
+    async limit(){return {data:Object.values(profiles).filter(p=>p.organization_id===f.organization_id&&p.role===f.role&&(f.active===undefined||p.active===f.active)).slice(0,1)};},
     then(ok,bad){return Promise.resolve({data:Object.values(profiles).filter(p=>p.organization_id===f.organization_id&&p.active)}).then(ok,bad);},
     async upsert(p){assert.equal(table,'profiles');actions.push(['profileWrite',p.role,p.active]);return {error:null};}};
   }
@@ -48,12 +48,26 @@ async function run(){
  assert.equal((await req('tech',{...base,id:'foreign',role:'advisor'})).status,403);
  assert.equal((await req('tech',{...base,id:'tech',role:'advisor',active:false})).status,400);
  assert.deepEqual(actions,[]);
- // Confirm the current exception in isolation. Do not change production roles.
- assert.equal((await req('op',{...base,id:'advisor',role:'advisor',active:false})).status,200);
+ for(const [actor,form] of [
+  ['op',{...base,role:'advisor'}],
+  ['op',{...base,id:'advisor',role:'advisor',active:false}],
+  ['op',{...base,id:'advisor',role:'advisor',email:'changed@example.invalid'}],
+  ['op',{...base,id:'advisor',role:'advisor',password:'Other!strong9'}],
+  ['op',{...base,action:'bootstrap'}],
+  ['advisor',{...base,action:'bootstrap'}],
+  ['tech',{...base,id:'advisor',role:'tech_admin'}],
+  ['tech',{...base,role:'tech_admin',active:false}],
+  ['tech',{action:'delete',id:'tech'}],
+ ]){
+  const expected=form.action==='delete'&&actor==='tech'?400:403;
+  assert.equal((await req(actor,form)).status,expected);
+ }
+ assert.deepEqual(actions,[],'Denied requests never mutate Auth or profiles');
+ assert.equal((await req('tech',{...base,id:'advisor',role:'advisor',active:false})).status,200);
  assert.deepEqual(actions,[['writeAuth'],['profileWrite','advisor',false]]);
  actions=[];
  assert.equal((await req('tech',{...base,role:'admin'})).status,200);
  assert.deepEqual(actions,[['newAuth'],['profileWrite','admin',true]]);
- console.log('PASS: technical vs operational account controls and current common-advisor management exception (12 assertions)');
+ console.log('PASS: technical vs operational account controls and operational management denied before writes');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});
