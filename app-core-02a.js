@@ -8,6 +8,7 @@ function renderPage(page){
   else if(page==='pipeline')    el.innerHTML=renderPipeline();
   else if(page==='configuracion') el.innerHTML=renderConfiguracion();
   else if(page==='finanzas')    el.innerHTML=renderFinanzas();
+  else if(page==='rendimiento') el.innerHTML=typeof renderAdvertisingPerformance==='function'?renderAdvertisingPerformance():renderComingSoon(page);
   else if(page==='servicios')   el.innerHTML=renderServicios();
   else if(page==='contratos')   el.innerHTML=renderContratos();
   else if(page==='agenda')      el.innerHTML=renderAgenda();
