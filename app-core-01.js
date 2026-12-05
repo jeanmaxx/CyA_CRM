@@ -226,6 +226,7 @@ function navigate(page, el){
     plantillas:['Plantillas','Mensajes personalizados para clientes'],
     agenda:['Agenda','Citas, recordatorios y seguimientos'],
     finanzas:['Finanzas','Comisiones y proyección de ingresos'],
+    rendimiento:['Rendimiento publicitario','Resultados personales de Meta Ads'],
     leads:['Prospectos','Leads y seguimiento de conversión'],
     colaboradores:['Colaboradores','Red de colaboradores y comisiones'],
     servicios:['Servicios','Catálogo y reglas de operación'],
