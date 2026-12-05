@@ -112,15 +112,42 @@
       const group=kind+':'+key;
       review.set(group,{kind,id:key,reason});
     }
+    const snapshotGroups=new Map(), invalidSnapshots=new Set(), liveNonMeta=new Set();
+    const normalize=(e,status)=>({
+      ext:metaExternal(e),day:reportingDay(meta(e).createdTime??e.fechaRegistro??e.fechaInicio),
+      acct:accountKey(meta(e).accountId??meta(e).account_id),
+      campaign:id(meta(e).campaignId??meta(e).campaign_id),status
+    });
+    const originsOf=c=>distinctValues([c.origenLeadId,c.prospectoId,c.origenProspectoId,c.prospectoOrigen?.id].map(id).filter(Boolean)).sort();
     for(const e of leads){
-      if(!own(e)||!isMeta(e))continue;
-      const key=id(e.id), ext=metaExternal(e);
-      const day=reportingDay(meta(e).createdTime??e.fechaRegistro??e.fechaInicio);
-      if(!key){if(inside(day))flag('prospect','', 'missing_crm_id');continue;}
-      const c={ext,day,acct:accountKey(meta(e).accountId??meta(e).account_id),
-        campaign:id(meta(e).campaignId??meta(e).campaign_id),status:str(e.estado).toLowerCase()};
-      add(crmGroups,key,c);
-      if(ext)add(extToCrm,ext,key);
+      if(!own(e))continue;
+      const key=id(e.id);
+      if(!isMeta(e)){if(key)liveNonMeta.add(key);continue;}
+      const row=normalize(e,str(e.estado).toLowerCase());
+      if(!key){if(inside(row.day))flag('prospect','','missing_crm_id');continue;}
+      add(crmGroups,key,row);
+    }
+    for(const c of clients){
+      if(!own(c))continue;
+      const saved=c.prospectoOrigen;
+      if(!saved||typeof saved!=='object'||!isMeta(saved))continue;
+      // Conversion embeds a copy under the client. Some older copies have
+      // no organization field; explicit embedded scope must agree.
+      const key=id(c.origenLeadId);
+      const nestedOrgs=[saved.organizationId,saved.organization_id].filter(x=>x!=null);
+      const nestedAdvisors=[saved.advisorId,saved.asesorId,saved.advisor_id].filter(x=>x!=null);
+      if(!id(c.id)||!key||id(saved.id)!==key||originsOf(c).length!==1||
+          nestedOrgs.some(x=>id(x)!==org)||nestedAdvisors.some(x=>id(x)!==advisor)){
+        invalidSnapshots.add(c);
+        continue;
+      }
+      add(snapshotGroups,key,normalize(saved,'convertido'));
+    }
+    for(const key of snapshotGroups.keys()){
+      if(!crmGroups.has(key))crmGroups.set(key,[]);
+    }
+    for(const [key,entries] of crmGroups){
+      for(const row of entries.concat(snapshotGroups.get(key)||[]))if(row.ext)add(extToCrm,row.ext,key);
     }
     const eligible=new Map(), campaigns=new Map();
     function createBucket(key){return {campaignId:key,crmLeads:0,converted:0,closed:0,discarded:0,followup:0,
@@ -128,10 +155,19 @@
       leadDates:new Set(),missingLeadDates:new Set(),invalidSpendRows:0};}
     function bucket(key){if(!campaigns.has(key))campaigns.set(key,createBucket(key));return campaigns.get(key);}
     for(const [key,entries] of crmGroups){
-      const c=entries[0], allEvidence=entries.flatMap(x=>evidenceByExternal.get(x.ext)||[]);
+      const saved=snapshotGroups.get(key)||[], copies=entries.concat(saved);
+      const allEvidence=copies.flatMap(x=>evidenceByExternal.get(x.ext)||[]);
       const currentEvidence=allEvidence.filter(x=>x.acct===activeAccount&&inside(x.day)&&(!filter||x.campaign===filter));
-      const candidate=entries.some(x=>inside(x.day)||!x.day)&&(!filter||entries.some(x=>!x.campaign||x.campaign===filter));
-      if(!sameValues(entries)){if(candidate||currentEvidence.length)flag('prospect',key,'conflicting_crm_record');continue;}
+      const candidate=copies.some(x=>inside(x.day)||!x.day)&&(!filter||copies.some(x=>!x.campaign||x.campaign===filter));
+      const values=Object.fromEntries(['ext','day','acct','campaign'].map(field=>
+        [field,distinctValues(copies.map(row=>row[field]).filter(Boolean))]));
+      if((entries.length&&!sameValues(entries))||(saved.length&&liveNonMeta.has(key))||
+          Object.values(values).some(v=>v.length>1)){
+        if(candidate||currentEvidence.length)flag('prospect',key,'conflicting_crm_record');
+        continue;
+      }
+      const c={...Object.fromEntries(Object.entries(values).map(([field,v])=>[field,v[0]||''])),
+        status:saved.length?'convertido':entries[0].status};
       if(!c.ext){if(candidate)flag('prospect',key,c.day?'missing_meta_lead_id':'missing_date_and_evidence');continue;}
       if(invalidEvidence.has(c.ext)){if(candidate||currentEvidence.length)flag('prospect',key,'incomplete_provider_evidence');continue;}
       if(!allEvidence.length){if(candidate)flag('prospect',key,c.day?'missing_provider_evidence':'missing_date_and_evidence');continue;}
@@ -151,22 +187,32 @@
     for(const c of clients){
       if(!own(c))continue;
       const key=id(c.id);
-      const origins=distinctValues([c.origenLeadId,c.prospectoId,c.origenProspectoId,c.prospectoOrigen?.id].map(id).filter(Boolean)).sort();
+      const origins=originsOf(c);
+      const invalidSnapshot=invalidSnapshots.has(c);
+      if(invalidSnapshot){
+        for(const origin of origins)if(eligible.has(origin))badLeadLinks.add(origin);
+        const saved=c.prospectoOrigen;
+        const savedDay=reportingDay(meta(saved).createdTime??saved.fechaRegistro??saved.fechaInicio);
+        const savedCampaign=id(meta(saved).campaignId??meta(saved).campaign_id);
+        if(origins.some(x=>eligible.has(x))||((!savedDay||inside(savedDay))&&(!filter||!savedCampaign||savedCampaign===filter))){
+          flag('client',key,'unverified_conversion_snapshot');
+        }
+      }
       // A direct client cannot be attributed, but a conflicting copy of the
       // same CRM id without an origin must also block a claimed connection.
       if(!key){for(const origin of origins)if(eligible.has(origin))badLeadLinks.add(origin);continue;}
       const linked=origins.some(x=>eligible.has(x));
-      add(clientGroups,key,{origins,amount:linked?amount(commission(c)):null,paid:linked&&isPaid(c)===true,closed:linked&&isClosed(c)===true});
+      add(clientGroups,key,{origins,invalidSnapshot,amount:linked&&!invalidSnapshot?amount(commission(c)):null,paid:linked&&!invalidSnapshot&&isPaid(c)===true,closed:linked&&!invalidSnapshot&&isClosed(c)===true});
     }
     const cleanClients=new Map();
     for(const [key,entries] of clientGroups){
       const origins=distinctValues(entries.flatMap(x=>x.origins));
       const attributed=origins.filter(x=>eligible.has(x));
       if(!attributed.length){
-        if(origins.some(x=>review.has('prospect:'+x)))flag('client',key,'origin_not_verified');
+        if(!review.has('client:'+key)&&origins.some(x=>review.has('prospect:'+x)))flag('client',key,'origin_not_verified');
         continue;
       }
-      if(origins.length!==1||!sameValues(entries)){
+      if(origins.length!==1||!sameValues(entries)||entries[0].invalidSnapshot){
         flag('client',key,'conflicting_client_link');
         for(const origin of attributed)badLeadLinks.add(origin);
         continue;

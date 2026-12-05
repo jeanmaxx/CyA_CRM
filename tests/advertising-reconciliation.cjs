@@ -116,6 +116,68 @@ assert.equal(run({...incomeInputs,coverage,dailyRows:[]}).profitability.afterAds
 assert.equal(run({...incomeInputs,coverage,leads:[...incomeInputs.leads,lead('unverified')]}).profitability.afterAds,null);
 assert.equal(run({...incomeInputs,coverage,dailyRows:[day({spend:0})]}).profitability.advertisingRoiPercent,null);
 assert.equal(run({...incomeInputs,coverage,dailyRows:[day({spend:5000})]}).profitability.afterAds,-2000);
+// During actual CRM conversion the lead is removed from Prospectos. Its
+// saved copy has the acquisition timestamp, not the client's creation date.
+const saved=(id,extra={})=>({id,asesorId:'advisor-a',estado:'aprobado',metaLead:{...lead(id).metaLead,accountId:'101',campaignId:'201'},...extra});
+const convertedClient=(id,extra={})=>client('client-'+id,id,{fechaRegistro:'2027-02-01',prospectoOrigen:saved(id),...extra});
+const convertedInputs={...period,providerLeads:[evidence('moved'),evidence('waiting')],
+  clients:[convertedClient('moved'),convertedClient('waiting',{paid:false,amount:1200})],dailyRows:[day({spend:1000})]};
+const historical=run(convertedInputs);
+assert.deepEqual(historical.review,[]);
+assert.equal(historical.totals.crmLeads,2);
+assert.equal(historical.totals.converted,2);
+assert.equal(historical.totals.followup,0);
+assert.equal(historical.totals.collected,3000);
+assert.equal(historical.totals.pending,1200);
+const historicalCoverage={...coverage,scope:historical.scope};
+assert.equal(run({...convertedInputs,coverage:historicalCoverage}).profitability.afterAds,2000);
+const overlapping=run({...convertedInputs,leads:[lead('moved',{estado:'convertido'})],
+  clients:[...convertedInputs.clients,convertedClient('moved')]});
+assert.deepEqual(overlapping,historical,'Matching copies never add an extra lead or commission');
+const complementary=run({...convertedInputs,leads:[lead('moved',{metaLead:{campaignId:'201',createdTime:base.from}})]});
+assert.deepEqual(complementary,historical,'A compatible copy can provide missing metadata');
+for(const metaLead of [
+  {externalId:'waiting',createdTime:base.from},
+  {...lead('moved').metaLead,campaignId:'999'},
+  {...lead('moved').metaLead,accountId:'999'},
+  {...lead('moved').metaLead,createdTime:'2026-12-02'}
+]){
+  const conflicting=run({...convertedInputs,leads:[lead('moved',{metaLead})],coverage:historicalCoverage});
+  assert.equal(reason(conflicting,'prospect','moved'),'conflicting_crm_record');
+  assert.equal(conflicting.totals.collected,0);
+  assert.equal(conflicting.profitability.afterAds,null);
+}
+const liveNonMeta=run({...convertedInputs,leads:[lead('moved',{metaLead:null,fuente:'referido'})]});
+assert.equal(reason(liveNonMeta,'prospect','moved'),'conflicting_crm_record');
+const duplicateExternal=run({...convertedInputs,leads:[lead('other-crm-id',{metaLead:lead('moved').metaLead})]});
+assert.equal(reason(duplicateExternal,'prospect','moved'),'duplicate_meta_lead');
+assert.equal(reason(duplicateExternal,'prospect','other-crm-id'),'duplicate_meta_lead');
+const duplicateConversions=run({...convertedInputs,clients:[...convertedInputs.clients,{...convertedClient('moved'),id:'another-client'}]});
+assert.equal(reason(duplicateConversions,'prospect','moved'),'ambiguous_conversion');
+assert.equal(duplicateConversions.totals.collected,0);
+const contradictoryClients=run({...convertedInputs,clients:[...convertedInputs.clients,convertedClient('moved',{prospectoOrigen:null,paid:false})]});
+assert.equal(reason(contradictoryClients,'client','client-moved'),'conflicting_client_link');
+assert.equal(contradictoryClients.totals.collected,0);
+const noEvidence=run({...convertedInputs,providerLeads:[],coverage:historicalCoverage});
+assert.equal(reason(noEvidence,'prospect','moved'),'missing_provider_evidence');
+assert.equal(noEvidence.totals.converted,0);
+assert.equal(noEvidence.profitability.afterAds,null);
+for(const extra of [{origenLeadId:null},{prospectoOrigen:saved('wrong')},{prospectoId:'other'},
+  {prospectoOrigen:saved('moved',{organizationId:'foreign'})},{prospectoOrigen:saved('moved',{advisor_id:'another'})}]){
+  const invalid=run({...convertedInputs,clients:[convertedClient('moved',extra)]});
+  assert.equal(reason(invalid,'client','client-moved'),'unverified_conversion_snapshot');
+  assert.equal(invalid.totals.crmLeads,0);
+  assert.equal(invalid.totals.collected,0);
+}
+const invalidWithLive=run({...convertedInputs,leads:[lead('moved')],
+  clients:[convertedClient('moved',{prospectoOrigen:saved('moved',{asesorId:'advisor-b'})})]});
+assert.equal(invalidWithLive.totals.converted,0,'A contradictory embedded scope cannot be ignored when a live row exists');
+assert.equal(reason(invalidWithLive,'client','client-moved'),'conflicting_client_link');
+const foreign=run({...convertedInputs,clients:[convertedClient('moved',{organizationId:'org-b'}),convertedClient('moved',{asesorId:'advisor-b'})]});
+assert.deepEqual(foreign.review,[]);
+assert.equal(foreign.totals.crmLeads,0,'An out-of-scope client does not seed its embedded lead');
+const outside=run({...convertedInputs,from:'2027-02-01',to:'2027-02-01'});
+assert.equal(outside.totals.crmLeads,0,'Conversion date is not the acquisition date');
 // Until an authorized source is connected, Finance must not expose
 // old provisional revenue or replace the unavailable values with zero.
 const {JSDOM}=require('jsdom');
