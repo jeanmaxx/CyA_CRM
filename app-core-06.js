@@ -786,8 +786,8 @@ function guardarLead(){
     elegibilidad:{...recogerElegibilidadLead(),fechaRetiro:fechaRetiroElegibilidad},
     curpAdvertencias:validacion.errores,
     fechaInicio:leadAnterior?.fechaInicio||new Date().toISOString(),
-    asesorId:commercial?.advisorId||leadAnterior?.asesorId||asesorDestinoVista(),
-    ...(commercial?.commercialAdvisorId?{asesorComercialId:commercial.commercialAdvisorId}:{}),
+    asesorId:commercial?commercial.advisorId:(leadAnterior?.asesorId||asesorDestinoVista()),
+    ...(commercial?.commercialAdvisorId?{asesorComercialId:commercial.commercialAdvisorId,...(commercial.advisorName?{asesorNombre:commercial.advisorName}:{})}:{}),
   };
   if(editingLeadId){
     const idx=store.leads.findIndex(l=>l.id===editingLeadId);

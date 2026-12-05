@@ -1,0 +1,136 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs');
+const {join}=require('node:path');
+const {PGlite}=require('@electric-sql/pglite');
+const read=f=>readFileSync(join(__dirname,'..','supabase','migrations',f),'utf8');
+const DDL=read('001_initial_schema.sql');
+const A='10000000-0000-4000-8000-000000000001',B='10000000-0000-4000-8000-000000000002';
+const users=['admin','advisor','otherAdvisor','foreign'].map((_,n)=>`20000000-0000-4000-8000-00000000000${n+1}`);
+const [admin,advisor,other,foreign]=users;
+async function run(){
+ const db=await PGlite.create();
+ let proofs=0;
+ const equal=(a,b,m)=>{assert.deepEqual(a,b,m);proofs++;};
+ const deny=async(f,code)=>{await assert.rejects(f,{code});proofs++;};
+ const rows=async(q,args)=>(await db.query(q,args)).rows;
+ async function as(user,f,role='authenticated'){
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user||'']);
+  await db.exec('set role '+role);
+  try{return await f();}finally{await db.exec('reset role');}
+ }
+ const setup=async ()=>{
+  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;
+   create table auth.users(id uuid primary key);
+   create function auth.uid() returns uuid language sql stable as
+      $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+   grant usage on schema auth to authenticated;
+  `);
+  for(const n of ['organizations','profiles','collaborators','leads','clients']){
+   const block=DDL.match(new RegExp(`create table if not exists public\\.${n} \\([\\s\\S]*?\\n\\);`))?.[0];
+   assert(block);await db.exec(block);
+  }
+  await db.exec('alter table public.profiles add column given_names text,add column surnames text; create table public.platform_tenants(organization_id uuid primary key,status text);');
+  const roleSource=read('20260919030104_platform_billing_and_effective_suspension.sql');
+  for(const n of ['current_org_id','current_app_role']){
+   const block=roleSource.match(new RegExp(`create or replace function public\\.${n}\\(\\)[\\s\\S]*?\\$function\\$;`))?.[0];
+   assert(block);await db.exec(block);
+  }
+  const acl=read('20260909051417_technical_admin_workflow_contracts.sql').match(/create or replace function public\.can_access_advisor[\s\S]*?grant execute on function public\.can_access_advisor\(uuid\) to authenticated;/)?.[0];
+  const updated=DDL.match(/create or replace function public\.set_updated_at\(\)[\s\S]*?\$\$;/)?.[0];
+  const idx=read('20261205070357_advertising_private_history.sql').match(/create unique index profiles_org_id_advertising_uidx[^;]+;/)?.[0];
+  assert(acl&&updated&&idx);await db.exec(acl+'\n'+updated+'\n'+idx);
+  for(const table of ['leads','clients']){
+   await db.exec(`alter table public.${table} enable row level security;
+      grant select,insert,update,delete on public.${table} to authenticated;
+      create policy synthetic_owner on public.${table} for all to authenticated
+       using(organization_id=public.current_org_id() and public.can_access_advisor(advisor_id))
+       with check(organization_id=public.current_org_id() and public.can_access_advisor(advisor_id));
+      create trigger touch_updated before update on public.${table} for each row execute function public.set_updated_at();`);
+  }
+  await db.query("insert into public.organizations(id,name,slug) values($1,'One','synthetic-one'),($2,'Two','synthetic-two')",[A,B]);
+  for(const [i,id] of users.entries()){
+   await db.query('insert into auth.users values($1)',[id]);
+   await db.query('insert into public.profiles(id,organization_id,role,full_name) values($1,$2,$3,$4)',[id,i===3?B:A,i===0||i===3?'admin':'advisor','Synthetic '+i]);
+  }
+  await db.query("insert into public.leads(organization_id,id,advisor_id,name,status) values($1,'historical',$2,'Synthetic historical','new')",[A,advisor]);
+  await db.query("insert into public.collaborators(organization_id,id,advisor_id,name,active) values($1,'col-advisor',$2,'Synthetic collaborator',true),($1,'col-other',$3,'Synthetic collaborator',true)",[A,advisor,other]);
+  await db.exec(read('20261026171500_fix_crm_save_conflict_sqlstate.sql'));
+  await db.exec(read('20261205085015_commercial_advisor_directory.sql'));
+  const previous=await rows('select id,advisor_id,payload,updated_at from public.leads');
+  await db.exec(read('20261205085920_commercial_capture_audit.sql'));
+  equal(await rows('select id,advisor_id,payload,updated_at from public.leads'),previous,'No write to history');
+  equal(await rows('select id from public.crm_capture_audit'),[]);
+ };
+ const save=async (...operations)=>(await rows('select public.crm_save_changes($1::jsonb) as response',[JSON.stringify(operations)]))[0].response;
+ const make=(table,id,{scope=A,directory,account=null,c=null,payload={},name='Synthetic row',expected=null}={})=>{
+  const p={asesorId:account,colaboradorId:c,...payload};
+  if(directory)p.asesorComercialId=directory;
+  return {table,id,expected,row:{id,organization_id:scope,advisor_id:account,legacy_advisor_id:null,collaborator_id:c,
+    name,...(table==='leads'?{status:'new'}:{stage:'inicio'}),payload:p}};
+ };
+ const fetchRow=async(t,id)=> (await rows('select * from public.'+t+' where id=$1',[id]))[0];
+ const audit=async id=>rows('select action,actor_profile_id,previous_commercial_advisor_id,commercial_advisor_id from public.crm_capture_audit where record_id=$1 order by happened_at',[id]);
+ const reassign=(type,id,to,c,version)=>rows('select public.crm_reassign_commercial_record($1,$2,$3,$4,$5)',[type,id,to,c,version]);
+ let noLogin,foreignDirectory,known;
+ try{
+  await setup();
+  await as(admin,async()=>{
+   [noLogin]=await rows("insert into public.commercial_advisors(full_name) values('Synthetic no sign-in') returning id,profile_id");
+   equal(noLogin.profile_id,null);
+   await save(make('leads','unlinked',{directory:noLogin.id,payload:{phone:'DO-NOT-AUDIT',actor_profile_id:foreign}}));
+   const created=await fetchRow('leads','unlinked');
+   equal([created.commercial_advisor_id,created.advisor_id,created.payload.asesorId],[noLogin.id,null,null]);
+   equal(await audit('unlinked'),[{action:'created',actor_profile_id:admin,previous_commercial_advisor_id:null,commercial_advisor_id:noLogin.id}]);
+   const identical=make('leads','unlinked',{directory:noLogin.id,payload:created.payload,expected:created.updated_at});
+   await save(identical);
+   equal((await audit('unlinked')).length,1,'Retry cannot duplicate audit');
+   await save(make('leads','unlinked',{directory:noLogin.id,payload:{...created.payload,note:'Edited synthetic'},expected:created.updated_at}));
+   equal((await audit('unlinked')).map(x=>x.action),['created','edited']);
+   const encoded=JSON.stringify(await rows("select * from public.crm_capture_audit where record_id='unlinked'"));
+   equal(/DO-NOT-AUDIT|Edited synthetic/.test(encoded),false,'No contact or notes in audit');
+   await deny(()=>rows("update public.crm_capture_audit set action='edited'"),'42501');
+   await deny(()=>save(make('leads','invalid-collab',{directory:noLogin.id,c:'col-advisor'})),'22023');
+   const current=await fetchRow('leads','unlinked');
+   await save(make('clients','conversion',{directory:noLogin.id,payload:{origenLeadId:'unlinked'}}),
+     {table:'leads',id:'unlinked',expected:current.updated_at,row:null});
+   equal((await fetchRow('leads','unlinked')),undefined);
+   const dst=await fetchRow('clients','conversion');
+   equal([dst.commercial_advisor_id,dst.advisor_id,dst.payload.origenLeadId],[noLogin.id,null,'unlinked']);
+   await deny(()=>reassign('clients','conversion',advisor,'col-advisor','2020-01-01'),'PT409');
+   await reassign('clients','conversion',advisor,'col-advisor',dst.updated_at);
+   const updated=await fetchRow('clients','conversion');
+   equal([updated.commercial_advisor_id,updated.advisor_id,updated.collaborator_id],[advisor,advisor,'col-advisor']);
+   equal((await audit('conversion')).map(e=>[e.action,e.actor_profile_id,e.previous_commercial_advisor_id,e.commercial_advisor_id]),
+    [['created',admin,null,noLogin.id],['reassigned',admin,noLogin.id,advisor]]);
+   await save(make('leads','linked',{directory:advisor,account:advisor,c:'col-advisor'}));
+   known=await fetchRow('leads','linked');
+  });
+  await as(advisor,async()=>{
+   equal((await fetchRow('clients','conversion')).advisor_id,advisor);
+   await deny(()=>reassign('clients','conversion',noLogin.id,null,new Date().toISOString()),'42501');
+   await deny(()=>save(make('leads','forbidden',{directory:noLogin.id})),'42501');
+   await deny(()=>save(make('leads','linked',{directory:other,account:other,expected:known.updated_at})),'42501');
+   await save(make('leads','linked',{directory:advisor,account:advisor,c:'col-advisor',payload:{update:true},expected:known.updated_at}));
+   equal(await rows('select id from public.crm_capture_audit'),[],'Advisors cannot inspect the administration log');
+  });
+  await as(foreign,async()=>{
+   equal(await fetchRow('clients','conversion'),undefined);
+   [foreignDirectory]=await rows("insert into public.commercial_advisors(full_name) values('Other org advisor') returning id");
+   await deny(()=>save(make('clients','wrong-org',{scope:B,directory:noLogin.id})),'42501');
+  });
+  await as(admin,async()=>{
+   await deny(()=>save(make('clients','wrong-org2',{directory:foreignDirectory.id})),'42501');
+   await deny(()=>save(make('leads','valid-rollback',{directory:noLogin.id}),make('clients','invalid-rollback',{directory:noLogin.id,c:'col-other'})),'22023');
+   equal(await fetchRow('leads','valid-rollback'),undefined);
+   equal(await audit('valid-rollback'),[],'A failed transactional save also rolls back audit');
+   await save(make('leads','owner-hidden',{directory:noLogin.id}));
+   await deny(()=>save(make('clients','wrong-conversion',{directory:advisor,account:advisor,payload:{origenLeadId:'owner-hidden'}})),'22023');
+   equal((await audit('linked')).at(-1).actor_profile_id,advisor);
+  });
+  await as(other,async()=>{equal(await fetchRow('leads','owner-hidden'),undefined);});
+  await as(null,async()=>{await deny(()=>rows('select id from public.crm_capture_audit'),'42501');},'anon');
+  console.log(`PASS: actual transactional CRM save, unlinked owner, actor audit, rollback and role isolation (${proofs} checks)`);
+ }finally{await db.close();}
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});

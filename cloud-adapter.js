@@ -230,6 +230,7 @@ async function cloudLoadStore(){
       ...cloudCleanObject(r.payload || {}),
       id:r.id,nombre:r.name,telefono:r.phone || '',curp:r.curp || '',
       servicio:r.service_id || '',etapa:r.stage,asesorId:resolvedAdvisorId(r.advisor_id,r.legacy_advisor_id),
+      ...(r.commercial_advisor_id?{asesorComercialId:r.commercial_advisor_id}:{}),
       colaboradorId:r.collaborator_id || null,archivado:r.archived,descartado:r.discarded,
       fechaRegistro:(r.payload || {}).fechaRegistro || r.created_at,
       fechaCaptura:(r.payload || {}).fechaCaptura || r.created_at,
@@ -240,6 +241,7 @@ async function cloudLoadStore(){
       servicio:r.service_id || '',estado:r.status,archivoTipo:r.archive_type || null,
       fechaCaptura:(r.payload || {}).fechaCaptura || r.created_at,
       fechaRecontacto:r.recontact_date || null,asesorId:resolvedAdvisorId(r.advisor_id,r.legacy_advisor_id),
+      ...(r.commercial_advisor_id?{asesorComercialId:r.commercial_advisor_id}:{}),
       colaboradorId:r.collaborator_id || null,
     })),
     agenda:events.map(r=>({

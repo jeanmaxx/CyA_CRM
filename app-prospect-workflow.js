@@ -263,8 +263,8 @@ async function guardarLead(){
     fechaInicio:leadAnterior?.fechaInicio||new Date().toISOString(),
     fechaRegistro:fechaRegistroLead,
     fechaCaptura:leadAnterior?.fechaCaptura||new Date().toISOString(),
-    asesorId:commercial?.advisorId||leadAnterior?.asesorId||asesorDestinoVista(),
-    ...(commercial?.commercialAdvisorId?{asesorComercialId:commercial.commercialAdvisorId}:{}),
+    asesorId:commercial?commercial.advisorId:(leadAnterior?.asesorId||asesorDestinoVista()),
+    ...(commercial?.commercialAdvisorId?{asesorComercialId:commercial.commercialAdvisorId,...(commercial.advisorName?{asesorNombre:commercial.advisorName}:{})}:{}),
   };
   if(editingLeadId){
     const idx=store.leads.findIndex(l=>l.id===editingLeadId);

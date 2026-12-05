@@ -16,9 +16,9 @@ const collaborators=[{id:'col-a',asesorId:A,nombre:'Apoyo A',activo:true},{id:'c
  {id:'col-old',asesorId:B,nombre:'Apoyo anterior',activo:false},{id:'wrong-org',asesorId:B,organization_id:OUT,activo:true}];
 const base={actor:{id:'test-owner',rol:'admin'},organizationId:ORG,directory,profiles,collaborators};
 assert.equal(resolveCapture(base).code,'choose_advisor');
-assert.equal(resolveCapture({...base,selection:U}).code,'unlinked');
+assert.deepEqual(resolveCapture({...base,selection:U}),{ok:true,advisorId:null,commercialAdvisorId:U,advisorName:'Ficha sin cuenta',collaboratorId:null});
 assert.equal(resolveCapture({...base,selection:BD,collaboratorId:'col-a'}).code,'wrong_collaborator');
-assert.deepEqual(resolveCapture({...base,selection:BD}),{ok:true,advisorId:B,commercialAdvisorId:BD,collaboratorId:null});
+assert.deepEqual(resolveCapture({...base,selection:BD}),{ok:true,advisorId:B,commercialAdvisorId:BD,advisorName:'Asesor B',collaboratorId:null});
 assert.equal(resolveCapture({...base,selection:BD,collaboratorId:'wrong-org'}).code,'wrong_collaborator');
 assert.equal(resolveCapture({...base,selection:BD,collaboratorId:'col-old'}).code,'wrong_collaborator');
 assert.equal(resolveCapture({...base,selection:BD,profiles:[{id:B,activo:false}]}).code,'unavailable_profile');
@@ -49,6 +49,11 @@ async function runTest(){
   w.syntheticProfiles=profiles.map(a=>({...a,nombre:a.id===A?'Asesora A':'Asesor B',rol:'asesor'}));
   w.syntheticCollaborators=collaborators;
   w.fakeFrom=(table)=>{
+   if(table==='crm_capture_audit')return {
+    select(){return this;},eq(k,v){assert.equal(k,'organization_id');assert.equal(v,ORG);return this;},
+    order(){return this;},limit(n){assert.equal(n,50);return this;},
+    then(ok,bad){return Promise.resolve({data:[{organization_id:ORG,record_type:'clients',record_id:'synthetic-log',action:'reassigned',actor_profile_id:'test-owner',happened_at:'2026-12-01T18:15:00Z'}]}).then(ok,bad);}
+   };
    assert.equal(table,'commercial_advisors');
    const filters={};let patch=null,action='read';
    const builder={
@@ -84,6 +89,9 @@ async function runTest(){
   assert.equal(dbRows.find(x=>x.id===U).municipality,'Municipio revisado');
   w.CyaCommercialDirectory.tabs('accounts');
   assert.match(view.textContent,/Gestión del equipo y rendimiento/);
+  w.CyaCommercialDirectory.tabs('audit');
+  await settle(()=>view.textContent.includes('synthetic-log'));
+  assert.match(view.textContent,/Reasignado/);assert.match(view.textContent,/Emmanuel Prueba/);
   const savedBefore=run('store.leads.length');
   run('openModalLead()');val('lead-nombre','PROSPECTO FICTICIO');
   assert.equal(by('lead-asesor').value,'');
@@ -97,6 +105,13 @@ async function runTest(){
   assert.equal(run("store.leads.at(-1).asesorId"),B);
   assert.equal(run("store.leads.at(-1).colaboradorId"),null);
   assert.equal(run("store.leads.at(-1).asesorComercialId"),BD);
+  run('openModalLead()');val('lead-nombre','NUEVO SIN CUENTA FICTICIO');
+  select('lead-asesor',U);
+  assert.equal(by('lead-colaborador').value,'');
+  await run('guardarLead()');
+  assert.equal(run('store.leads.at(-1).asesorId'),null);
+  assert.equal(run('store.leads.at(-1).asesorComercialId'),U);
+  const noAccountLead=run('store.leads.at(-1).id');
   run("openModalLead('test-lead')");
   assert.equal(by('lead-asesor'),null);
   assert.equal(by('lead-colaborador').disabled,true);
@@ -121,6 +136,12 @@ async function runTest(){
   assert.equal(run('store.clientes.at(-1).colaboradorId'),'col-old');
   assert.equal(run('store.clientes.at(-1).origenLeadId'),'test-lead');
   assert.equal(run("store.leads.some(x=>x.id==='test-lead')"),false);
+  run('openModalCliente('+JSON.stringify(noAccountLead)+')');val('fc-nombre','CONVERSIÓN SIN CUENTA');
+  val('fc-telefono','5550000989');val('fc-servicio','retiro_desempleo');run('onServicioChange()');
+  await run('guardarCliente()');
+  assert.equal(run('store.clientes.at(-1).asesorId'),null);
+  assert.equal(run('store.clientes.at(-1).asesorComercialId'),U);
+  assert.equal(run('store.clientes.at(-1).asesorNombre'),'Ficha sin cuenta');
   run("sesionActiva={...store.asesores.find(a=>a.id===window.syntheticProfiles[0].id)}; openModalLead()");
   assert.equal(by('lead-asesor'),null);
   assert.deepEqual([...by('lead-colaborador').options].map(x=>x.value),['','col-a']);

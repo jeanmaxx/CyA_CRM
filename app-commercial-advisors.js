@@ -32,28 +32,28 @@ function resolveCapture({actor,organizationId,directory=[],profiles=[],collabora
  const isAdmin=admin(actor.rol??actor.role);
  if(expectsOrigin&&!origin)return fail('missing_origin','No se encontró el prospecto de origen. No se guardaron cambios.');
  if(record||origin){
-  const existing=record||origin, advisorId=str(existing.asesorId);
-  if(!advisorId||!own(existing,organizationId))return fail('missing_owner','No se pudo verificar al asesor del expediente.');
+  const existing=record||origin, advisorId=str(existing.asesorId), commercialAdvisorId=str(existing.asesorComercialId);
+  if((!advisorId&&!commercialAdvisorId)||!own(existing,organizationId))return fail('missing_owner','No se pudo verificar al asesor del expediente.');
   if(!isAdmin&&advisorId!==str(actor.id))return fail('not_owner','No puedes guardar expedientes de otro asesor.');
-  return {ok:true,advisorId,collaboratorId:existing.colaboradorId||null,locked:true};
+  return {ok:true,advisorId:advisorId||null,collaboratorId:existing.colaboradorId||null,locked:true,
+   ...(commercialAdvisorId?{commercialAdvisorId,advisorName:existing.asesorNombre||undefined}:{})};
  }
- let advisorId=str(actor.id), commercialAdvisorId;
+ let advisorId=str(actor.id), commercialAdvisorId, advisorName;
  if(isAdmin){
   const chosen=directory.find(d=>d.id===str(selection)&&d.organizationId===organizationId);
   if(!chosen||!chosen.active)return fail('choose_advisor','Selecciona un asesor comercial activo.');
-  if(!chosen.profileId)return fail('unlinked','Esta ficha no tiene acceso. La asignación sin cuenta aún no está habilitada.');
-  if(!profiles.some(p=>own(p,organizationId)&&str(p?.id)===chosen.profileId&&p.activo!==false))
+  if(chosen.profileId&&!profiles.some(p=>own(p,organizationId)&&str(p?.id)===chosen.profileId&&p.activo!==false))
    return fail('unavailable_profile','La cuenta vinculada a este asesor no está disponible.');
-  advisorId=chosen.profileId;commercialAdvisorId=chosen.id;
+  advisorId=chosen.profileId;commercialAdvisorId=chosen.id;advisorName=chosen.name;
  }
  const c=str(collaboratorId);
- if(c&&!collaborate(collaborators,advisorId,organizationId).some(p=>str(p.id)===c))
+ if(c&&(!advisorId||!collaborate(collaborators,advisorId,organizationId).some(p=>str(p.id)===c)))
   return fail('wrong_collaborator','El colaborador no corresponde al asesor seleccionado.');
- return {ok:true,advisorId,collaboratorId:c||null,...(commercialAdvisorId?{commercialAdvisorId}:{})};
+ return {ok:true,advisorId,collaboratorId:c||null,...(commercialAdvisorId?{commercialAdvisorId,advisorName}:{})};
 }
 
 function install(w){
- let state=null,section='directory',draft=null, savePending=false;
+ let state=null,section='directory',draft=null, savePending=false,auditState=null;
  const mounts={lead:null,client:null};
  const byId=id=>w.document.getElementById(id);
  const flag=()=>w.CA_CLOUD_CONFIG?.commercialDirectoryPreview===true&&
@@ -72,7 +72,7 @@ function install(w){
   if(!state||state.key!==key){state={key,phase:'idle',rows:[],error:''};draft=null;savePending=false;}
   return state;
  }
- function forget(){state=null;draft=null;savePending=false;section='directory';mounts.lead=null;mounts.client=null;}
+ function forget(){state=null;auditState=null;draft=null;savePending=false;section='directory';mounts.lead=null;mounts.client=null;}
  function rerender(){
   if(typeof currentPage!=='undefined'&&currentPage==='asesores'&&typeof renderPage==='function'&&isAdmin())renderPage('asesores');
  }
@@ -94,13 +94,49 @@ function install(w){
    for(const kind of ['lead','client'])if(mounts[kind]?.key===start.key)renderCapture(kind,true);
   }
  }
+ async function loadAudit(force=false){
+  const key=actorKey(),org=organizationId(),db=database();
+  if(!isAdmin()||!db)return;
+  if(auditState?.key===key&&(auditState.phase==='loading'||!force))return;
+  const current={key,phase:'loading',rows:[]};auditState=current;
+  try{
+   const result=await db.from('crm_capture_audit')
+    .select('organization_id,record_type,record_id,action,actor_profile_id,happened_at')
+    .eq('organization_id',org).order('happened_at',{ascending:false}).order('id',{ascending:false}).limit(50);
+   if(auditState!==current||actorKey()!==key)return;
+   if(result?.error||!Array.isArray(result?.data)||result.data.length>50||result.data.some(r=>r.organization_id!==org||
+      !['leads','clients'].includes(r.record_type)||!['created','edited','reassigned'].includes(r.action)))
+    throw Error('Bitácora no disponible');
+   current.rows=result.data;current.phase='ready';
+  }catch{if(auditState===current&&actorKey()===key)current.phase='error';}
+  if(auditState===current&&actorKey()===key&&section==='audit')rerender();
+ }
+ function renderAudit(){
+  const current=auditState?.key===actorKey()?auditState:null;
+  const label={created:'Creado',edited:'Editado',reassigned:'Reasignado'};
+  const rows=(current?.rows||[]).map(e=>{
+   const person=e.actor_profile_id?(crm().asesores?.find(x=>str(x.id)===str(e.actor_profile_id))?.nombre||'Cuenta histórica'):'Sistema';
+   const d=new Date(e.happened_at);
+   const when=Number.isFinite(+d)?new Intl.DateTimeFormat('es-MX',{dateStyle:'short',timeStyle:'short'}).format(d):'Fecha no disponible';
+   return '<tr><td>'+safe(when)+'</td><td>'+safe(e.record_type==='clients'?'Cliente':'Prospecto')+'</td><td>'+
+     safe(e.record_id)+'</td><td>'+safe(label[e.action])+'</td><td>'+safe(person)+'</td></tr>';
+  }).join('');
+  const hint=current?.phase==='ready'?'No hay movimientos registrados.':current?.phase==='error'?'No se pudo consultar la bitácora.':'Consultando bitácora…';
+  return '<section class="card" style="padding:12px"><div class="section-title">Bitácora de expedientes</div>'+
+   '<p>Últimos 50 movimientos. No se guardan ni muestran datos de contacto.</p>'+
+   (rows?'<div style="overflow:auto"><table class="table"><thead><tr><th>Fecha</th><th>Tipo</th><th>Expediente</th><th>Acción</th><th>Cuenta</th></tr></thead><tbody>'+
+     rows+'</tbody></table></div>':'<p role="status">'+safe(hint)+'</p>')+
+   '<button class="btn" type="button" onclick="CyaCommercialDirectory.refreshAudit()">Actualizar</button></section>';
+ }
  function renderWorkspace(legacy){
   if(!flag()||!isAdmin())return legacy();
-  const current=fresh();if(section==='directory')void load();
+  const current=fresh();if(section==='directory')void load();if(section==='audit')void loadAudit();
   const bar='<div class="card" style="display:flex;gap:8px;padding:10px;margin-bottom:14px;flex-wrap:wrap">'+
    '<button type="button" class="btn '+(section==='directory'?'btn-primary':'')+'" onclick="CyaCommercialDirectory.tabs(\'directory\')">Directorio comercial</button>'+
-   '<button type="button" class="btn '+(section==='accounts'?'btn-primary':'')+'" onclick="CyaCommercialDirectory.tabs(\'accounts\')">Usuarios con acceso</button></div>';
+   '<button type="button" class="btn '+(section==='accounts'?'btn-primary':'')+'" onclick="CyaCommercialDirectory.tabs(\'accounts\')">Usuarios con acceso</button>'+
+   '<button type="button" class="btn '+(section==='audit'?'btn-primary':'')+'" onclick="CyaCommercialDirectory.tabs(\'audit\')">Bitácora</button></div>';
   if(section==='accounts')return bar+legacy();
+  if(section==='audit')return bar+renderAudit();
   const editor=draft?'<form class="card" style="padding:14px;display:grid;gap:9px" onsubmit="event.preventDefault();CyaCommercialDirectory.save(this)">'+
    '<label>Nombre completo <input class="form-input" name="full_name" maxlength="220" required value="'+safe(draft.name)+'"></label>'+
    '<label>Municipio <input class="form-input" name="municipality" maxlength="120" value="'+safe(draft.municipality)+'"></label>'+
@@ -122,7 +158,7 @@ function install(w){
    (current.phase==='error'?'<button type="button" class="btn" onclick="CyaCommercialDirectory.reload()">Reintentar</button>':'')+
    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr));gap:10px">'+cards+'</div></section>';
  }
- function tabs(value){if(!isAdmin()||!['directory','accounts'].includes(value))return;section=value;draft=null;rerender();}
+ function tabs(value){if(!isAdmin()||!['directory','accounts','audit'].includes(value))return;section=value;draft=null;rerender();}
  function edit(id){
   const current=fresh();
   if(!isAdmin()||current.phase!=='ready')return;
@@ -164,7 +200,7 @@ function install(w){
   const p=captureFields[kind],m=mounts[kind],sel=byId(p?.collab);
   if(!m||m.key!==fresh().key||!sel)return false;
   const {owner,locked,existing}=values(kind), old=keep?(sel.value||''):'';
-  const list=collaborate(crm().colaboradores,owner,organizationId());
+  const list=owner?collaborate(crm().colaboradores,owner,organizationId()):[];
   // Never rewrite a legacy collaborator on edit or conversion, even if inactive.
   const fixed=locked?str(existing?.colaboradorId):'';
   if(fixed&&!list.some(c=>str(c.id)===fixed))list.push({id:fixed,nombre:'Colaborador actual'});
@@ -188,11 +224,11 @@ function install(w){
    const list=current.rows.filter(d=>d.active);
    host.innerHTML='<label class="form-label" for="'+p.select+'">Asesor responsable <span>*</span></label>'+
    '<select class="form-select" required id="'+p.select+'" '+(current.phase!=='ready'?'disabled':'')+'>'+
-   '<option value="">Selecciona un asesor</option>'+list.map(d=>'<option value="'+safe(d.id)+'" '+(!d.profileId?'disabled':'')+'>'+
-   safe(d.name)+(d.profileId?'':' · Sin cuenta, no disponible para asignar todavía')+'</option>').join('')+'</select>'+
+   '<option value="">Selecciona un asesor</option>'+list.map(d=>'<option value="'+safe(d.id)+'">'+
+   safe(d.name)+(d.profileId?'':' · Sin cuenta')+'</option>').join('')+'</select>'+
    '<div class="form-helper">'+safe(current.phase==='error'?'No se pudo consultar el directorio; no se usará una asignación automática.':
     current.phase==='loading'?'Consultando directorio…':'El asesor se elige al capturar; no se toma automáticamente de Vista Director.')+'</div>';
-   const sel=byId(p.select);sel.value=list.some(d=>d.id===selected&&d.profileId)?selected:'';
+   const sel=byId(p.select);sel.value=list.some(d=>d.id===selected)?selected:'';
    sel.addEventListener('change',()=>{populateCollaborators(kind);if(kind==='client'){const c=byId(p.collab);c?.dispatchEvent(new w.Event('change'));if(typeof previewCalculo==='function')previewCalculo();}});
   }
   populateCollaborators(kind,{keep});
@@ -216,7 +252,7 @@ function install(w){
   if(!r.ok){notify(r.message);byId(p?.select)?.focus();}
   return r;
  }
- return {enabled:flag,renderWorkspace,tabs,edit,save,reload:()=>load(true),forget,mountCapture,populateCollaborators,selection,
+ return {enabled:flag,renderWorkspace,tabs,edit,save,reload:()=>load(true),refreshAudit:()=>loadAudit(true),forget,mountCapture,populateCollaborators,selection,
    selectedOwner:kind=>flag()?values(kind).owner:null};
 }
 return {resolveCapture,adaptDirectory,collaborate,install};

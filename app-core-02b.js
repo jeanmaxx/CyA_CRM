@@ -466,7 +466,7 @@ async function guardarCliente(){
   }else if(svc==='retiro_desempleo'&&!oldCliente?.contratoFirmado&&['dado_alta','afore_actualizada','solicitud_realizada','deposito_recibido','honorarios_recibidos'].includes(etapaDestino)&&oldCliente?.etapa!==etapaDestino){
     confirmacionAvance=await confirmarFirmaCliente({nombre},false);if(!confirmacionAvance)return;
   }
-  const asesorCalculoId=commercial?.advisorId||oldCliente?.asesorId||leadOrigenConversion?.asesorId||asesorDestinoVista();
+  const asesorCalculoId=commercial?commercial.advisorId:(oldCliente?.asesorId||leadOrigenConversion?.asesorId||asesorDestinoVista());
   const cliente={...JSON.parse(JSON.stringify(oldCliente||{})),
     ...fechasReales,afore:getVal('fc-afore'),
     nombre,telefono:tel,email:getVal('fc-email'),ciudad:getVal('fc-ciudad'),
@@ -588,10 +588,12 @@ async function guardarCliente(){
     cliente.fechaRegistro=fechasReales.fechaRegistro;
     cliente.fechaCaptura=new Date().toISOString();
     cliente.historial=cliente.historial||[];
-    cliente.asesorId=commercial?.advisorId||leadOrigenConversion?.asesorId||asesorDestinoVista();
+    cliente.asesorId=commercial?commercial.advisorId:(leadOrigenConversion?.asesorId||asesorDestinoVista());
     const idComercial=commercial?.commercialAdvisorId||leadOrigenConversion?.asesorComercialId;
     if(idComercial)cliente.asesorComercialId=idComercial;
-    cliente.asesorNombre=(store.asesores.find(a=>a.id===cliente.asesorId)||sesionActiva||{}).nombre||'';
+    cliente.asesorNombre=commercial?.advisorName||leadOrigenConversion?.asesorNombre||
+      (store.asesores.find(a=>a.id===cliente.asesorId)||(commercial&&!cliente.asesorId?{}:sesionActiva)||{}).nombre||'';
+
     cliente.fechaRetiroEstimada=calcFechaRetiro(cliente.fechaRegistro);
     cliente.fechaRetiroEstimadaManual=false;
     cliente.origenProspecto=Boolean(leadOrigenConversion);
