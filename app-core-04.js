@@ -800,6 +800,7 @@ function tarifaEquipoEmmanuel(advisorId){
 function asesorTarifaAltaActual(){
   const leadId=typeof leadConversionPendienteId!=='undefined'?leadConversionPendienteId:null;
   const lead=leadId?(store.leads||[]).find(l=>String(l.id)===String(leadId)):null;
+  if(typeof window!=='undefined'&&window.CyaCommercialDirectory?.enabled())return lead?.asesorId||window.CyaCommercialDirectory.selectedOwner('client')||null;
   return lead?.asesorId||asesorDestinoVista();
 }
 function comisionDefaultParaAsesor(advisorId){

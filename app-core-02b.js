@@ -304,6 +304,8 @@ function openModalCliente(origenLeadId=null){
   document.getElementById('modal-cliente').classList.add('open');
   clienteFormDirty=false;
   activarSeguimientoFormularioCliente();
+  const origin=leadConversionPendienteId?store.leads.find(l=>l.id===leadConversionPendienteId):null;
+  window.CyaCommercialDirectory?.mountCapture('client',{origin,expectsOrigin:Boolean(leadConversionPendienteId)});
 }
 
 function editCliente(id){
@@ -346,6 +348,7 @@ function editCliente(id){
   document.getElementById('modal-cliente').classList.add('open');
   clienteFormDirty=false;
   activarSeguimientoFormularioCliente();
+  window.CyaCommercialDirectory?.mountCapture('client',{record:c});
 }
 
 function clearModalCliente(){
@@ -440,6 +443,11 @@ async function guardarCliente(){
   }
 
   const leadOrigenConversion=!editingId&&leadConversionPendienteId?store.leads.find(l=>l.id===leadConversionPendienteId):null;
+  const commercial=window.CyaCommercialDirectory?.selection('client',{
+    record:oldCliente,origin:leadOrigenConversion,expectsOrigin:Boolean(leadConversionPendienteId||editingId&&!oldCliente)
+  });
+  if(commercial&&!commercial.ok){switchTab('tab-contacto',0);return false;}
+
   const montoFin=getVal('fc-monto').trim();
   const honorariosFin=getVal('fc-honorarios').trim();
   const comisionFin=getVal('fc-comision').trim();
@@ -458,7 +466,7 @@ async function guardarCliente(){
   }else if(svc==='retiro_desempleo'&&!oldCliente?.contratoFirmado&&['dado_alta','afore_actualizada','solicitud_realizada','deposito_recibido','honorarios_recibidos'].includes(etapaDestino)&&oldCliente?.etapa!==etapaDestino){
     confirmacionAvance=await confirmarFirmaCliente({nombre},false);if(!confirmacionAvance)return;
   }
-  const asesorCalculoId=oldCliente?.asesorId||leadOrigenConversion?.asesorId||asesorDestinoVista();
+  const asesorCalculoId=commercial?.advisorId||oldCliente?.asesorId||leadOrigenConversion?.asesorId||asesorDestinoVista();
   const cliente={...JSON.parse(JSON.stringify(oldCliente||{})),
     ...fechasReales,afore:getVal('fc-afore'),
     nombre,telefono:tel,email:getVal('fc-email'),ciudad:getVal('fc-ciudad'),
@@ -470,7 +478,7 @@ async function guardarCliente(){
     elegible:'si',fechaSeguimiento:oldCliente?.fechaSeguimiento||null,
     docs,docsExtra:[...extraDocsModal],
     // Nuevos campos
-    colaboradorId:getVal('fc-colaborador')||null,
+    colaboradorId:commercial?commercial.collaboratorId:(getVal('fc-colaborador')||null),
     colPct:Number(getVal('fc-col-pct'))||50,
     banco:getVal('fc-banco')||'',
     clabe:oldCliente?.clabe||'',
@@ -580,7 +588,9 @@ async function guardarCliente(){
     cliente.fechaRegistro=fechasReales.fechaRegistro;
     cliente.fechaCaptura=new Date().toISOString();
     cliente.historial=cliente.historial||[];
-    cliente.asesorId=leadOrigenConversion?.asesorId||asesorDestinoVista();
+    cliente.asesorId=commercial?.advisorId||leadOrigenConversion?.asesorId||asesorDestinoVista();
+    const idComercial=commercial?.commercialAdvisorId||leadOrigenConversion?.asesorComercialId;
+    if(idComercial)cliente.asesorComercialId=idComercial;
     cliente.asesorNombre=(store.asesores.find(a=>a.id===cliente.asesorId)||sesionActiva||{}).nombre||'';
     cliente.fechaRetiroEstimada=calcFechaRetiro(cliente.fechaRegistro);
     cliente.fechaRetiroEstimadaManual=false;

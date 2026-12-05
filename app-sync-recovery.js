@@ -89,7 +89,7 @@
     clearInterval(timer);
     if(document.querySelector('script[data-cya-client-advisor]'))return;
     const script=document.createElement('script');
-    script.src='/app-client-advisor.js?v=20260919-routing1';
+    script.src='/app-client-advisor.js?v=20261205-stage2-preview';
     script.async=false;
     script.dataset.cyaClientAdvisor='1';
     document.head.appendChild(script);

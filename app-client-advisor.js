@@ -42,6 +42,7 @@
   }
 
   function ensureAdvisorField(record=null,leadId=null){
+    if(window.CyaCommercialDirectory?.enabled()){document.getElementById('cya-client-advisor-row')?.remove();return;}
     const serviceRow=document.getElementById('fc-servicio')?.closest('.form-row');
     const contact=document.getElementById('tab-contacto');
     if(!contact)return;
@@ -153,6 +154,7 @@
 
   const saveClientBase=window.guardarCliente;
   if(typeof saveClientBase==='function')window.guardarCliente=async function(){
+    if(window.CyaCommercialDirectory?.enabled())return saveClientBase.apply(this,arguments);
     const desired=String(document.getElementById('fc-asesor')?.value||'').trim();
     const editingBefore=typeof editingId!=='undefined'?editingId:null;
     const beforeIds=new Set((store?.clientes||[]).map(c=>String(c.id)));

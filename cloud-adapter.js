@@ -558,6 +558,7 @@ mostrarLogin=cloudPrepareLogin;
 verificarLoginPin=cloudLogin;
 volverLoginGrid=cloudPrepareLogin;
 cerrarSesion=async function(){
+  window.CyaCommercialDirectory?.forget();
   window.cyaAdvertisingForget?.();
   cloudReady=false;
   await supabaseClient.auth.signOut();

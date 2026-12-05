@@ -1,0 +1,223 @@
+/* Stage 2 directory and capture preview. Existing permissions are unchanged. */
+(function(root,factory){
+ const api=factory();
+ if(typeof module==='object'&&module.exports)module.exports=api;
+ else root.CyaCommercialDirectory=api.install(root);
+})(typeof globalThis==='object'?globalThis:this,function(){
+'use strict';
+const str=x=>String(x??'').trim();
+const admin=r=>['admin','tech_admin'].includes(r);
+const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const own=(r,org)=>!r?.organization_id&&!r?.organizationId||str(r.organization_id??r.organizationId)===org;
+const uuid=s=>/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
+const fields='id,organization_id,profile_id,full_name,given_names,surnames,municipality,state_name,active';
+const fail=(code,message)=>({ok:false,code,message});
+
+function adaptDirectory(rows,organizationId){
+ const seen=new Set(),profiles=new Set();
+ return (rows||[]).map(r=>{
+  const k=str(r?.id), org=str(r?.organization_id), profile=str(r?.profile_id);
+  if(!uuid(k)||!organizationId||org!==organizationId||seen.has(k)||(profile&&(!uuid(profile)||profiles.has(profile)))||
+     typeof r?.active!=='boolean'||!str(r.full_name))throw Error('El directorio no coincide con el alcance de la sesión.');
+  seen.add(k);if(profile)profiles.add(profile);
+  return {id:k,organizationId:org,profileId:profile||null,name:str(r.full_name),givenNames:str(r.given_names),
+   surnames:str(r.surnames),municipality:str(r.municipality),stateName:str(r.state_name),active:r.active};
+ });
+}
+function collaborate(collaborators,advisorId,org){
+ return (collaborators||[]).filter(c=>own(c,org)&&str(c?.asesorId)===advisorId&&c.activo!==false&&str(c.id));
+}
+function resolveCapture({actor,organizationId,directory=[],profiles=[],collaborators=[],selection,collaboratorId,record,origin,expectsOrigin=false}={}){
+ if(!str(actor?.id)||!organizationId)return fail('session','Inicia sesión antes de guardar.');
+ const isAdmin=admin(actor.rol??actor.role);
+ if(expectsOrigin&&!origin)return fail('missing_origin','No se encontró el prospecto de origen. No se guardaron cambios.');
+ if(record||origin){
+  const existing=record||origin, advisorId=str(existing.asesorId);
+  if(!advisorId||!own(existing,organizationId))return fail('missing_owner','No se pudo verificar al asesor del expediente.');
+  if(!isAdmin&&advisorId!==str(actor.id))return fail('not_owner','No puedes guardar expedientes de otro asesor.');
+  return {ok:true,advisorId,collaboratorId:existing.colaboradorId||null,locked:true};
+ }
+ let advisorId=str(actor.id), commercialAdvisorId;
+ if(isAdmin){
+  const chosen=directory.find(d=>d.id===str(selection)&&d.organizationId===organizationId);
+  if(!chosen||!chosen.active)return fail('choose_advisor','Selecciona un asesor comercial activo.');
+  if(!chosen.profileId)return fail('unlinked','Esta ficha no tiene acceso. La asignación sin cuenta aún no está habilitada.');
+  if(!profiles.some(p=>own(p,organizationId)&&str(p?.id)===chosen.profileId&&p.activo!==false))
+   return fail('unavailable_profile','La cuenta vinculada a este asesor no está disponible.');
+  advisorId=chosen.profileId;commercialAdvisorId=chosen.id;
+ }
+ const c=str(collaboratorId);
+ if(c&&!collaborate(collaborators,advisorId,organizationId).some(p=>str(p.id)===c))
+  return fail('wrong_collaborator','El colaborador no corresponde al asesor seleccionado.');
+ return {ok:true,advisorId,collaboratorId:c||null,...(commercialAdvisorId?{commercialAdvisorId}:{})};
+}
+
+function install(w){
+ let state=null,section='directory',draft=null, savePending=false;
+ const mounts={lead:null,client:null};
+ const byId=id=>w.document.getElementById(id);
+ const flag=()=>w.CA_CLOUD_CONFIG?.commercialDirectoryPreview===true&&
+   ['localhost','127.0.0.1','[::1]'].includes(w.location.hostname);
+ const actor=()=>typeof sesionActiva!=='undefined'?sesionActiva:null;
+ const organizationId=()=>str(typeof CA_ORG_ID!=='undefined'?CA_ORG_ID:actor()?.organizationId);
+ const actorKey=()=>flag()&&actor()?.id&&organizationId()?[organizationId(),actor().id,actor().rol??actor().role].join(':'):'';
+ const isAdmin=()=>Boolean(actorKey()&&admin(actor()?.rol??actor()?.role));
+ const database=()=>typeof supabaseClient!=='undefined'?supabaseClient:null;
+ const crm=()=>typeof store!=='undefined'?store:{};
+ const captureFields={client:{host:'commercial-client-assignment',select:'fc-asesor',collab:'fc-colaborador'},
+                      lead:{host:'commercial-lead-assignment',select:'lead-asesor',collab:'lead-colaborador'}};
+ const notify=(msg,kind='warn')=>{if(typeof showToast==='function')showToast(msg,kind);};
+ function fresh(){
+  const key=actorKey();
+  if(!state||state.key!==key){state={key,phase:'idle',rows:[],error:''};draft=null;savePending=false;}
+  return state;
+ }
+ function forget(){state=null;draft=null;savePending=false;section='directory';mounts.lead=null;mounts.client=null;}
+ function rerender(){
+  if(typeof currentPage!=='undefined'&&currentPage==='asesores'&&typeof renderPage==='function'&&isAdmin())renderPage('asesores');
+ }
+ async function load(force=false){
+  const start=fresh();
+  if(!isAdmin()||start.phase==='loading'||(!force&&['ready','error'].includes(start.phase)))return;
+  const client=database(),org=organizationId();
+  if(!client){start.phase='error';start.error='No hay conexión con el directorio.';return;}
+  start.phase='loading';start.error='';
+  try{
+   const r=await client.from('commercial_advisors').select(fields,{count:'exact'}).eq('organization_id',org).order('full_name').order('id').limit(1000);
+   if(r?.error||!Array.isArray(r?.data)||r.count!==r.data.length||r.count>1000)throw Error('No se pudo consultar el directorio.');
+   const confirmed=adaptDirectory(r.data,org);
+   if(start!==fresh())return;
+   start.rows=confirmed;start.phase='ready';
+  }catch(e){if(start===fresh()){start.phase='error';start.rows=[];start.error=e?.message||'Directorio no disponible.';}}
+  if(start===fresh()){
+   rerender();
+   for(const kind of ['lead','client'])if(mounts[kind]?.key===start.key)renderCapture(kind,true);
+  }
+ }
+ function renderWorkspace(legacy){
+  if(!flag()||!isAdmin())return legacy();
+  const current=fresh();if(section==='directory')void load();
+  const bar='<div class="card" style="display:flex;gap:8px;padding:10px;margin-bottom:14px;flex-wrap:wrap">'+
+   '<button type="button" class="btn '+(section==='directory'?'btn-primary':'')+'" onclick="CyaCommercialDirectory.tabs(\'directory\')">Directorio comercial</button>'+
+   '<button type="button" class="btn '+(section==='accounts'?'btn-primary':'')+'" onclick="CyaCommercialDirectory.tabs(\'accounts\')">Usuarios con acceso</button></div>';
+  if(section==='accounts')return bar+legacy();
+  const editor=draft?'<form class="card" style="padding:14px;display:grid;gap:9px" onsubmit="event.preventDefault();CyaCommercialDirectory.save(this)">'+
+   '<label>Nombre completo <input class="form-input" name="full_name" maxlength="220" required value="'+safe(draft.name)+'"></label>'+
+   '<label>Municipio <input class="form-input" name="municipality" maxlength="120" value="'+safe(draft.municipality)+'"></label>'+
+   '<label>Estado <input class="form-input" name="state_name" maxlength="100" value="'+safe(draft.stateName)+'"></label>'+
+   '<label><input name="active" type="checkbox" '+(draft.active?'checked':'')+'> Activo en el directorio</label>'+
+   '<div><button class="btn btn-primary" type="submit" '+(savePending?'disabled':'')+'>Guardar ficha</button> '+
+   '<button class="btn" type="button" onclick="CyaCommercialDirectory.edit(\'\')">Cancelar</button></div></form>':'';
+  const cards=current.rows.map(d=>'<article class="card" style="padding:12px;display:grid;gap:6px;overflow-wrap:anywhere"><strong>'+safe(d.name)+'</strong>'+
+   '<span>'+safe([d.municipality,d.stateName].filter(Boolean).join(', ')||'Ubicación por completar')+'</span>'+
+   '<span>'+safe((d.profileId?'Con cuenta vinculada':'Sin cuenta')+' · '+(d.active?'Activo':'Inactivo'))+'</span>'+
+   '<div><button type="button" class="btn" onclick="CyaCommercialDirectory.edit(\''+safe(d.id)+'\')">Editar ficha</button></div></article>').join('');
+  const status=current.phase==='loading'?'Consultando directorio…':current.phase==='error'?current.error:
+   !current.rows.length?'No hay fichas comerciales registradas.':'';
+  return bar+'<section style="display:grid;gap:12px"><div class="section-title">Directorio comercial</div>'+
+   '<p>Crear una ficha no crea un usuario ni habilita acceso al CRM.</p>'+
+   '<div><button type="button" class="btn btn-primary" '+(current.phase!=='ready'?'disabled':'')+
+   ' onclick="CyaCommercialDirectory.edit(\'new\')">+ Asesor sin cuenta</button></div>'+editor+
+   (status?'<p role="status">'+safe(status)+'</p>':'')+
+   (current.phase==='error'?'<button type="button" class="btn" onclick="CyaCommercialDirectory.reload()">Reintentar</button>':'')+
+   '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr));gap:10px">'+cards+'</div></section>';
+ }
+ function tabs(value){if(!isAdmin()||!['directory','accounts'].includes(value))return;section=value;draft=null;rerender();}
+ function edit(id){
+  const current=fresh();
+  if(!isAdmin()||current.phase!=='ready')return;
+  draft=id==='new'?{id:null,name:'',municipality:'',stateName:'',active:true}:current.rows.find(r=>r.id===id)||null;
+  rerender();
+ }
+ async function save(form){
+  const current=fresh();
+  if(!isAdmin()||!draft||savePending||!database())return false;
+  const f=new w.FormData(form),target=draft, patch={full_name:str(f.get('full_name')),
+   municipality:str(f.get('municipality'))||null,state_name:str(f.get('state_name'))||null,active:f.get('active')==='on'};
+  if(!patch.full_name||patch.full_name.length>220||String(patch.municipality||'').length>120||String(patch.state_name||'').length>100){
+   notify('Revisa el nombre y la ubicación de la ficha.');return false;
+  }
+  savePending=true; const button=form.querySelector('button[type=submit]');if(button)button.disabled=true;
+  try{
+   const table=database().from('commercial_advisors');
+   const write=target.id?table.update(patch).eq('organization_id',organizationId()).eq('id',target.id):table.insert(patch);
+   const r=await write.select(fields).single();
+   if(current!==fresh())return false;
+   if(r?.error||!r?.data||target.id&&r.data.id!==target.id||!target.id&&r.data.profile_id)throw Error('No se pudo guardar la ficha.');
+   adaptDirectory([r.data],organizationId());
+   draft=null;notify('Ficha comercial guardada.','success');await load(true);return true;
+  }catch(e){if(current===fresh())notify(e?.message||'No se pudo guardar la ficha.');return false;}
+  finally{if(current===fresh()){savePending=false;if(button&&button.isConnected)button.disabled=false;}}
+ }
+
+ function values(kind){
+  const p=captureFields[kind], m=mounts[kind];
+  const current=fresh();
+  if(!p||!m||m.key!==current.key)return {owner:'',locked:false};
+  const locked=Boolean(m.record||m.origin||m.expectsOrigin);
+  const chosen=current.rows.find(d=>d.id===str(byId(p.select)?.value)&&d.organizationId===organizationId()&&d.active);
+  const owner=locked?str((m.record||m.origin)?.asesorId):isAdmin()?str(chosen?.profileId):str(actor()?.id);
+  return {owner,locked,existing:m.record||m.origin};
+ }
+ function populateCollaborators(kind,{keep=false}={}){
+  if(!flag())return false;
+  const p=captureFields[kind],m=mounts[kind],sel=byId(p?.collab);
+  if(!m||m.key!==fresh().key||!sel)return false;
+  const {owner,locked,existing}=values(kind), old=keep?(sel.value||''):'';
+  const list=collaborate(crm().colaboradores,owner,organizationId());
+  // Never rewrite a legacy collaborator on edit or conversion, even if inactive.
+  const fixed=locked?str(existing?.colaboradorId):'';
+  if(fixed&&!list.some(c=>str(c.id)===fixed))list.push({id:fixed,nombre:'Colaborador actual'});
+  sel.innerHTML='<option value="">— Sin colaborador —</option>'+
+   list.map(c=>'<option value="'+safe(c.id)+'">'+safe(c.nombre)+'</option>').join('');
+  sel.value=fixed||(!locked&&list.some(c=>str(c.id)===old)?old:'');
+  sel.disabled=locked||!owner;
+  return true;
+ }
+ function renderCapture(kind,keep=false){
+  const m=mounts[kind],p=captureFields[kind],host=byId(p.host);
+  if(!flag()||!host||!m||m.key!==fresh().key)return;
+  const current=fresh(), selected=keep?str(byId(p.select)?.value):'';
+  const {locked,existing}=values(kind);
+  host.hidden=false;
+  if(locked||!isAdmin()){
+   const id=str(existing?.asesorId||(!locked&&actor()?.id));
+   const recordName=existing?.asesorNombre||crm().asesores?.find(x=>str(x.id)===id)?.nombre||'Sin asesor verificado';
+   host.innerHTML='<div class="form-helper">'+(locked?'Se conserva la asignación: ':'Asesor responsable: ')+safe(recordName)+'</div>';
+  }else{
+   const list=current.rows.filter(d=>d.active);
+   host.innerHTML='<label class="form-label" for="'+p.select+'">Asesor responsable <span>*</span></label>'+
+   '<select class="form-select" required id="'+p.select+'" '+(current.phase!=='ready'?'disabled':'')+'>'+
+   '<option value="">Selecciona un asesor</option>'+list.map(d=>'<option value="'+safe(d.id)+'" '+(!d.profileId?'disabled':'')+'>'+
+   safe(d.name)+(d.profileId?'':' · Sin cuenta, no disponible para asignar todavía')+'</option>').join('')+'</select>'+
+   '<div class="form-helper">'+safe(current.phase==='error'?'No se pudo consultar el directorio; no se usará una asignación automática.':
+    current.phase==='loading'?'Consultando directorio…':'El asesor se elige al capturar; no se toma automáticamente de Vista Director.')+'</div>';
+   const sel=byId(p.select);sel.value=list.some(d=>d.id===selected&&d.profileId)?selected:'';
+   sel.addEventListener('change',()=>{populateCollaborators(kind);if(kind==='client'){const c=byId(p.collab);c?.dispatchEvent(new w.Event('change'));if(typeof previewCalculo==='function')previewCalculo();}});
+  }
+  populateCollaborators(kind,{keep});
+ }
+ function mountCapture(kind,params={}){
+  if(!flag()||!captureFields[kind])return;
+  const current=fresh();
+  mounts[kind]={key:current.key,...params};
+  if(isAdmin()&&!params.record&&!params.origin&&!params.expectsOrigin)void load();
+  renderCapture(kind);
+ }
+ function selection(kind,params={}){
+  if(!flag())return null;
+  const p=captureFields[kind], current=fresh();
+  if(isAdmin()&&!params.record&&!params.origin&&!params.expectsOrigin&&current.phase!=='ready'){
+   const err=fail('directory_unavailable','No se pudo verificar el directorio. No se aplicará una asignación automática.');
+   notify(err.message);return err;
+  }
+  const r=resolveCapture({actor:actor(),organizationId:organizationId(),directory:current.rows,profiles:crm().asesores,
+   collaborators:crm().colaboradores,selection:byId(p?.select)?.value,collaboratorId:byId(p?.collab)?.value,...params});
+  if(!r.ok){notify(r.message);byId(p?.select)?.focus();}
+  return r;
+ }
+ return {enabled:flag,renderWorkspace,tabs,edit,save,reload:()=>load(true),forget,mountCapture,populateCollaborators,selection,
+   selectedOwner:kind=>flag()?values(kind).owner:null};
+}
+return {resolveCapture,adaptDirectory,collaborate,install};
+});
