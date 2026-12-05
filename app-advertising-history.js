@@ -73,10 +73,31 @@ async function readPages(makeQuery,limit,signal){
  }
 }
 
-async function load({client,view,from,to,accountId='',readVerifiedProof,readStoredProof=false,readCrmData,signal}={}){
+async function probePilot({client,view,signal}={}){
+ const organizationId=s(view?.organizationId),advisorId=s(view?.advisorId);
+ if(!organizationId||!advisorId||!client?.auth?.getUser||!client.from)return null;
+ const who=await client.auth.getUser();
+ if(signal?.aborted)throw issue('aborted');
+ if(who?.error||s(who?.data?.user?.id)!==advisorId)return null;
+ const allowed=await readPages(()=>client.from('advertising_report_pilot')
+  .select('organization_id,advisor_id,platform,account_id,period_from,period_to',{count:'exact'})
+  .eq('organization_id',organizationId).eq('advisor_id',advisorId)
+  .eq('platform','meta').eq('enabled',true).order('account_id'),1,signal);
+ const row=allowed[0];
+ if(!row)return null;
+ if(row.organization_id!==organizationId||row.advisor_id!==advisorId||row.platform!=='meta'||
+    !textId(row.account_id)||!validWindow(row.period_from,row.period_to))throw issue('history_scope');
+ return {organizationId,advisorId,accountId:row.account_id,from:row.period_from,to:row.period_to};
+}
+
+async function load({client,view,from,to,accountId='',readVerifiedProof,readStoredProof=false,requirePilot=false,readCrmData,signal}={}){
  const organizationId=s(view?.organizationId),advisorId=s(view?.advisorId);
  if(!validWindow(from,to))throw issue('invalid_period');
  if(!organizationId||!advisorId||!client?.auth?.getUser||!client.from)throw issue('sign_in');
+ if(requirePilot){
+  const pilot=await probePilot({client,view,signal});
+  if(!pilot||from<pilot.from||to>pilot.to||acct(accountId)!==pilot.accountId)throw issue('pilot_not_authorized');
+ }
  const who=await client.auth.getUser();
  if(signal?.aborted)throw issue('aborted');
  if(who?.error||s(who?.data?.user?.id)!==advisorId)throw issue('sign_in');
@@ -161,5 +182,5 @@ async function load({client,view,from,to,accountId='',readVerifiedProof,readStor
  return {accounts:options,snapshot};
 }
 
-return {load,validWindow,isLoopback,projectCrm};
+return {load,probePilot,validWindow,isLoopback,projectCrm};
 });

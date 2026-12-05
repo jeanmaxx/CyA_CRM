@@ -28,3 +28,9 @@ Los resultados Meta son una métrica distinta de los formularios de la hoja o de
 5. Para detener el piloto, deshabilitar al lector de reportes y suspender nuevas cargas; no tocar Apps Script ni borrar observaciones como primera medida. El modo de conexión incluido en este borrador se mantiene limitado al entorno local hasta una autorización distinta.
 
 Pruebas de regresión: `npm test`. Incluyen límites y discrepancias de origen en la simulación, finanzas y CSV, datos tardíos al cambiar asesor, ambos lugares de configuración de Meta, modo presentación y consistencia de tablas privadas.
+
+## Interruptor del piloto individual
+
+La migración del piloto permite habilitar o deshabilitar un único ámbito por asesor y organización con una ventana explícita. La puerta se aplica en la base de datos además del menú: un usuario sin registro activo, incluso administrador, no puede consultar las cuatro tablas del informe. No viene precargado ningún asesor o cuenta. En el CRM publicado el menú permanece oculto hasta recibir una autorización de lectura para la sesión autenticada. El modo local de pruebas se conserva.
+
+Para detener el piloto, deshabilitar su registro y comprobar la negativa en un nuevo inicio de sesión. No es necesario borrar facturas, prospectos, expedientes ni históricos, ni modificar Apps Script. La carga de datos y la publicación del código no programan ejecuciones futuras.

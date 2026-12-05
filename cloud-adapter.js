@@ -543,6 +543,7 @@ async function cloudEnterSession(session){
     currentPage='dashboard';
     actualizarSidebarSesion();updateRolUI();aplicarOrdenSidebar();cloudApplyModuleAccess();procesarRecontactosLeads();
     navigate('dashboard',document.querySelector('[data-page="dashboard"]'));
+    window.cyaAdvertisingCheckPilot?.();
     iniciarRecordatorioEventos();initSidebarState();
   }catch(error){
     console.error(error);

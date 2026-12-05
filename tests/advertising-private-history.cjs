@@ -205,6 +205,27 @@ async function run(){
       assert.equal(output.profitability.afterAds,77.75,'Reconciliation works with the actual authorized SQL row projection');
 
     });
+    await db.exec(read('20261205083930_advertising_single_owner_pilot.sql'));
+    await expectOwner(ids.alice,[]);
+    await expectOwner(ids.bob,[]);
+    await db.query("insert into public.advertising_report_pilot(organization_id,advisor_id,account_id,period_from,period_to,enabled) values ($1,$2,'101','2026-12-01','2026-12-01',true)",[orgA,ids.alice]);
+    await expectOwner(ids.alice,['101']);
+    for(const user of [ids.bob,ids.admin,ids.another]){
+      await expectOwner(user,[]);
+      await as('authenticated',user,async()=>{
+        assert.equal((await db.query('select * from public.advertising_report_pilot')).rows.length,0);
+        assert.equal((await db.query('select * from public.advertising_ad_daily')).rows.length,0);
+        assert.equal((await db.query('select * from public.advertising_meta_evidence')).rows.length,0);
+      });
+    }
+    await as('authenticated',ids.alice,async()=>{
+      assert.equal((await db.query('select account_id from public.advertising_report_pilot')).rows.length,1);
+      assert.equal((await db.query('select ad_id from public.advertising_ad_daily')).rows.length,2);
+      assert.equal((await db.query('select external_lead_id from public.advertising_meta_evidence')).rows.length,1);
+      await deny(()=>db.exec("update public.advertising_report_pilot set enabled=false"));
+    });
+    await db.query("update public.advertising_report_pilot set enabled=false");
+    await expectOwner(ids.alice,[]);
     await db.query("update public.platform_tenants set status='suspended' where organization_id=$1",[orgB]);
     await expectOwner(ids.another,[]);
     await db.query('delete from auth.users where id=$1',[ids.alice]);

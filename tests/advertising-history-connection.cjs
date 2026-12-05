@@ -226,6 +226,34 @@ async function test(){
   w.eval(source('app-advertising-history.js'));w.eval(source('app-advertising-performance.js'));
   assert.equal(w.cyaAdvertisingConfigureSandbox(client),false,'The test connector cannot be activated on a hosted CRM');
  }finally{remote.window.close();}
+ const hosted=new JSDOM('<button data-page="rendimiento" style="display:none"></button><main></main>',{url:'https://example.org/app/',runScripts:'outside-only'});
+ try{
+  const w=hosted.window, main=w.document.querySelector('main'), nav=w.document.querySelector('button');
+  w.leadsVistaActual=()=>[];w.clientesVistaActual=()=>[];
+  for(const file of ['app-advertising-metrics.js','app-advertising-history.js','app-advertising-performance.js'])w.eval(source(file));
+  w.renderPage=()=>{main.innerHTML=w.renderAdvertisingPerformance();};
+  const activeTransport=async(u,path)=>{
+   if(path.includes('advertising_report_pilot'))return response(u===A?[{...rowAccount(A),period_from:period.from,period_to:period.to}]:[]);
+   return storedTransport(u,path);
+  };
+  w.sesionActiva={id:B.uid,organizationId:B.org};
+  assert.equal(await w.cyaAdvertisingCheckPilot(makeClient(B,activeTransport,[])),false);
+  assert.equal(nav.style.display,'none');
+  assert.match(w.renderAdvertisingPerformance(),/no está habilitado/);
+  w.sesionActiva={id:A.uid,organizationId:A.org};
+  assert.equal(await w.cyaAdvertisingCheckPilot(makeClient(A,activeTransport,[])),true);
+  assert.equal(nav.style.display,'');
+  assert(w.document.body.hasAttribute('data-cya-advertising-pilot'));
+  w.store={leads:[{id:'synthetic',asesorId:A.uid,metaLead:{externalId:'9012345678901235',createdTime:period.from}}],clientes:[]};
+  w.cyaAdvertisingTab('Campañas');
+  await waitFor(()=>/Synthetic campaign/.test(main.textContent)&&/Registrada/.test(main.textContent));
+  assert.match(main.textContent,/Piloto/);
+  w.cyaAdvertisingFilter('from','2026-11-30');
+  assert.equal(main.querySelector('input[type=date]').value,period.from,'Outside date cannot expand authorization');
+  w.cyaAdvertisingForget();
+  assert.equal(nav.style.display,'none');
+  assert.equal(w.cyaAdvertisingDownload(),false);
+ }finally{hosted.window.close();}
  console.log('PASS: private-history connection, scope, unverified and verified exports, logout, and loopback-only gate');
 }
 module.exports={runConnectedUi,runStoredUi};
