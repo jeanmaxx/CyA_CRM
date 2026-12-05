@@ -45,7 +45,9 @@
  function historyLabel(entry,history){
    if(!enabled()||!entry)return '';
    const list=Array.isArray(history)?history:[],pos=list.findIndex(x=>x===entry||x?.id&&x.id===entry.id);
-   const version=/^V[1-9][0-9]?$/.test(String(entry.documentVersion||''))?entry.documentVersion:'V1';
+   const tagged=/^V[1-9][0-9]?$/.test(String(entry.documentVersion||''))?entry.documentVersion+' comercial':'';
+   const plantilla=String(entry.templateVersion||'').match(/(?:^|-)v([0-9]{1,3})$/i)?.[1];
+   const version=[tagged,plantilla?'Plantilla v'+plantilla:''].filter(Boolean).join(' · ')||'Contrato anterior';
    const n=validIssue(entry.issueNumber)?entry.issueNumber:pos>=0?pos+1:null;
    return n===null?version:version+' · Emisión '+String(n).padStart(3,'0');
  }
