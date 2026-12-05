@@ -550,12 +550,13 @@ const CYA_CLIENT_STAGE_LABELS=[
 function cyaClientesEtapasEncabezados(){
  return CYA_CLIENT_STAGE_LABELS.map(([id,label])=>'<th class="cya-client-milestone-head" scope="col" title="'+label+'">'+label+'</th>').join('');
 }
-function cyaClientesEtapasCelda(c,step){
+function cyaClientesEtapasCelda(c,step,readOnly=false){
  const id=step[0],label=step[1],real=typeof window!=='undefined'?window.__cyaClientActivitiesV2:null;
  const info=c.servicio==='retiro_desempleo'?real?.statuses?.(c)?.find(x=>x.id===id):null;
  const state=info?.state||'future',icon=state==='done'?'✓':state==='skipped'?'!':'·';
  if(c.servicio!=='retiro_desempleo')return '<td class="cya-client-milestone-cell"><span class="cya-stage-unavailable" aria-label="No aplica">—</span></td>';
  const text=label+' · '+(state==='done'?'Confirmado':state==='skipped'?'Pendiente anterior':'Sin confirmar');
+ if(readOnly)return '<td class="cya-client-milestone-cell"><span class="cya-stage-cell is-'+state+'" role="img" aria-label="'+text+'" title="'+text+'">'+icon+'</span></td>';
  return '<td class="cya-client-milestone-cell"><button type="button" class="cya-stage-cell is-'+state+'" data-cya-activity="'+id+'" data-cya-client="'+escapeHTMLBasico(String(c.id))+'" aria-label="'+text+'" title="'+text+'">'+icon+'</button></td>';
 }
 
@@ -588,11 +589,14 @@ function cyaToggleClientMonth(btn){
  });
  document.querySelectorAll('[data-client-month-body="'+id+'"]').forEach(el=>{el.hidden=closed;el.style.display=closed?'none':'';});
 }
-function cyaRenderClientMonths(cl, attended=false, mobile=false){
+function cyaClientMonthLabel(key,attended=false){
  const names=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+ return key==='unknown'?(attended?'Sin fecha de cierre':'Sin fecha de solicitud'):names[Number(key.slice(5))-1]+' '+key.slice(0,4);
+}
+function cyaRenderClientMonths(cl, attended=false, mobile=false){
  return cyaMonthGroups(cl,attended).map(([key,items])=>{
   const id=(attended?'done-':'active-')+key,closed=cyaMonthClosed(key,attended);
-  const label=key==='unknown'?(attended?'Sin fecha de cierre':'Sin fecha de solicitud'):names[Number(key.slice(5))-1]+' '+key.slice(0,4);
+  const label=cyaClientMonthLabel(key,attended);
   const button='<button type="button" data-client-month="'+id+'" aria-expanded="'+!closed+'" onclick="cyaToggleClientMonth(this)" style="display:flex;align-items:center;gap:8px;width:100%;padding:6px 10px;background:transparent;border:0;color:inherit;font:inherit;font-size:11px;cursor:pointer;text-align:left;"><span class="cya-month-arrow" aria-hidden="true">'+(closed?'▸':'▾')+'</span><span style="text-transform:uppercase;font-weight:600;">'+label+'</span><span style="flex:1;border-top:1px solid currentColor;opacity:.15;"></span><span>'+items.length+(items.length===1?' cliente':' clientes')+'</span></button>';
   const attr=' data-client-month-body="'+id+'"'+(closed?' hidden style="display:none"':'');
   if(mobile)return '<div class="td-muted">'+button+'</div><div'+attr+'>'+renderClientesCards(items)+'</div>';
@@ -600,20 +604,26 @@ function cyaRenderClientMonths(cl, attended=false, mobile=false){
  }).join('');
 }
 
-function renderClientesRows(cl){
+function cyaClienteNombreHTML(c,readOnly){
+ const name=escapeHTMLBasico(c.nombre||'Cliente');
+ return readOnly?'<strong>'+name+'</strong>':'<button type="button" class="cya-client-open-name" onclick="openPerfil(\''+escapeHTMLBasico(String(c.id))+'\')" aria-label="Abrir expediente de '+name+'">'+name+'</button>';
+}
+function renderClientesRows(cl,review){
  if(!cl.length)return '';
  return cl.map(c=>'<tr class="cya-client-row">'+
   '<td class="td-muted cya-client-date-col">'+fmtDate(c.fechaRegistro||c.fechaInicio||'')+'</td>'+
-  '<td class="cya-client-name-col"><button type="button" class="cya-client-open-name" onclick="openPerfil(\''+escapeHTMLBasico(String(c.id))+'\')" aria-label="Abrir expediente de '+escapeHTMLBasico(c.nombre||'Cliente')+'">'+escapeHTMLBasico(c.nombre||'Cliente')+'</button></td>'+
-  CYA_CLIENT_STAGE_LABELS.map(step=>cyaClientesEtapasCelda(c,step)).join('')+
-  '<td class="td-muted cya-client-request-col">'+etiquetaSolicitudCliente(c)+'</td></tr>').join('');
+  '<td class="cya-client-name-col">'+cyaClienteNombreHTML(c,!!review)+'</td>'+
+  CYA_CLIENT_STAGE_LABELS.map(step=>cyaClientesEtapasCelda(c,step,!!review)).join('')+
+  '<td class="td-muted cya-client-request-col">'+etiquetaSolicitudCliente(c)+'</td>'+
+  (review?'<td class="cya-hc-review-cell">'+review(c)+'</td>':'')+'</tr>').join('');
 }
-function renderClientesCards(cl){
+function renderClientesCards(cl,review){
  if(!cl.length)return '';
  return cl.map(c=>'<article class="client-mobile-card cya-client-mobile-slim">'+
- '<div class="client-mobile-head"><div class="client-mobile-identity"><button class="cya-client-open-name" type="button" onclick="openPerfil(\''+escapeHTMLBasico(String(c.id))+'\')">'+escapeHTMLBasico(c.nombre||'Cliente')+'</button>'+
+ '<div class="client-mobile-head"><div class="client-mobile-identity">'+cyaClienteNombreHTML(c,!!review)+
  '<div class="client-mobile-phone">Registro: '+fmtDate(c.fechaRegistro||c.fechaInicio||'')+' · Solicitud: '+etiquetaSolicitudCliente(c)+'</div></div></div>'+
- '<div class="cya-client-mobile-steps" aria-label="Doce etapas del trámite">'+CYA_CLIENT_STAGE_LABELS.map(step=>'<div class="cya-client-mobile-step"><span>'+step[1]+'</span>'+cyaClientesEtapasCelda(c,step).replace(/^<td[^>]*>|<\/td>$/g,'')+'</div>').join('')+'</div></article>').join('');
+ '<div class="cya-client-mobile-steps" aria-label="Doce etapas del trámite">'+CYA_CLIENT_STAGE_LABELS.map(step=>'<div class="cya-client-mobile-step"><span>'+step[1]+'</span>'+cyaClientesEtapasCelda(c,step,!!review).replace(/^<td[^>]*>|<\/td>$/g,'')+'</div>').join('')+'</div>'+
+ (review?'<div class="cya-hc-review-cell">'+review(c)+'</div>':'')+'</article>').join('');
 }
 
 function toggleAlertasClientes(el){

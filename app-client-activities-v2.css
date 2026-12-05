@@ -96,3 +96,45 @@
 .clients-table-wrap td.cya-client-milestone-cell:nth-child(12){
   box-shadow:inset 1px 0 0 rgba(128,145,168,.19);
 }
+
+/* Contratos históricos: misma tabla y tarjetas de Clientes, con hitos de solo lectura. */
+dialog.cya-hc-batch,dialog.cya-hc-individual{
+ position:fixed;inset:0;margin:auto;box-sizing:border-box;
+ border:1px solid var(--border);color:var(--text-primary,var(--text));background:var(--bg-card);
+ padding:0;overflow:hidden;max-height:calc(100dvh - 22px)
+}
+dialog.cya-hc-batch{width:min(1480px,calc(100% - 28px));max-width:none}
+dialog.cya-hc-individual{width:min(660px,calc(100% - 28px))}
+dialog.cya-hc-batch::backdrop,dialog.cya-hc-individual::backdrop{background:rgba(3,8,19,.68)}
+.cya-hc-form{display:flex;flex-direction:column;max-height:calc(100dvh - 26px)}
+.cya-hc-header,.cya-hc-filters,.cya-hc-footer{padding:10px 16px;flex:none}
+.cya-hc-header h2,.cya-hc-header p,.cya-hc-footer p{margin:0}
+.cya-hc-header p,.cya-hc-footer p{font-size:12px}
+.cya-hc-header p{margin-top:5px;color:var(--text-secondary,var(--text-muted))}
+.cya-hc-filters{align-items:end;display:grid;grid-template-columns:minmax(170px,auto) minmax(160px,320px) auto;gap:12px;justify-content:start;margin:0}
+.cya-hc-filters label,.cya-hc-single-row .form-label{display:grid;gap:4px;margin:0}
+.cya-hc-filters .cya-hc-pending,.cya-hc-select{display:flex;gap:6px;align-items:center;font-size:12px;min-height:28px}
+.cya-hc-rows{overflow:auto;min-height:0;padding:0 16px 10px;overscroll-behavior:contain}
+.cya-hc-month-group{margin:0 0 10px;overflow:hidden}
+.cya-hc-group-title{font-size:12px;margin:0;padding:8px 12px;border-bottom:1px solid var(--border)}
+.cya-hc-batch .clients-table-wrap table{min-width:1190px}
+.cya-hc-review-head{width:117px}
+.cya-hc-batch .cya-stage-cell{cursor:default}
+.cya-hc-batch .cya-stage-cell:hover{outline:0}
+.cya-hc-review-cell,.cya-hc-empty,.cya-hc-single-row{padding:8px}
+.cya-hc-review-cell .cya-hc-date{width:100%;min-width:95px;font-size:11px;padding:4px 5px}
+.cya-hc-review-cell input[type=checkbox],.cya-hc-pending input[type=checkbox]{appearance:auto;accent-color:#158451;width:16px;height:16px;flex:none}
+.cya-hc-footer{border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.cya-hc-actions{display:flex;flex-wrap:wrap;gap:6px}
+.cya-hc-mobile{display:none}
+.cya-hc-form [hidden]{display:none!important}
+@media(max-width:760px){
+ dialog.cya-hc-batch{width:calc(100% - 12px)}
+ .cya-hc-batch .cya-hc-desktop{display:none}
+ .cya-hc-mobile{display:grid;gap:8px;padding:8px}
+ .cya-hc-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+ .cya-hc-filters .form-input{width:100%;min-width:0}
+ .cya-hc-header,.cya-hc-filters,.cya-hc-footer,.cya-hc-rows{padding-left:10px;padding-right:10px}
+}
+.cya-hc-mobile .client-mobile-head{display:block}
+.cya-hc-mobile .client-mobile-card{cursor:default;border:1px solid var(--border);border-radius:8px;background:var(--bg-secondary);padding:10px}
