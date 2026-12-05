@@ -5,7 +5,7 @@ assert.match(src,/cya-clients-attended-bar/,'Attended list has full-width access
 assert.match(src,/<details class="archivados-section clients-discarded-section" style="margin-top:12px;">/);
 assert(!src.includes('id="btn-toggle-descartados"'));
 assert(!src.includes('onclick="eliminar('),'No destructive delete action in customer list');
-assert(src.includes('if(c.descartado||c.archivado) return false'),'Filters should only include active clients');
+assert(src.includes('cyaResumenCartera(clientesVisibles()).activos.filter'),'Filters should only include active clients');
 const html=fs.readFileSync('app/index.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,'');
 const dom=new JSDOM(html,{url:'https://crm.example.invalid/',runScripts:'dangerously',pretendToBeVisual:true});
 const w=dom.window,d=w.document;w.matchMedia=()=>({matches:false,addEventListener(){},addListener(){}});w.confirm=()=>true;w.alert=()=>{};

@@ -193,17 +193,13 @@ async function realizarAccionDashboard(clienteId,clave,event){
 }
 
 function renderDashboard(){
-  const todosClientes=(clientesVistaActual()||[]).filter(c=>!c.descartado&&!c.devueltoAProspectos);
-  const cl=todosClientes.filter(c=>!c.archivado);
-  const etapaFinal=c=>c.etapa==='concluido'||c.etapa==='honorarios_recibidos';
-  const activos=cl.filter(c=>c.contratoFirmado===true).length;
-  const concluidos=todosClientes.filter(c=>etapaFinal(c)||(c.archivado&&!c.devueltoAProspectos)).length;
-  const leads=leadsVistaActual();
+  const cartera=cyaResumenCartera();
+  const clientesTotales=cartera.todos.length;
+  const activos=cartera.activos.length, atendidos=cartera.atendidos.length, inconclusos=cartera.inconclusos.length;
+  const leads=cyaProspectosSinConvertir();
+  const pendientesCierre=cartera.activos.filter(c=>['concluido','honorarios_recibidos'].includes(c.etapa)).length;
   const enRevision=leads.filter(l=>l.estado==='semanas').length;
   const aprobados=leads.filter(l=>l.estado==='aprobado').length;
-  const comisiones=cl.filter(comisionEstaCobrada).reduce((s,c)=>s+comisionEfectiva(c),0);
-  const proximasComisiones=cl.filter(comisionEstaPendiente).reduce((s,c)=>s+comisionEfectiva(c),0);
-  const hoyStr=new Date().toISOString().split('T')[0];
 
   const today=new Date();
   const dias=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
@@ -214,7 +210,7 @@ function renderDashboard(){
     <div>
       <div style="margin-bottom:4px;font-size:12px;color:var(--text-muted)">${dias[today.getDay()]}, ${fmtDate(fechaISOLocal(today))}</div>
       <div class="section-title dashboard-greeting">${escapeHTMLBasico(saludoDashboardActual(sesionActiva,today))}</div>
-      <div class="section-sub" style="margin-bottom:0;">Resumen de tu cartera de clientes.</div>
+      <div class="section-sub" style="margin-bottom:0;">Resumen de la cartera seleccionada · Todo el historial.</div>
     </div>
     <div class="dashboard-view-selector">${getSelectorVistaHTML(true)}</div>
   </div>
@@ -224,31 +220,35 @@ function renderDashboard(){
     ${renderDashboardSiguientesAcciones()}
   </div>
 
-  <div class="kpi-grid dashboard-kpis">
+  <div class="kpi-grid dashboard-kpis" aria-label="Cartera de clientes">
     <div class="kpi-card kpi-accent-blue">
       <div class="kpi-label">Clientes totales</div>
-      <div class="kpi-value">${todosClientes.length}</div>
-      <div class="kpi-sub">Registrados en sistema</div>
+      <div class="kpi-value" data-count="total">${clientesTotales}</div>
+      <div class="kpi-sub">Activos + atendidos + inconclusos</div>
     </div>
     <div class="kpi-card kpi-accent-amber">
-      <div class="kpi-label">Trámites activos (clientes)</div>
-      <div class="kpi-value">${activos}</div>
-      <div class="kpi-sub">Clientes con contrato firmado</div>
-    </div>
-    <div class="kpi-card kpi-accent-purple">
-      <div class="kpi-label">Trámites en revisión</div>
-      <div class="kpi-value">${enRevision}</div>
-      <div class="kpi-sub">En revisión de semanas / NSS</div>
+      <div class="kpi-label">Clientes activos</div>
+      <div class="kpi-value" data-count="activos">${activos}</div>
+      <div class="kpi-sub">En trámite o pendientes de cierre</div>
     </div>
     <div class="kpi-card kpi-accent-green">
-      <div class="kpi-label">Aprobados</div>
-      <div class="kpi-value">${aprobados}</div>
-      <div class="kpi-sub">Pendientes de cierre</div>
+      <div class="kpi-label">Clientes atendidos</div>
+      <div class="kpi-value" data-count="atendidos">${atendidos}</div>
+      <div class="kpi-sub">Expedientes cerrados</div>
     </div>
     <div class="kpi-card kpi-accent-red">
-      <div class="kpi-label">Concluidos</div>
-      <div class="kpi-value">${concluidos}</div>
-      <div class="kpi-sub">Trámites cerrados</div>
+      <div class="kpi-label">Clientes inconclusos</div>
+      <div class="kpi-value" data-count="inconclusos">${inconclusos}</div>
+      <div class="kpi-sub">Descartados o devueltos a Prospectos</div>
+    </div>
+  </div>
+  ${pendientesCierre?`<p class="form-helper" role="note">${pendientesCierre} expediente(s) en etapa final aún figuran como activos porque no están cerrados.</p>`:''}
+  <div class="card" style="padding:12px;margin-bottom:16px">
+    <strong>Prospectos (no incluidos en clientes)</strong>
+    <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:6px;font-size:12px">
+      <span>Total: <strong>${leads.length}</strong></span>
+      <span>En revisión de semanas / NSS: <strong>${enRevision}</strong></span>
+      <span>Aprobados sin convertir: <strong>${aprobados}</strong></span>
     </div>
   </div>
 
@@ -299,24 +299,27 @@ function renderDashboard(){
 }
 
 function renderStageDistribution(){
-  const cl=clientesVisibles();
-  if(!cl.length) return '<div style="font-size:12px;color:var(--text-muted)">Sin datos aún</div>';
-  const counts={};
-  cl.forEach(c=>{ counts[c.etapa]=(counts[c.etapa]||0)+1; });
-  const stages=STAGES_RETIRO;
-  return stages.filter(s=>counts[s.id]).map(s=>`
+  const cl=cyaResumenCartera().activos;
+  if(!cl.length) return '<div style="font-size:12px;color:var(--text-muted)">Sin clientes activos</div>';
+  const counts=new Map();
+  for(const c of cl){
+    const label=['honorarios_recibidos','concluido'].includes(c.etapa)
+      ?'Pendientes de cierre':stageLabel(c.etapa,c.servicio);
+    counts.set(label,(counts.get(label)||0)+1);
+  }
+  return [...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'es')).map(([label,count])=>`
     <div style="margin-bottom:10px;">
       <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
-        <span style="font-size:12px;color:var(--text-secondary)">${s.label}</span>
-        <span style="font-size:12px;font-weight:600">${counts[s.id]||0}</span>
+        <span style="font-size:12px;color:var(--text-secondary)">${escapeHTMLBasico(label)}</span>
+        <span style="font-size:12px;font-weight:600">${count}</span>
       </div>
-      <div class="progress-bar-wrap"><div class="progress-bar" style="width:${Math.round((counts[s.id]||0)/cl.length*100)}%"></div></div>
-    </div>
-  `).join('') || '<div style="font-size:12px;color:var(--text-muted)">Sin datos</div>';
+      <div class="progress-bar-wrap"><div class="progress-bar" style="width:${Math.round(count/cl.length*100)}%"></div></div>
+    </div>`
+  ).join('');
 }
 
 function renderElegibilidadDist(modo='lista'){
-  const leads=leadsVistaActual();
+  const leads=cyaProspectosSinConvertir();
   const items=[
     {label:'Pensiones',short:'Pensiones',val:leads.filter(l=>l.estado==='pensiones').length,color:'#7c3aed'},
     {label:'Corrección ante IMSS',short:'Corrección',val:leads.filter(l=>l.estado==='correccion_imss').length,color:'#0891b2'},
@@ -331,7 +334,7 @@ function renderElegibilidadDist(modo='lista'){
     <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);">
       <div style="display:flex;align-items:center;gap:8px;">
         <div style="width:8px;height:8px;border-radius:50%;background:${i.color};flex-shrink:0;"></div>
-        <span style="font-size:12px;color:var(--text-secondary)">${i.label}</span>
+        <span style="font-size:12px;color:var(--text-secondary)">${escapeHTMLBasico(i.label)}</span>
       </div>
       <span style="font-size:13px;font-weight:600;color:${i.color}">${i.val}</span>
     </div>
@@ -340,11 +343,10 @@ function renderElegibilidadDist(modo='lista'){
 
 function getCausasDescarteItems(){
   const registros=[];
-  leadsVistaActual().filter(l=>l.estado==='archivado'&&l.archivoTipo!=='temporal'&&l.causaArchivo!=='Convertido a cliente')
+  cyaProspectosSinConvertir().filter(l=>l.estado==='archivado'&&l.archivoTipo!=='temporal')
     .forEach(l=>registros.push(l.causaArchivo||'Sin causa especificada'));
-  (clientesVistaActual()||[]).filter(c=>c.descartado)
-    .forEach(c=>registros.push(c.causaDescarte||'Sin causa especificada'));
-  const conteo={};
+  cyaResumenCartera().inconclusos.forEach(c=>registros.push(c.causaDescarte||(c.devueltoAProspectos?'Devuelto a Prospectos':'Sin causa especificada')));
+  const conteo=Object.create(null);
   registros.forEach(causa=>{ conteo[causa]=(conteo[causa]||0)+1; });
   return Object.entries(conteo).sort((a,b)=>b[1]-a[1]).map(([causa,cantidad],i)=>({label:causa,short:causa.split(' ').slice(0,2).join(' '),val:cantidad,color:['#ef4444','#f97316','#f59e0b','#8b5cf6','#64748b'][i%5]}));
 }
@@ -357,7 +359,7 @@ function renderCausasDescarte(modo='lista'){
   return items.map(i=>`
     <div style="padding:7px 0;border-bottom:1px solid var(--border);">
       <div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:5px;">
-        <span style="font-size:12px;color:var(--text-secondary);">${i.label}</span>
+        <span style="font-size:12px;color:var(--text-secondary);">${escapeHTMLBasico(i.label)}</span>
         <span style="font-size:13px;font-weight:600;color:${i.color};">${i.val}</span>
       </div>
       <div class="progress-bar-wrap" style="margin:0;height:5px;"><div class="progress-bar" style="width:${Math.round(i.val/max*100)}%;height:5px;background:${i.color};"></div></div>
@@ -367,7 +369,7 @@ function renderCausasDescarte(modo='lista'){
 function renderMiniChart(items){
   if(!items.length) return '<div style="font-size:12px;color:var(--text-muted)">Sin datos registrados</div>';
   const max=Math.max(...items.map(i=>i.val),1);
-  return `<div class="mini-chart">${items.map(i=>`<div class="mini-chart-col" title="${i.label}: ${i.val}"><div class="mini-chart-value">${i.val}</div><div class="mini-chart-bar" style="height:${Math.max(4,Math.round(i.val/max*120))}px;background:${i.color};"></div><div class="mini-chart-label">${i.short||i.label}</div></div>`).join('')}</div>`;
+  return `<div class="mini-chart">${items.map(i=>`<div class="mini-chart-col" title="${escapeHTMLBasico(i.label)}: ${i.val}"><div class="mini-chart-value">${i.val}</div><div class="mini-chart-bar" style="height:${Math.max(4,Math.round(i.val/max*120))}px;background:${i.color};"></div><div class="mini-chart-label">${escapeHTMLBasico(i.short||i.label)}</div></div>`).join('')}</div>`;
 }
 
 function renderDocsDist(){
@@ -394,12 +396,12 @@ function renderDocsDist(){
 }
 
 function initCharts(){
-  const cl=clientesVisibles();
+  const cl=cyaResumenCartera().todos;
   const isDark=document.documentElement.getAttribute('data-theme')==='dark';
   const textColor=isDark?'#94a3b8':'#475569';
 
   // DONUT - Fuentes
-  const fuenteCounts={};
+  const fuenteCounts=Object.create(null);
   cl.forEach(c=>{ const f=c.fuente||'otro'; fuenteCounts[f]=(fuenteCounts[f]||0)+1; });
   const fuenteKeys=Object.keys(fuenteCounts);
   const fuenteVals=fuenteKeys.map(k=>fuenteCounts[k]);
@@ -418,14 +420,14 @@ function initCharts(){
       if(legend) legend.innerHTML=fuenteKeys.map((k,i)=>`
         <div class="legend-item">
           <div class="legend-dot" style="background:${fuenteColors[i]}"></div>
-          <span class="legend-label">${FUENTES[k]||k}</span>
+          <span class="legend-label">${escapeHTMLBasico(FUENTES[k]||k)}</span>
           <span class="legend-val">${fuenteVals[i]}</span>
         </div>`).join('');
     }
   }
 
   // BARRAS HORIZONTALES - Servicios
-  const svcCounts={};
+  const svcCounts=Object.create(null);
   cl.forEach(c=>{ const s=c.servicio||'otro'; svcCounts[s]=(svcCounts[s]||0)+1; });
   const svcKeys=Object.keys(svcCounts);
   const ctxS=document.getElementById('chart-servicios');
@@ -454,15 +456,14 @@ function initCharts(){
 
 // ---- CLIENTES ----
 function renderClientes(){
-  const base=clientesVisibles();  // clientes del asesor o vista seleccionada
+  const cartera=cyaResumenCartera(clientesVisibles());
+  const base=cartera.todos;
   // El módulo de actividades concilia expedientes previamente completados.
   // Se difiere fuera del render para no modificar el arreglo al construir la tabla.
   if(typeof window!=='undefined'&&window.__cyaClientActivitiesV2?.reconcileCompleted){
     Promise.resolve().then(()=>window.__cyaClientActivitiesV2?.reconcileCompleted(base));
   }
-  const descartados=base.filter(c=>c.descartado);
-  const activos=base.filter(c=>!c.descartado&&!c.archivado);
-  const atendidos=base.filter(c=>!c.descartado&&c.archivado);
+  const {inconclusos:descartados,activos,atendidos}=cartera;
   const cl=activos;
   const alertas=alertasSeguimiento(activos);
   const misColabs=colaboradoresVistaActual().filter(c=>c.activo!==false);
@@ -471,6 +472,7 @@ function renderClientes(){
     <div><div class="section-title">Clientes</div><div class="section-sub" style="margin-bottom:0;">Base de clientes y seguimiento de trámites</div></div>
     <div class="clients-view-selector">${getSelectorVistaHTML(true)}</div>
   </div>
+  <p class="section-sub" style="margin:0 0 12px" data-cya-totales-clientes>Todo el historial: <strong>${base.length} clientes</strong> · ${activos.length} activos · ${atendidos.length} atendidos · ${descartados.length} inconclusos</p>
   <div class="filter-bar client-filter-bar">
     <div class="search-wrap">
       <span class="search-icon">⌕</span>
@@ -518,14 +520,14 @@ function renderClientes(){
     </div>
   </details>`:''}
   ${descartados.length?`<details class="archivados-section clients-discarded-section" style="margin-top:12px;">
-    <summary class="archivados-header" style="cursor:pointer;">CLIENTES DESCARTADOS (${descartados.length})</summary>
+    <summary class="archivados-header" style="cursor:pointer;">CLIENTES INCONCLUSOS (${descartados.length})</summary>
     <div style="padding:0 14px 14px;">
       <div class="card clients-list-card" style="overflow:hidden;">
         <div class="table-wrap clients-table-wrap"><table>
           <thead><tr><th>Cliente</th><th>Causa</th><th>Fecha</th><th>Seguimiento</th></tr></thead>
           <tbody>${descartados.map(c=>`<tr>
             <td><span class="td-link" onclick="openPerfil('${c.id}')">${escapeHTMLBasico(c.nombre||'')}</span></td>
-            <td style="font-size:12px;">${escapeHTMLBasico(c.causaDescarte||'—')}</td>
+            <td style="font-size:12px;">${escapeHTMLBasico(c.causaDescarte||(c.devueltoAProspectos?'Devuelto a Prospectos':'—'))}</td>
             <td class="td-muted">${fmtDate(c.fechaDescarte)}</td>
             <td>${c.fechaElegibleNuevo?`<span class="chip chip-amber" style="font-size:10px;">Elegible ~${fmtDate(c.fechaElegibleNuevo)}</span>`:'—'}</td>
           </tr>`).join('')}</tbody>
@@ -631,8 +633,7 @@ function toggleDescartadosView(){
 function filtrarClientes(){
   const q=(document.getElementById('search-cl')?.value||'').toLowerCase();
   const colab=document.getElementById('fil-colaborador')?.value||'';
-  const filtered=clientesVisibles().filter(c=>{
-    if(c.descartado||c.archivado) return false; // solo clientes activos en la lista principal
+  const filtered=cyaResumenCartera(clientesVisibles()).activos.filter(c=>{
     return (!q||c.nombre.toLowerCase().includes(q)||(c.telefono||'').includes(q)||(c.curp||'').toLowerCase().includes(q)||(c.nss||'').includes(q))
       &&(!colab||(colab==='directo'?!c.colaboradorId:c.colaboradorId===colab));
   });

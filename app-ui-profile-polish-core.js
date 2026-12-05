@@ -140,7 +140,7 @@
   }
   if(document.querySelector('script[data-cya-personnel-workspace]'))return;
   const script=document.createElement('script');
-  script.src='/app-personnel-workspace.js?v=20261205-stage2-rollout';
+  script.src='/app-personnel-workspace.js?v=20261205-stage4';
   script.async=false;
   script.dataset.cyaPersonnelWorkspace='1';
   document.head.appendChild(script);

@@ -98,26 +98,25 @@
 
   function advisorOpportunityMetrics(advisor){
     const belongs=row=>advisor.sinCuenta?row.asesorComercialId===advisor.id:row.asesorId===advisor.id;
-    const convertedLead=lead=>lead?.causaArchivoId==='convertido_cliente'||lead?.causaArchivo==='Convertido a cliente';
-    const prospects=(store.leads||[]).filter(lead=>belongs(lead)&&!convertedLead(lead));
-    const clients=(store.clientes||[]).filter(client=>belongs(client));
-    const opportunities=[...prospects,...clients];
-    const fromCollaborators=opportunities.filter(item=>Boolean(item.colaboradorId)).length;
-    const active=clients.filter(c=>c.etapa!=='concluido').length;
-    const concluded=clients.filter(c=>c.etapa==='concluido').length;
-    const commissions=clients.filter(comisionEstaCobrada).reduce((sum,c)=>sum+comisionEfectiva(c),0);
-    return {opportunities:opportunities.length,fromCollaborators,direct:Math.max(0,opportunities.length-fromCollaborators),clients:clients.length,active,concluded,commissions};
+    const prospects=cyaProspectosSinConvertir((store.leads||[]).filter(belongs));
+    const scope=cyaResumenCartera((store.clientes||[]).filter(belongs));
+    const opportunities=[...prospects,...scope.todos];
+    const shared=opportunities.filter(item=>Boolean(item.colaboradorId)).length;
+    return {opportunities:opportunities.length,fromCollaborators:shared,direct:opportunities.length-shared,
+      clients:scope.todos.length,active:scope.activos.length,concluded:scope.atendidos.length,
+      inconclusive:scope.inconclusos.length,commissions:cyaResumenFinanciero(scope).totalCobrado};
+
   }
 
   function performanceTable(){
     const advisors=(store.asesores||[]).filter(a=>String(a.rol||a.role||'')!=='tech_admin');
     advisors.push(...(window.CyaCommercialDirectory?.unlinkedForPerformance()||[]));
     return `<div class="cya-advisor-table-wrap"><table class="cya-advisor-table">
-      <thead><tr><th>Asesor</th><th>Oportunidades</th><th>De colaboradores</th><th>Directos</th><th>Clientes</th><th>Activos</th><th>Concluidos</th><th>Comisiones</th><th>Efectividad</th></tr></thead>
+      <thead><tr><th>Asesor</th><th>Oportunidades</th><th>De colaboradores</th><th>Directos</th><th>Clientes</th><th>Activos</th><th>Atendidos</th><th>Inconclusos</th><th>Comisiones</th><th>Efectividad</th></tr></thead>
       <tbody>${advisors.map(advisor=>{
         const m=advisorOpportunityMetrics(advisor);
-        const conversion=advisor.sinCuenta?{tasa:m.opportunities?Math.round(m.clients/m.opportunities*1000)/10:0}:metricasConversion({asesorId:advisor.id});
-        return `<tr><td><div class="cya-advisor-name">${advisorAvatar(advisor,true)}<span><strong>${safe(advisor.nombre)}</strong>${advisor.sinCuenta?'<small>Sin cuenta</small>':''}${advisor.activo===false?'<small>Inactivo</small>':''}</span></div></td><td>${m.opportunities}</td><td>${m.fromCollaborators}</td><td>${m.direct}</td><td>${m.clients}</td><td>${m.active}</td><td>${m.concluded}</td><td class="money-collected">${safe(fmt(m.commissions))}</td><td><div class="cya-effectiveness"><span class="cya-effectiveness-track"><i style="width:${Math.min(100,Math.max(0,conversion.tasa))}%"></i></span><strong>${safe(formatoTasaConversion(conversion.tasa))}</strong></div></td></tr>`;
+        const conversion=metricasConversion(advisor.sinCuenta?{asesorComercialId:advisor.id}:{asesorId:advisor.id});
+        return `<tr><td><div class="cya-advisor-name">${advisorAvatar(advisor,true)}<span><strong>${safe(advisor.nombre)}</strong>${advisor.sinCuenta?'<small>Sin cuenta</small>':''}${advisor.activo===false?'<small>Inactivo</small>':''}</span></div></td><td>${m.opportunities}</td><td>${m.fromCollaborators}</td><td>${m.direct}</td><td>${m.clients}</td><td>${m.active}</td><td>${m.concluded}</td><td>${m.inconclusive}</td><td class="money-collected">${safe(fmt(m.commissions))}</td><td><div class="cya-effectiveness"><span class="cya-effectiveness-track"><i style="width:${Math.min(100,Math.max(0,conversion.tasa))}%"></i></span><strong>${safe(formatoTasaConversion(conversion.tasa))}</strong></div></td></tr>`;
       }).join('')}</tbody>
     </table></div>`;
   }

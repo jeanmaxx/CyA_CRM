@@ -466,3 +466,42 @@ async function verificarLoginPin(){
   requestAnimationFrame(()=>{ renderPage('dashboard'); const content=document.getElementById('main-content'); if(content) content.scrollTop=0; });
   iniciarRecordatorioEventos(); initSidebarState();
 }
+
+// Etapa 4: las vistas cuentan expedientes únicos, no participaciones ni personas.
+// No se modifica un expediente por cómo se clasifica para reportes.
+function cyaRegistrosUnicos(rows){
+  const seen=new Set();
+  return (rows||[]).filter(row=>{
+    const id=String(row?.id??'').trim();
+    if(!id||seen.has(id)) return false;
+    seen.add(id);return true;
+  });
+}
+function cyaEstadoCartera(c){
+  if(c.descartado||c.devueltoAProspectos) return 'inconclusos';
+  if(c.archivado) return 'atendidos';
+  return 'activos';
+}
+function cyaResumenCartera(rows=clientesVistaActual()){
+  const todos=cyaRegistrosUnicos(rows), activos=[],atendidos=[],inconclusos=[];
+  const grupos={activos,atendidos,inconclusos};
+  for(const c of todos) grupos[cyaEstadoCartera(c)].push(c);
+  return {todos,activos,atendidos,inconclusos};
+}
+function cyaProspectosSinConvertir(rows=leadsVistaActual(), clientes=store.clientes||[]){
+  const converted=new Set(clientes.map(c=>String(c.origenLeadId??'')).filter(Boolean));
+  return cyaRegistrosUnicos(rows).filter(p=>!converted.has(String(p.id))&&p.causaArchivoId!=='convertido_cliente'&&
+    String(p.causaArchivo||'').trim().toLowerCase()!=='convertido a cliente');
+}
+function cyaResumenFinanciero(cartera=cyaResumenCartera()){
+  const {activos,atendidos,inconclusos}=cartera;
+  const cl=cartera.todos.filter(c=>cyaEstadoCartera(c)!=='inconclusos');
+  // Conservar las reglas económicas actuales. Un pago en un inconcluso se
+  // señala para revisar, sin incorporarlo silenciosamente al total operativo.
+  const esCobrado=c=>comisionEfectiva(c)>0&&comisionEstaCobrada(c);
+  const cobradas=[...activos,...atendidos].filter(esCobrado);
+  const proximas=activos.filter(c=>comisionEstaPendiente(c)&&c.fechaRetiroEstimada);
+  const cobrosPorRevisar=inconclusos.filter(esCobrado);
+  const sum=rows=>redondearMoneda(rows.reduce((s,c)=>s+comisionEfectiva(c),0));
+  return {cl,cobradas,proximas,cobrosPorRevisar,totalCobrado:sum(cobradas),totalProximo:sum(proximas)};
+}
