@@ -43,6 +43,10 @@ alter table public.advertising_campaign_daily enable row level security;
 
 revoke all on public.advertising_accounts, public.advertising_campaign_daily
   from public, anon, authenticated, service_role;
+-- SECURITY INVOKER checks an active profile when the server imports a row.
+-- Depend only on these three columns, not on automatic Data API grants.
+grant select (id, organization_id, active) on public.profiles to service_role;
+
 grant select on public.advertising_accounts, public.advertising_campaign_daily to authenticated;
 grant select, insert on public.advertising_accounts, public.advertising_campaign_daily to service_role;
 grant update (campaign_name, spend, impressions, clicks, leads, source, observed_at, synced_at)

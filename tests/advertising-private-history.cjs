@@ -37,7 +37,7 @@ async function run(){
     }
     await db.exec(`
       create table public.platform_tenants (organization_id uuid primary key, status text);
-      grant select on public.profiles to service_role;
+      -- No profile grants here: the migration must provide its own minimum.
     `);
     const billing=read('20260919030104_platform_billing_and_effective_suspension.sql');
     const orgResolver=billing.match(/create or replace function public\.current_org_id\(\)[\s\S]*?\$function\$;/);
@@ -45,6 +45,17 @@ async function run(){
     await db.exec(orgResolver[0]);
     await db.exec('revoke all on function public.current_org_id() from public; grant execute on function public.current_org_id() to authenticated;');
     await db.exec(read(migration[0]));
+    const profileGrants=(await db.query(`
+      select r.role, a.attname as column_name
+      from (values ('anon'),('authenticated'),('service_role')) as r(role)
+      cross join pg_attribute a
+      where a.attrelid='public.profiles'::regclass and a.attnum>0 and not a.attisdropped
+        and has_column_privilege(r.role,a.attrelid,a.attnum,'SELECT')
+      order by r.role,a.attname
+    `)).rows;
+    assert.deepEqual(profileGrants,['active','id','organization_id'].map(column_name=>({
+      role:'service_role',column_name
+    })),'The migration grants exactly three profile columns, only to the server role');
 
     await db.query("insert into public.organizations(id,name,slug) values ($1,'Test A','test-a'),($2,'Test B','test-b')",[orgA,orgB]);
     await db.query("insert into public.platform_tenants values ($1,'active'),($2,'active')",[orgA,orgB]);
@@ -74,6 +85,8 @@ async function run(){
     };
     const deny=fn=>assert.rejects(fn,{code:'42501'});
     await as('service_role',null,async()=>{
+      await deny(()=>db.query('select email from public.profiles'));
+      await deny(()=>db.exec("update public.profiles set active=false where false"));
       await account(orgA,ids.alice,'101');
       await account(orgA,ids.bob,'102');
       await account(orgB,ids.another,'103');

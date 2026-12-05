@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {reconcile}=require('../app-advertising-metrics.js');
+const {reconcile,buildReport,reportCsv}=require('../app-advertising-metrics.js');
 const account={organizationId:'org-a',advisorId:'advisor-a',accountId:'101',currency:'MXN',timeZone:'America/Mexico_City'};
 const base={account,from:'2026-12-01',to:'2026-12-03',commission:c=>c.amount,isPaid:c=>c.paid,isClosed:c=>c.closed};
 const period={from:'2026-12-01',to:'2026-12-01'};
@@ -178,6 +178,61 @@ assert.deepEqual(foreign.review,[]);
 assert.equal(foreign.totals.crmLeads,0,'An out-of-scope client does not seed its embedded lead');
 const outside=run({...convertedInputs,from:'2027-02-01',to:'2027-02-01'});
 assert.equal(outside.totals.crmLeads,0,'Conversion date is not the acquisition date');
+// The shareable report exposes aggregated conversion, never hidden financial
+// data. For ad reports only ad-level spend and exact ad evidence count.
+const reportView={organizationId:account.organizationId,advisorId:account.advisorId};
+const verifiedScope=(adId,extra={})=>({
+  scope:{...historical.scope,campaignId:'201',...(adId?{adId}:{})},
+  spendComplete:true,attributionComplete:true,collectionsComplete:true,commissionCurrency:'MXN',...extra
+});
+const reportInput={
+  account,leads:[lead('in-progress',{name:'Secret test prospect'})],
+  clients:[convertedClient('moved',{amount:3000,name:'Secret test client'}),convertedClient('waiting',{amount:1200,paid:false}),convertedClient('foreign',{asesorId:'other',amount:999999})],
+  providerLeads:[evidence('moved',{adId:'301'}),evidence('waiting',{adId:'302'}),evidence('in-progress',{adId:'301'})],
+  dailyRows:[day({spend:1000,campaign_name:'Synthetic Campaign'}),day({ad_id:'301',spend:400,campaign_name:'Synthetic Campaign',ad_name:'=Test "301"'}),
+    day({ad_id:'302',spend:600,campaign_name:'Synthetic Campaign',ad_name:'Short video'}),
+    day({ad_id:'999',spend:99999,organization_id:'foreign',ad_name:'Foreign ad'})],
+  coverages:[verifiedScope('',{directCostsComplete:true,directCosts:{amount:200,currency:'MXN'}}),verifiedScope('301'),verifiedScope('302')],
+  commission:c=>c.amount,isPaid:c=>c.paid===true
+};
+const reportOptions={...period,snapshot:reportInput,view:reportView};
+const share=buildReport({...reportOptions,snapshot:{...reportInput,commission:()=>{throw Error('must not read amounts for conversion-only');}}});
+assert.equal(share.rows.length,2);
+const [adOne,adTwo]=share.rows;
+assert.deepEqual([adOne.investment,adOne.crmLeads,adOne.converted,adOne.conversionRate,adOne.costPerClient],[400,2,1,50,400]);
+assert.deepEqual([adTwo.investment,adTwo.crmLeads,adTwo.converted,adTwo.conversionRate,adTwo.costPerClient],[600,1,1,100,600]);
+for(const field of ['collected','pending','afterAds','advertisingRoiPercent','netAfterDirectCosts','totalKnownCosts']){
+  assert.equal(Object.hasOwn(adOne,field),false,'Financial field cannot exist in a basic report');
+}
+const csv=reportCsv(share);
+assert.match(csv,/Clientes generados/);
+assert.match(csv,/"'=Test ""301"""/,'A campaign or ad label cannot inject a formula');
+assert.doesNotMatch(csv,/Comisiones|Ganancia|Secret test|Foreign ad|99999|prospect-moved/);
+const financeReport=buildReport({...reportOptions,group:'campaign',includeFinances:true});
+assert.equal(financeReport.rows.length,1);
+assert.deepEqual(financeReport.rows[0],{
+  campaign:'Synthetic Campaign',investment:1000,platformLeads:3,crmLeads:3,converted:2,conversionRate:66.67,
+  costPerClient:500,attribution:'Verificada',collected:3000,pending:1200,afterAds:2000,advertisingRoiPercent:200,
+  totalKnownCosts:1200,netAfterDirectCosts:1800
+});
+assert.match(reportCsv(financeReport),/Comisiones pendientes \(no son ganancia\)/);
+const adFinance=buildReport({...reportOptions,includeFinances:true});
+assert.equal(adFinance.rows[0].afterAds,2600);
+assert.equal(adFinance.rows[0].netAfterDirectCosts,null,'Do not spread campaign-level direct costs across ads');
+assert.equal(adFinance.rows[1].pending,1200);
+assert.equal(adFinance.rows[1].collected,0);
+assert.equal(adFinance.rows[1].afterAds,-600,'With verified coverage, pending does not offset sunk ad spend');
+const noAdSpend=buildReport({...reportOptions,snapshot:{...reportInput,dailyRows:[reportInput.dailyRows[0]]},includeFinances:true});
+assert.equal(noAdSpend.rows.length,2);
+assert.equal(noAdSpend.rows[0].investment,null,'Do not allocate campaign spend to an ad');
+assert.equal(noAdSpend.rows[0].afterAds,null);
+const adWithConflict=buildReport({...reportOptions,snapshot:{...reportInput,providerLeads:[...reportInput.providerLeads,evidence('moved',{adId:'301',accountId:'222'})]},includeFinances:true});
+assert.equal(adWithConflict.rows[0].collected,null,'Conflicting evidence from another account blocks attribution');
+assert.equal(adWithConflict.rows[0].conversionRate,null);
+const noAdId=buildReport({...reportOptions,snapshot:{...reportInput,providerLeads:[evidence('moved'),...reportInput.providerLeads.slice(1)]},includeFinances:true});
+assert.equal(noAdId.rows[0].collected,null,'Campaign-only evidence is not proof of an ad conversion');
+assert.equal(buildReport({...reportOptions,view:{...reportView,advisorId:'stranger'}}),null);
+assert.equal(buildReport({...reportOptions,view:{...reportView,organizationId:'stranger'}}),null);
 // Until an authorized source is connected, Finance must not expose
 // old provisional revenue or replace the unavailable values with zero.
 const {JSDOM}=require('jsdom');
@@ -188,10 +243,11 @@ try{
   const root=w.document.querySelector('main');
   const read=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
   w.eval(read('app-advertising-metrics.js'));
-  w.sesionActiva={id:'advisor-a'};
+  w.sesionActiva={id:'advisor-a',organizationId:'org-a'};
   w.leadsVistaActual=()=>[lead('paid')];
   w.clientesVistaActual=()=>[client('paid-c','paid')];
-  w.renderPage=name=>{assert.equal(name,'rendimiento');root.innerHTML=w.renderAdvertisingPerformance();};
+  let reportSource;
+  w.renderPage=name=>{assert.equal(name,'rendimiento');root.innerHTML=w.renderAdvertisingPerformance(reportSource);};
   w.eval(read('app-advertising-performance.js'));
   w.cyaAdvertisingFilter('to',base.to);
   w.cyaAdvertisingFilter('from',base.from);
@@ -200,5 +256,31 @@ try{
   assert.match(root.textContent,/Comisiones cobradas atribuidasNo disponible/);
   assert.match(root.textContent,/Retorno publicitarioNo disponible/);
   assert.doesNotMatch(root.textContent,/3,000|\$0[.,]00/);
+  w.cyaAdvertisingTab('Reportes');
+  assert.match(root.textContent,/Inversión, leads y conversión/);
+  assert.match(root.textContent,/Incluir ganancias y comisiones/);
+  assert.equal(root.querySelector('button[onclick="cyaAdvertisingDownload()"]').disabled,true);
+  assert.equal(w.cyaAdvertisingDownload(),false);
+  reportSource=reportInput;
+  w.cyaAdvertisingFilter('to',period.to);
+  let downloaded;
+  w.Blob=class{constructor(parts){downloaded=parts[0];}};
+  w.URL.createObjectURL=()=> 'blob:report';
+  w.URL.revokeObjectURL=()=>{};
+  w.HTMLAnchorElement.prototype.click=function(){assert.match(this.download,/rendimiento/);};
+  assert.equal(w.cyaAdvertisingDownload(),true);
+  assert.doesNotMatch(downloaded,/Comisiones|Ganancia|Secret test/);
+  assert.match(root.textContent,/Costo por cliente/);
+  w.cyaAdvertisingReportOption('group','campaign');
+  w.cyaAdvertisingReportOption('mode','finance');
+  assert.equal(w.cyaAdvertisingDownload(),true);
+  assert.match(downloaded,/Ganancia neta después de costos directos/);
+  assert.match(downloaded,/1800/);
+  w.sesionActiva={id:'someone-else',organizationId:'org-a'};
+  assert.equal(w.cyaAdvertisingDownload(),false,'Switching viewers invalidates an existing report');
+  w.sesionActiva={id:'advisor-a',organizationId:'org-a'};
+  w.cyaAdvertisingTab('Finanzas');
+  assert.match(root.textContent,/Ganancias reales/);
+  assert.match(root.textContent,/Las comisiones pendientes no son ganancia/);
 }finally{dom.window.close();}
 console.log('PASS: provider-ID attribution, CRM links, collected/pending separation, timezone, coverage, unresolved cases and verified advertising ROI');

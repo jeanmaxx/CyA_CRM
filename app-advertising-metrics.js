@@ -57,11 +57,12 @@
   }
   // Reconcile an authorized account snapshot. Never infer attribution from
   // campaign names, phones, CURPs, timestamps alone, or search/display labels.
-  function reconcile({account,from,to,campaignId='',leads=[],clients=[],providerLeads=[],dailyRows=[],coverage=null,directCosts=null,commission,isPaid,isClosed}={}){
+  function reconcile({account,from,to,campaignId='',adId='',leads=[],clients=[],providerLeads=[],dailyRows=[],coverage=null,directCosts=null,commission,isPaid,isClosed}={}){
     const org=id(account?.organizationId), advisor=id(account?.advisorId);
     const accountKey=v=>id(v).replace(/^act_/i,'');
     const activeAccount=accountKey(account?.accountId), currency=id(account?.currency);
-    const filter=id(campaignId), timezone=id(account?.timeZone);
+    const filter=id(campaignId), targetAd=id(adId), timezone=id(account?.timeZone);
+    if(targetAd&&!filter)throw Error('Campaign scope required for an ad');
     const calendar=v=>{
       const s=str(v);
       if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return '';
@@ -98,9 +99,10 @@
     for(const e of providerLeads){
       if(!own(e))continue;
       const ext=id(e.externalId), acct=accountKey(e.accountId), campaign=id(e.campaignId);
+      const ad=targetAd?id(e.adId??e.ad_id):'';
       const day=calendar(e.reportingDate)||(!str(e.reportingDate)?reportingDay(e.createdTime):'');
       if(!ext)continue;
-      if(acct&&campaign&&day)add(evidenceByExternal,ext,{acct,campaign,day});
+      if(acct&&campaign&&day&&(!targetAd||ad))add(evidenceByExternal,ext,{acct,campaign,day,ad});
       else invalidEvidence.add(ext);
     }
 
@@ -116,7 +118,8 @@
     const normalize=(e,status)=>({
       ext:metaExternal(e),day:reportingDay(meta(e).createdTime??e.fechaRegistro??e.fechaInicio),
       acct:accountKey(meta(e).accountId??meta(e).account_id),
-      campaign:id(meta(e).campaignId??meta(e).campaign_id),status
+      campaign:id(meta(e).campaignId??meta(e).campaign_id),
+      ad:targetAd?id(meta(e).adId??meta(e).ad_id):'',status
     });
     const originsOf=c=>distinctValues([c.origenLeadId,c.prospectoId,c.origenProspectoId,c.prospectoOrigen?.id].map(id).filter(Boolean)).sort();
     for(const e of leads){
@@ -157,9 +160,9 @@
     for(const [key,entries] of crmGroups){
       const saved=snapshotGroups.get(key)||[], copies=entries.concat(saved);
       const allEvidence=copies.flatMap(x=>evidenceByExternal.get(x.ext)||[]);
-      const currentEvidence=allEvidence.filter(x=>x.acct===activeAccount&&inside(x.day)&&(!filter||x.campaign===filter));
+      const currentEvidence=allEvidence.filter(x=>x.acct===activeAccount&&inside(x.day)&&(!filter||x.campaign===filter)&&(!targetAd||x.ad===targetAd));
       const candidate=copies.some(x=>inside(x.day)||!x.day)&&(!filter||copies.some(x=>!x.campaign||x.campaign===filter));
-      const values=Object.fromEntries(['ext','day','acct','campaign'].map(field=>
+      const values=Object.fromEntries(['ext','day','acct','campaign','ad'].map(field=>
         [field,distinctValues(copies.map(row=>row[field]).filter(Boolean))]));
       if((entries.length&&!sameValues(entries))||(saved.length&&liveNonMeta.has(key))||
           Object.values(values).some(v=>v.length>1)){
@@ -175,7 +178,7 @@
       if(!sameValues(allEvidence)){flag('prospect',key,'conflicting_provider_evidence');continue;}
       const origin=currentEvidence[0];
       if(distinctValues(extToCrm.get(c.ext)||[]).length!==1){flag('prospect',key,'duplicate_meta_lead');continue;}
-      if((c.acct&&c.acct!==origin.acct)||(c.campaign&&c.campaign!==origin.campaign)){
+      if((c.acct&&c.acct!==origin.acct)||(c.campaign&&c.campaign!==origin.campaign)||(c.ad&&c.ad!==origin.ad)){
         flag('prospect',key,'conflicting_campaign_or_account');continue;
       }
       eligible.set(key,{campaign:origin.campaign,status:c.status});
@@ -242,6 +245,8 @@
       if(!sameOrg(e)||accountKey(e.accountId??e.account_id)!==activeAccount)continue;
       if((e.advisorId!=null||e.asesorId!=null||e.advisor_id!=null)&&!sameAdvisor(e))continue;
       if(e.platform&&e.platform!=='meta')continue;
+      // Keep ad-level and campaign totals separate even when both are present.
+      if(id(e.adId??e.ad_id)!==targetAd)continue;
       const key=id(e.campaignId??e.campaign_id), day=calendar(e.date??e.report_date);
       if(!key||!inside(day)||(filter&&filter!==key))continue;
       const spend=amount(e.spend), reported=count(e.leads);
@@ -274,7 +279,7 @@
         // across every active campaign. Do not infer profitability from it.
         periodDays};
     }
-    const scope={organizationId:org,advisorId:advisor,accountId:activeAccount,currency,timeZone:timezone,from,to,campaignId:filter};
+    const scope={organizationId:org,advisorId:advisor,accountId:activeAccount,currency,timeZone:timezone,from,to,campaignId:filter,...(targetAd?{adId:targetAd}:{})};
     const summary=output(totals);
     // Missing rows are unknown, not zero. A verified read-side adapter must
     // explicitly attest to scope, completeness and matching currencies.
@@ -297,5 +302,110 @@
       byCampaign:[...campaigns.values()].map(output).sort((a,b)=>a.campaignId.localeCompare(b.campaignId)),
       review:[...review.values()]};
   }
-  return {summarize,reconcile};
+  // Aggregate-only output for the private screen and the shareable report.
+  // Data comes from a caller scoped to an authorized account. No CRM identifiers
+  // or names, review entries, raw records, or disabled financial fields leave it.
+  function buildReport({snapshot,view,from,to,campaignId='',group='ad',includeFinances=false}={}){
+    if(!['ad','campaign'].includes(group))throw Error('Unknown report grouping');
+    const account=snapshot?.account;
+    if(!view?.advisorId||!view?.organizationId||
+        id(account?.advisorId)!==id(view.advisorId)||id(account?.organizationId)!==id(view.organizationId))return null;
+    const accountId=v=>id(v).replace(/^act_/i,'');
+    const selected=id(campaignId), active=accountId(account.accountId);
+    const good=(e,strictAdvisor)=>id(e.organizationId??e.organization_id)===id(view.organizationId)&&
+      accountId(e.accountId??e.account_id)===active&&
+      (!strictAdvisor&&e.advisorId==null&&e.asesorId==null&&e.advisor_id==null||
+        id(e.advisorId??e.asesorId??e.advisor_id)===id(view.advisorId))&&
+      (!e.platform||e.platform==='meta')&&(!e.currency||e.currency===account.currency);
+    const clock=new Intl.DateTimeFormat('sv-SE',{timeZone:account.timeZone,year:'numeric',month:'2-digit',day:'2-digit'});
+    const day=e=>{
+      const explicit=id(e.date??e.report_date??e.reportingDate);
+      if(explicit)return explicit;
+      const t=id(e.createdTime);
+      if(/^\d{4}-\d{2}-\d{2}$/.test(t))return t;
+      const d=new Date(t);
+      return /T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(t)&&Number.isFinite(+d)?clock.format(d):'';
+    };
+    const within=e=>day(e)>=from&&day(e)<=to;
+    const campaign=e=>id(e.campaignId??e.campaign_id);
+    const ad=e=>id(e.adId??e.ad_id);
+    const dailyRows=snapshot.dailyRows||[];
+    const providerLeads=snapshot.providerLeads||[];
+    const pairs=new Map();
+    for(const e of [...dailyRows.filter(x=>good(x,false)),...providerLeads.filter(x=>good(x,true))]){
+      const c=campaign(e), a=group==='ad'?ad(e):'';
+      if(!within(e)||!c||(selected&&c!==selected)||(group==='ad'&&!a))continue;
+      const key=JSON.stringify([c,a]);
+      if(!pairs.has(key))pairs.set(key,{campaignId:c,adId:a,campaignName:'',adName:''});
+      const label=pairs.get(key);
+      label.campaignName ||= str(e.campaignName??e.campaign_name);
+      label.adName ||= str(e.adName??e.ad_name);
+    }
+    const fromCoverage=snapshot.coverages||[];
+    const val=[];
+    for(const label of pairs.values()){
+      const scoped=fromCoverage.filter(x=>id(x.scope?.campaignId)===label.campaignId&&id(x.scope?.adId)===label.adId&&
+        id(x.scope?.organizationId)===id(view.organizationId)&&id(x.scope?.advisorId)===id(view.advisorId)&&
+        x.scope?.accountId===active&&x.scope?.from===from&&x.scope?.to===to&&x.scope?.currency===account.currency&&x.scope?.timeZone===account.timeZone);
+      const coverage=scoped.length===1?scoped[0]:null;
+      const r=reconcile({account,from,to,campaignId:label.campaignId,adId:label.adId,
+        leads:snapshot.leads,clients:snapshot.clients,providerLeads,dailyRows,coverage,
+        ...(includeFinances&&typeof snapshot.commission==='function'&&typeof snapshot.isPaid==='function'?{
+          commission:snapshot.commission,isPaid:snapshot.isPaid,directCosts:coverage?.directCosts
+        }:{commission:()=>null,isPaid:()=>false}),
+        isClosed:()=>false});
+      const blocked=new Set(r.profitability.blocked);
+      const spendReady=!blocked.has('spend_not_verified');
+      const attributed=!blocked.has('attribution_not_verified');
+      const moneyReady=includeFinances&&typeof snapshot.commission==='function'&&typeof snapshot.isPaid==='function'&&
+        attributed&&!blocked.has('collections_not_verified')&&!blocked.has('currency_not_verified');
+      const m=r.totals;
+      const row={
+        campaign:label.campaignName||'Campaña '+label.campaignId,
+        ...(group==='ad'?{ad:label.adName||'Anuncio '+label.adId}:{}),
+        investment:spendReady?m.spend:null,
+        platformLeads:spendReady&&!m.daysWithUnknownPlatformLeads?m.platformLeads:null,
+        crmLeads:attributed||m.crmLeads>0?m.crmLeads:null,
+        converted:attributed||m.converted>0?m.converted:null,
+        conversionRate:attributed?m.conversionRate:null,
+        costPerClient:spendReady&&attributed&&m.converted>0?round(m.spend/m.converted):null,
+        attribution:attributed?'Verificada':'Parcial'
+      };
+      if(includeFinances)Object.assign(row,{
+        collected:moneyReady?m.collected:null,pending:moneyReady?m.pending:null,
+        afterAds:moneyReady?r.profitability.afterAds:null,
+        advertisingRoiPercent:moneyReady?r.profitability.advertisingRoiPercent:null,
+        totalKnownCosts:moneyReady?r.profitability.totalKnownCosts:null,
+        netAfterDirectCosts:moneyReady?r.profitability.netAfterDirectCosts:null
+      });
+      val.push(row);
+    }
+    const rows=val.sort((a,b)=>a.campaign.localeCompare(b.campaign,'es')||str(a.ad).localeCompare(str(b.ad),'es'));
+    return {from,to,currency:account.currency,group,includeFinances:includeFinances===true,rows};
+  }
+  function reportColumns(report){
+    return [['campaign','Campaña'],...(report.group==='ad'?[['ad','Anuncio']]:[]),
+      ['investment','Inversión ('+report.currency+')'],['platformLeads','Resultados de Meta'],
+      ['crmLeads','Prospectos CRM atribuidos'],['converted','Clientes generados'],['conversionRate','Conversión (%)'],
+      ['costPerClient','Costo por cliente ('+report.currency+')'],['attribution','Atribución'],
+      ...(report.includeFinances?[['collected','Comisiones cobradas ('+report.currency+')'],
+        ['pending','Comisiones pendientes (no son ganancia)'],['afterAds','Saldo después de publicidad'],
+        ['advertisingRoiPercent','Retorno publicitario (%)'],['totalKnownCosts','Costos directos totales verificados'],
+        ['netAfterDirectCosts','Ganancia neta después de costos directos']]:[])];
+  }
+  function reportCsv(report){
+    if(!report?.rows.length)return null;
+    const columns=reportColumns(report);
+    const cell=v=>{
+      if(typeof v==='number'&&Number.isFinite(v))return String(v);
+      const s=String(v??'No disponible');
+      // Keep ad and campaign display names from becoming spreadsheet formulas.
+      const safe=/^[\s\x00-\x1f\uFEFF]*[=+@-]|^[\t\r\n]/u.test(s)?"'"+s:s;
+      return '"'+safe.replace(/"/g,'""')+'"';
+    };
+    const format=row=>row.map(cell).join(',');
+    return '\uFEFF'+[format(['Desde','Hasta',...columns.map(x=>x[1])]),
+      ...report.rows.map(r=>format([report.from,report.to,...columns.map(([key])=>r[key])]))].join('\r\n')+'\r\n';
+  }
+  return {summarize,reconcile,buildReport,reportColumns,reportCsv};
 });
