@@ -45,6 +45,7 @@ async function run(){
     await db.exec(orgResolver[0]);
     await db.exec('revoke all on function public.current_org_id() from public; grant execute on function public.current_org_id() to authenticated;');
     await db.exec(read(migration[0]));
+    await db.exec(read('20261205082655_advertising_ad_evidence.sql'));
     const profileGrants=(await db.query(`
       select r.role, a.attname as column_name
       from (values ('anon'),('authenticated'),('service_role')) as r(role)
@@ -111,6 +112,61 @@ async function run(){
       await assert.rejects(()=>upsert({7:'NaN',12:'2026-12-02T14:00:00Z'}),{code:'23514'});
       await deny(()=>db.exec("update public.advertising_campaign_daily set account_id='102' where account_id='101'"));
     });
+    const {buildAdvertisingAdBatch}=await import('../supabase/functions/_shared/advertising-ad-import.mjs');
+    const scope={organizationId:orgA,advisorId:ids.alice,accountId:'101',currency:'MXN',
+      timeZone:'America/Mexico_City',from:'2026-12-01',to:'2026-12-01'};
+    const observedAt='2026-12-02T13:00:00Z';
+    const rawAd={account_id:'act_101',account_currency:'MXN',campaign_id:'201',ad_id:'301',
+      date:'2026-12-01',spend:'15.2500',actions_lead:1,campaign:'Synthetic campaign',ad_name:'Synthetic ad'};
+    const rawEvidence={id:'l:9012345678901234',campaign_id:'c:201',ad_id:'ag:301',
+      created_time:'2026-12-02T03:59:00Z',is_organic:'false',full_name:'STRIP_THIS',phone:'STRIP_THIS'};
+    const build=(over={})=>buildAdvertisingAdBatch({scope,ads:[rawAd],evidence:[rawEvidence],observedAt,...over});
+    const normalized=build({ads:[rawAd,{...rawAd,spend:15.25}],evidence:[rawEvidence,rawEvidence]});
+    assert.equal(normalized.p_ads.length,1);
+    assert.equal(normalized.p_evidence.length,1);
+    assert.doesNotMatch(JSON.stringify(normalized),/STRIP_THIS|phone|full_name/);
+    assert.throws(()=>build({evidence:[{...rawEvidence,id:Number(rawEvidence.id.slice(2))}]}),/strings/);
+    assert.throws(()=>build({evidence:[{...rawEvidence,is_organic:true}]}),/No verified/);
+    assert.throws(()=>build({evidence:[{...rawEvidence,created_time:'2026-12-02T07:00:00Z'}]}),/No verified/);
+    assert.throws(()=>build({ads:[rawAd,{...rawAd,spend:10}]}),/Conflicting provider rows/);
+    assert.throws(()=>build({ads:[{...rawAd,account_currency:'USD'}]}),/outside/);
+    const apply=async(args=normalized)=>{
+      const r=await db.query("select public.import_advertising_ad_evidence_batch($1,$2,$3,$4,$5::jsonb,$6::jsonb) as result",
+        [args.p_organization_id,args.p_advisor_id,args.p_account_id,args.p_currency,JSON.stringify(args.p_ads),JSON.stringify(args.p_evidence)]);
+      return r.rows[0].result;
+    };
+    const ad2={...normalized.p_ads[0],ad_id:'302',spend:'4'};
+    await as('service_role',null,async()=>{
+      assert.deepEqual(await apply(),{ads_changed:1,evidence_added:1});
+      assert.deepEqual(await apply(),{ads_changed:0,evidence_added:0});
+      assert.deepEqual(await apply({...normalized,p_ads:[{...normalized.p_ads[0],spend:'3',observed_at:'2026-12-02T12:00:00Z'}]}),
+        {ads_changed:0,evidence_added:0});
+      await assert.rejects(()=>apply({...normalized,p_ads:[{...normalized.p_ads[0],spend:'5'}]}),{code:'23505'});
+      await assert.rejects(()=>apply({...normalized,p_ads:[ad2],p_evidence:[{...normalized.p_evidence[0],ad_id:'302'}]}),{code:'23505'});
+      assert.equal((await db.query("select count(*)::int n from public.advertising_ad_daily")).rows[0].n,1,'Conflicting evidence rolls back its ad');
+      await assert.rejects(()=>apply({...normalized,p_ads:[{...ad2,spend:'10'}],p_evidence:[]}),{code:'22023'});
+      await assert.rejects(()=>apply({...normalized,p_advisor_id:ids.bob}),{code:'22023'});
+      await assert.rejects(()=>apply({...normalized,p_currency:'USD'}),{code:'22023'});
+      await assert.rejects(()=>apply({...normalized,p_ads:[],p_evidence:[{...normalized.p_evidence[0],external_lead_id:'902',ad_id:'777'}]}),{code:'23503'});
+      await assert.rejects(()=>apply({...normalized,p_ads:[{...normalized.p_ads[0],phone:'no'}]}),{code:'22023'});
+      await assert.rejects(()=>apply({...normalized,p_account_id:'102',p_advisor_id:ids.bob,
+        p_ads:[{...normalized.p_ads[0],campaign_id:'202'}],p_evidence:[]}),{code:'23505'});
+      assert.deepEqual(await apply({...normalized,p_ads:[ad2],p_evidence:[]}),{ads_changed:1,evidence_added:0});
+      assert.deepEqual(await apply({...normalized,p_ads:[{...ad2,spend:'5',observed_at:'2026-12-02T14:00:00Z'}],p_evidence:[]}),
+        {ads_changed:1,evidence_added:0});
+    });
+    await as('anon',null,async()=>{
+      await deny(()=>apply());
+      await deny(()=>db.query('select * from public.advertising_meta_evidence'));
+    });
+    for(const [who,adsCount,evidenceCount] of [[ids.alice,2,1],[ids.bob,0,0],[ids.another,0,0],[ids.admin,0,0]]){
+      await as('authenticated',who,async()=>{
+        assert.equal((await db.query('select ad_id from public.advertising_ad_daily')).rows.length,adsCount);
+        assert.equal((await db.query('select external_lead_id from public.advertising_meta_evidence')).rows.length,evidenceCount);
+        await deny(()=>apply());
+        await deny(()=>db.query('select * from public.advertising_ad_identities'));
+      });
+    }
     await as('anon',null,async()=>{
       await deny(()=>db.query('select * from public.advertising_accounts'));
       await deny(()=>db.query('select * from public.advertising_campaign_daily'));

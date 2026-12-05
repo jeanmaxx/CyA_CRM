@@ -134,6 +134,51 @@ async function runConnectedUi({advisorA:A,advisorB:B,transport}){
   }
  }finally{w.close();}
 }
+async function runStoredUi({advisorA:A,advisorB:B,transport}){
+ const dom=new JSDOM('<main id="root"></main>',{url:'http://127.0.0.1:8000/app/',runScripts:'outside-only'});
+ const w=dom.window,el=w.document.getElementById('root');
+ const put=u=>{w.sesionActiva={id:u.uid,organizationId:u.org}};
+ let exported;
+ try{
+  w.CA_CLOUD_CONFIG={advertisingSandbox:true,advertisingStoredEvidence:true};
+  put(A);
+  w.leadsVistaActual=()=>[];w.clientesVistaActual=()=>[];
+  for(const file of ['app-advertising-metrics.js','app-advertising-history.js','app-advertising-performance.js'])w.eval(source(file));
+  w.renderPage=()=>{el.innerHTML=w.renderAdvertisingPerformance();};
+  w.Blob=class{constructor(parts){exported=parts[0];}};
+  w.URL.createObjectURL=()=> 'blob:stored';
+  w.URL.revokeObjectURL=()=>{};
+  w.HTMLAnchorElement.prototype.click=function(){assert.match(this.download,/rendimiento-ad/);};
+  const ownData=()=>({
+   leads:[{id:'kept-record',asesorId:A.uid,nombre:'Private person',metaLead:{externalId:'l:9012345678901235',createdTime:'2026-12-01'}}],
+   clients:[
+    {id:'converted-record',asesorId:A.uid,origenLeadId:'gone-record',comision:999998,estadoPago:'Pagado',
+     prospectoOrigen:{id:'gone-record',asesorId:A.uid,metaLead:{externalId:'l:9012345678901234',createdTime:'2026-12-01'}}},
+    {id:'foreign-record',asesorId:B.uid,origenLeadId:'made-up',prospectoOrigen:{id:'made-up',metaLead:{externalId:'l:9012345678901234'}}}
+   ]
+  });
+  assert.equal(w.cyaAdvertisingConfigureSandbox(makeClient(A,transport,[]),async()=>{throw Error('Persisted path cannot replace source');},ownData),true);
+  w.cyaAdvertisingFilter('from',period.from);
+  w.cyaAdvertisingFilter('to',period.to);
+  w.cyaAdvertisingTab('Reportes');
+  await waitFor(()=>/Synthetic imported ad/.test(el.textContent));
+  assert.equal(w.cyaAdvertisingDownload(),true);
+  assert.match(exported,/"Synthetic imported ad",350,"Registrada; cobertura no certificada",2,2,1,/);
+  assert.doesNotMatch(exported,/901234567|Private person|999998|Comisiones/);
+  w.cyaAdvertisingReportOption('mode','finance');
+  assert.equal(w.cyaAdvertisingDownload(),true);
+  assert.match(exported,/Comisiones cobradas/);
+  assert.doesNotMatch(exported,/999998|Private person/,'Stored evidence does not certify paid amounts');
+  put(B);
+  assert.equal(w.cyaAdvertisingDownload(),false);
+  assert.equal(w.cyaAdvertisingConfigureSandbox(makeClient(B,transport,[]),null,ownData),true);
+  w.renderPage();
+  await waitFor(()=>/solo tiene cifras por campaña/.test(el.textContent));
+  assert.doesNotMatch(el.textContent,/Synthetic imported ad/);
+  assert.equal(w.cyaAdvertisingDownload(),false);
+ }finally{w.close();}
+}
+
 function rowAccount(u){return {organization_id:u.org,advisor_id:u.uid,platform:'meta',account_id:u.acc,currency:'MXN',reporting_timezone:'America/Mexico_City'};}
 function rowDay(u,spend){return {organization_id:u.org,platform:'meta',account_id:u.acc,campaign_id:'201',report_date:period.from,campaign_name:'Synthetic campaign',spend,leads:2,source:'windsor'};}
 async function test(){
@@ -144,6 +189,15 @@ async function test(){
   return response([rowDay(u,u===A?1000:200)]);
  };
  await runConnectedUi({advisorA:A,advisorB:B,transport});
+ const importedAd={...rowDay(A,350),ad_id:'301',ad_name:'Synthetic imported ad'};
+ const storedTransport=async(u,route)=>{
+  if(route.includes('advertising_ad_daily'))return response(u===A?[importedAd]:[]);
+  if(route.includes('advertising_meta_evidence'))return response(u===A?['9012345678901234','9012345678901235'].map(external_lead_id=>({
+    organization_id:A.org,platform:'meta',account_id:A.acc,campaign_id:'201',report_date:period.from,ad_id:'301',external_lead_id
+  })):[]);
+  return transport(u,route);
+ };
+ await runStoredUi({advisorA:A,advisorB:B,transport:storedTransport});
  const calls=[];
  const client=makeClient(A,transport,calls), options={client,view:view(A),...period};
  await assert.rejects(history.load({...options,view:view(B)}),{code:'sign_in'});
@@ -152,6 +206,11 @@ async function test(){
  await assert.rejects(history.load({...options,client:makeClient(A,async(u,path)=>path.includes('campaign_daily')?response([rowDay(B,200)]):transport(u,path),[])}),{code:'history_scope'});
  await assert.rejects(history.load({...options,client:makeClient(A,async(u,path)=>path.includes('campaign_daily')?response([rowDay(A,1000)],200,2):transport(u,path),[])}),{code:'history_incomplete'});
  await assert.rejects(history.load({...options,readVerifiedProof:async({scope})=>({scope:{...scope,advisorId:B.uid}})}),{code:'proof_scope'});
+ const excessive=makeClient(A,async(u,path)=>path.includes('advertising_ad_daily')?
+  response([{...importedAd,spend:1001}]):storedTransport(u,path),[]);
+ await assert.rejects(history.load({...options,client:excessive,readStoredProof:true}),{code:'history_changed'});
+ const emptyProof=makeClient(A,async(u,path)=>path.includes('advertising_ad_daily')?response([]):storedTransport(u,path),[]);
+ await assert.rejects(history.load({...options,client:emptyProof,readStoredProof:true}),{code:'proof_scope'});
  const stop=new AbortController();stop.abort();
  await assert.rejects(history.load({...options,signal:stop.signal}),{code:'aborted'});
  assert(history.isLoopback('127.0.0.1'));assert(!history.isLoopback('test.example.com'));
@@ -163,5 +222,5 @@ async function test(){
  }finally{remote.window.close();}
  console.log('PASS: private-history connection, scope, unverified and verified exports, logout, and loopback-only gate');
 }
-module.exports={runConnectedUi};
+module.exports={runConnectedUi,runStoredUi};
 if(require.main===module)test().catch(e=>{console.error(e);process.exitCode=1;});

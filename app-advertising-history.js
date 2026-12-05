@@ -15,6 +15,36 @@ const ymd=x=>{
 };
 const accountColumns='organization_id,advisor_id,platform,account_id,currency,reporting_timezone';
 const dayColumns='organization_id,platform,account_id,campaign_id,report_date,campaign_name,spend,leads,source';
+const adColumns=dayColumns+',ad_id,ad_name';
+const evidenceColumns='organization_id,platform,account_id,campaign_id,report_date,ad_id,external_lead_id';
+const textId=x=>typeof x==='string'&&/^[0-9]{1,40}$/.test(x);
+const spendUnits=x=>{
+ const m=s(x).match(/^([0-9]{1,14})(?:\.([0-9]{1,4}))?$/);
+ if(!m)throw issue('history_scope');
+ return BigInt(m[1])*10000n+BigInt((m[2]||'').padEnd(4,'0'));
+};
+const metaId=x=>typeof x==='string'&&/^(?:l:)?[0-9]{1,40}$/i.test(x)?x.replace(/^l:/i,''):'';
+function projectCrm(rows,view){
+ const {organizationId,advisorId}=view;
+ const scoped=e=>s(e?.asesorId??e?.advisorId)===advisorId&&
+    (!s(e?.organizationId??e?.organization_id)||s(e?.organizationId??e?.organization_id)===organizationId);
+ const lead=e=>{
+  const m=e?.metaLead??e?.origenMeta;
+  return {id:e?.id,organizationId,advisorId,estado:e?.estado,fechaRegistro:e?.fechaRegistro,fechaInicio:e?.fechaInicio,
+   metaAds:e?.metaAds===true,fuenteContacto:e?.fuenteContacto,
+   ...(m?{metaLead:{externalId:metaId(m.externalId??m.external_id),createdTime:m.createdTime,
+    campaignId:m.campaignId??m.campaign_id,adId:m.adId??m.ad_id,accountId:m.accountId??m.account_id}}:{})};
+ };
+ return {leads:(rows?.leads||[]).filter(scoped).map(lead),
+  clients:(rows?.clients||[]).filter(scoped).map(c=>({
+   id:c.id,organizationId,advisorId,origenLeadId:c.origenLeadId,prospectoId:c.prospectoId,origenProspectoId:c.origenProspectoId,
+   ...(c.prospectoOrigen&&typeof c.prospectoOrigen==='object'?{
+    prospectoOrigen:{...lead(c.prospectoOrigen),
+     organizationId:c.prospectoOrigen.organizationId??c.prospectoOrigen.organization_id??organizationId,
+     advisorId:c.prospectoOrigen.asesorId??c.prospectoOrigen.advisorId??advisorId}
+    }:{})
+  }))};
+}
 const permittedPorts=new Set(['localhost','127.0.0.1','[::1]']);
 const isLoopback=hostname=>permittedPorts.has(hostname);
 const issue=code=>Object.assign(Error(code),{code});
@@ -39,7 +69,7 @@ async function readPages(makeQuery,limit,signal){
  }
 }
 
-async function load({client,view,from,to,accountId='',readVerifiedProof,signal}={}){
+async function load({client,view,from,to,accountId='',readVerifiedProof,readStoredProof=false,readCrmData,signal}={}){
  const organizationId=s(view?.organizationId),advisorId=s(view?.advisorId);
  if(!validWindow(from,to))throw issue('invalid_period');
  if(!organizationId||!advisorId||!client?.auth?.getUser||!client.from)throw issue('sign_in');
@@ -68,6 +98,40 @@ async function load({client,view,from,to,accountId='',readVerifiedProof,signal}=
   seen.add(rowKey);
  }
  const snapshot={account,dailyRows,allowRegisteredSpend:true};
+ if(readStoredProof){
+  const query=(name,fields)=>client.from(name).select(fields,{count:'exact'}).eq('organization_id',organizationId)
+   .eq('account_id',account.accountId).eq('platform','meta').gte('report_date',from).lte('report_date',to).order('report_date');
+  const [adRows,evidence]=await Promise.all([
+   readPages(()=>query('advertising_ad_daily',adColumns).order('campaign_id').order('ad_id'),10000,signal),
+   readPages(()=>query('advertising_meta_evidence',evidenceColumns).order('external_lead_id'),15000,signal)
+  ]);
+  const keys=new Set(),unique=new Set(),spent=new Map(), campaignSpend=new Map(
+   dailyRows.map(r=>[JSON.stringify([r.campaign_id,r.report_date]),spendUnits(r.spend)]));
+
+  const key=r=>JSON.stringify([r.report_date,r.campaign_id,r.ad_id]);
+  const same=r=>r.organization_id===organizationId&&r.platform==='meta'&&r.account_id===account.accountId&&
+     textId(r.campaign_id)&&textId(r.ad_id)&&ymd(r.report_date)&&r.report_date>=from&&r.report_date<=to;
+  for(const r of adRows){
+   if(!same(r)||!['meta_api','windsor'].includes(r.source)||keys.has(key(r))||!seen.has(JSON.stringify([r.campaign_id,r.report_date])))
+    throw issue('history_scope');
+   keys.add(key(r));
+   const group=JSON.stringify([r.campaign_id,r.report_date]);
+   spent.set(group,(spent.get(group)||0n)+spendUnits(r.spend));
+  }
+  if([...spent].some(([group,cost])=>cost>campaignSpend.get(group)))throw issue('history_changed');
+  for(const r of evidence){
+   if(!same(r)||!textId(r.external_lead_id)||unique.has(r.external_lead_id)||!keys.has(key(r)))throw issue('proof_scope');
+   unique.add(r.external_lead_id);
+  }
+  snapshot.dailyRows=dailyRows.concat(adRows);
+  snapshot.providerLeads=evidence.map(r=>({organizationId,advisorId,accountId:account.accountId,
+    externalId:r.external_lead_id,campaignId:r.campaign_id,adId:r.ad_id,reportingDate:r.report_date}));
+  if(typeof readCrmData==='function')Object.assign(snapshot,projectCrm(await readCrmData({organizationId,advisorId,from,to}),{organizationId,advisorId}));
+  if(signal?.aborted)throw issue('aborted');
+  // An imported ID can prove a specific link, not full financial coverage.
+  // Paid, ROI and certified costs require a separately approved source.
+  return {accounts:options,snapshot};
+ }
  if(typeof readVerifiedProof==='function'){
   // This hook is not backed by any production importer. The isolated tests
   // supply explicitly scoped data. It cannot replace the SQL campaign totals.
@@ -93,5 +157,5 @@ async function load({client,view,from,to,accountId='',readVerifiedProof,signal}=
  return {accounts:options,snapshot};
 }
 
-return {load,validWindow,isLoopback};
+return {load,validWindow,isLoopback,projectCrm};
 });

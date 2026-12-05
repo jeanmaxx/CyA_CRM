@@ -28,9 +28,9 @@ window.cyaAdvertisingForget=function(){
  const panel=document.querySelector('[data-advertising-workspace]');
  if(panel)panel.textContent='Inicia sesión para consultar tus resultados personales.';
 };
-window.cyaAdvertisingConfigureSandbox=function(client,readVerifiedProof){
+window.cyaAdvertisingConfigureSandbox=function(client,readVerifiedProof,readCrmData){
  if(!sandboxAllowed()||!client)return false;
- clearHistory();sandbox={client,readVerifiedProof};
+ clearHistory();sandbox={client,readVerifiedProof,readCrmData};
  return true;
 };
 window.cyaAdvertisingReload=function(){clearHistory();refresh();};
@@ -44,7 +44,9 @@ function startHistory(view){
  const state={key,status:'loading',controller:new AbortController(),result:null,error:null};
  history=state;
  window.CyaAdvertisingHistory.load({client,view,from,to,accountId:selectedAccount,
-  readVerifiedProof:sandbox?.readVerifiedProof,signal:state.controller.signal}).then(result=>{
+  readVerifiedProof:sandbox?.readVerifiedProof,readStoredProof:window.CA_CLOUD_CONFIG?.advertisingStoredEvidence===true,
+  readCrmData:sandbox?.readCrmData||(()=>typeof store!=='undefined'?{leads:store.leads,clients:store.clientes}:null),
+  signal:state.controller.signal}).then(result=>{
   if(history!==state||!sameView(view,currentView()))return;
   state.result=result;state.status='ready';
  }).catch(error=>{
