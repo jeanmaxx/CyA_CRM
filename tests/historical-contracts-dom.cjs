@@ -4,9 +4,9 @@ async function run(){
  const dom=new JSDOM('<main></main>',{runScripts:'outside-only',url:'https://crm.example.test'});
  const w=dom.window,d=w.document,c={id:'s1',nombre:'Ficticia <1>',servicio:'retiro_desempleo',asesorId:'advisor'};
  let settings={enabled:true,batch:true};
- const calls=[];
+ const calls=[], prompts=[];
  Object.assign(w,{sesionActiva:{id:'advisor',rol:'advisor'},CA_ORG_ID:'cya',store:{clientes:[c]},
-  syncVersions:{clients:{s1:'version-original'}},syncDiff:()=>[],confirm:()=>true,
+  syncVersions:{clients:{s1:'version-original'}},syncDiff:()=>[],confirm:message=>{prompts.push(message);return true;},
   supabaseClient:{async rpc(name,args){
    calls.push([name,args]);if(name==='crm_historical_contract_settings')return {data:settings};
    return {data:args.p_items.map(x=>({id:x.id,closed:false,updated_at:'nueva-version'}))};
@@ -66,7 +66,8 @@ async function run(){
    shell.innerHTML=api.controls();shell.querySelector('[data-hc-batch]').click();
    const batch=d.querySelector('.cya-hc-batch'),picker=batch.querySelector('[data-hc-month]'),
      rows=batch.querySelector('[data-hc-rows]'),pending=batch.querySelector('[data-hc-pending]'),
-     search=batch.querySelector('[data-hc-search]'),count=batch.querySelector('[data-hc-count]');
+     search=batch.querySelector('[data-hc-search]'),count=batch.querySelector('[data-hc-count]'),
+     master=batch.querySelector('[data-hc-select-visible]');
    const desktop=()=>[...rows.querySelectorAll('tbody [data-hc-check]')];
    assert.equal(picker.value,'2026-11');assert.match(picker.textContent,/Noviembre 2026 · 51 pendientes/);
    assert.equal(desktop().length,51,'No duplicate rows and no stray months');
@@ -77,10 +78,22 @@ async function run(){
    assert.equal(rows.querySelectorAll('.cya-hc-mobile [data-hc-check]').length,51);
    pending.click();assert.match(rows.textContent,/Histórico confirmado/);assert.match(rows.textContent,/Generado en CRM/);
    assert.doesNotMatch(rows.textContent,/No listar/);pending.click();
-   desktop().forEach(b=>b.click());
+   assert.equal(master.checked,false); assert.equal(master.disabled,false);
+   master.click();
    assert.equal(desktop().filter(b=>b.checked).length,50);assert.match(count.textContent,/50 seleccionados/);
-   assert.equal(picker.disabled,true);assert.match(batch.querySelector('[role=status]').textContent,/límite es de 50/);
+   assert.equal(picker.disabled,true);assert.match(batch.querySelector('[role=status]').textContent,/Quedó 1 expediente visible/);
+   assert.equal(master.checked,false);assert.equal(master.indeterminate,true);assert.equal(desktop().at(-1).checked,false);
    assert.equal(rows.querySelectorAll('.cya-hc-mobile [data-hc-check]:checked').length,50);
+   desktop()[0].click();assert.equal(desktop().filter(b=>b.checked).length,49);
+   assert.equal(rows.querySelector('.cya-hc-mobile [data-hc-check]').checked,false);
+   desktop()[50].click();assert.equal(desktop().filter(b=>b.checked).length,50);
+   search.value='Noviembre 50';search.dispatchEvent(new w.Event('input'));
+   assert.equal(master.checked,true);assert.match(count.textContent,/49 fuera del filtro/);
+   master.click();assert.equal(desktop()[0].checked,false);assert.match(count.textContent,/49 seleccionados/);
+   master.click();assert.equal(desktop()[0].checked,true);assert.match(count.textContent,/50 seleccionados/);
+   search.value='sin coincidencias';search.dispatchEvent(new w.Event('input'));
+   assert.equal(master.disabled,true);assert.match(count.textContent,/50 fuera del filtro/);
+   search.value='';search.dispatchEvent(new w.Event('input'));
    batch.querySelector('[data-hc-clear]').click();
    assert.equal(picker.disabled,false);assert.match(count.textContent,/0 seleccionados/);
    picker.value='2026-10';picker.dispatchEvent(new w.Event('change'));
@@ -94,13 +107,17 @@ async function run(){
    assert.equal(desktop().length,1);assert.match(rows.textContent,/Sin solicitud/);assert.match(rows.textContent,/Sin solicitud registrada/);
    assert.equal(calls.filter(([name])=>name==='crm_confirm_historical_contracts').length,1,'Opening, filtering and selecting alone never submits a batch');
    picker.value='2026-10';picker.dispatchEvent(new w.Event('change'));
-   desktop().forEach(b=>b.click());
+   master.click();assert.equal(master.checked,true);assert.equal(master.indeterminate,false);
+   desktop()[1].click();assert.equal(master.indeterminate,true);
+   master.click();assert.equal(desktop().filter(b=>b.checked).length,2);
    batch.querySelector('[data-hc-close-month]').value='2026-10';
    const exact=rows.querySelector('tbody [data-hc-close-date]');
    exact.value='15/10/2026';exact.dispatchEvent(new w.Event('input',{bubbles:true}));
+   search.value='alvaro';search.dispatchEvent(new w.Event('input'));
    batch.querySelector('form').dispatchEvent(new w.Event('submit',{cancelable:true}));
    await new Promise(resolve=>w.setTimeout(resolve,0));
    const sent=calls.at(-1)[1];
+   assert.match(prompts.at(-1),/incluye 1 fuera del filtro/);
    assert.equal(sent.p_batch,true);
    assert.equal(sent.p_items[0].closedDate,'2026-10-15');assert.equal(sent.p_items[0].closedMonth,null);
    assert.equal(sent.p_items[1].closedDate,null);assert.equal(sent.p_items[1].closedMonth,'2026-10');
