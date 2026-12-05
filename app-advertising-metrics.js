@@ -360,11 +360,13 @@
       const moneyReady=includeFinances&&typeof snapshot.commission==='function'&&typeof snapshot.isPaid==='function'&&
         attributed&&!blocked.has('collections_not_verified')&&!blocked.has('currency_not_verified');
       const m=r.totals;
+      const registered=snapshot.allowRegisteredSpend===true&&m.spend!==null&&!m.invalidSpendRows;
       const row={
         campaign:label.campaignName||'Campaña '+label.campaignId,
         ...(group==='ad'?{ad:label.adName||'Anuncio '+label.adId}:{}),
-        investment:spendReady?m.spend:null,
-        platformLeads:spendReady&&!m.daysWithUnknownPlatformLeads?m.platformLeads:null,
+        investment:spendReady||registered?m.spend:null,
+        ...(snapshot.allowRegisteredSpend===true?{investmentStatus:spendReady?'Verificada':registered?'Registrada; cobertura no certificada':'No disponible'}:{}),
+        platformLeads:(spendReady||registered)&&!m.daysWithUnknownPlatformLeads?m.platformLeads:null,
         crmLeads:attributed||m.crmLeads>0?m.crmLeads:null,
         converted:attributed||m.converted>0?m.converted:null,
         conversionRate:attributed?m.conversionRate:null,
@@ -381,11 +383,13 @@
       val.push(row);
     }
     const rows=val.sort((a,b)=>a.campaign.localeCompare(b.campaign,'es')||str(a.ad).localeCompare(str(b.ad),'es'));
-    return {from,to,currency:account.currency,group,includeFinances:includeFinances===true,rows};
+    return {from,to,currency:account.currency,group,includeFinances:includeFinances===true,
+      ...(snapshot.allowRegisteredSpend===true?{showInvestmentStatus:true}:{}),rows};
   }
   function reportColumns(report){
     return [['campaign','Campaña'],...(report.group==='ad'?[['ad','Anuncio']]:[]),
-      ['investment','Inversión ('+report.currency+')'],['platformLeads','Resultados de Meta'],
+      ['investment','Inversión ('+report.currency+')'],
+      ...(report.showInvestmentStatus?[['investmentStatus','Cobertura de inversión']]:[]),['platformLeads','Resultados de Meta'],
       ['crmLeads','Prospectos CRM atribuidos'],['converted','Clientes generados'],['conversionRate','Conversión (%)'],
       ['costPerClient','Costo por cliente ('+report.currency+')'],['attribution','Atribución'],
       ...(report.includeFinances?[['collected','Comisiones cobradas ('+report.currency+')'],

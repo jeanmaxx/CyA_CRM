@@ -14,6 +14,64 @@ const currentView=()=>{
 const sameView=(a,b)=>a.advisorId===b.advisorId&&a.organizationId===b.organizationId;
 const labelTab=t=>t==='Finanzas'?'Ganancias reales':t;
 const noData='No disponible';
+let selectedAccount='', sandbox=null, history=null, lastView=null;
+// The isolated connector is opt-in and restricted to a local test host.
+// No production configuration supplies proof or turns on these REST reads.
+const sandboxAllowed=()=>window.CA_CLOUD_CONFIG?.advertisingSandbox===true&&
+  window.CyaAdvertisingHistory?.isLoopback(location.hostname);
+function clearHistory(){
+ const old=history;history=null;visibleReport=null;
+ if(old?.controller)old.controller.abort();
+}
+window.cyaAdvertisingForget=function(){
+ clearHistory();lastView=null;selectedAccount='';campaign='';
+ const panel=document.querySelector('[data-advertising-workspace]');
+ if(panel)panel.textContent='Inicia sesión para consultar tus resultados personales.';
+};
+window.cyaAdvertisingConfigureSandbox=function(client,readVerifiedProof){
+ if(!sandboxAllowed()||!client)return false;
+ clearHistory();sandbox={client,readVerifiedProof};
+ return true;
+};
+window.cyaAdvertisingReload=function(){clearHistory();refresh();};
+function startHistory(view){
+ if(!sandboxAllowed()||!view.organizationId)return;
+ const client=sandbox?.client||(typeof supabaseClient!=='undefined'?supabaseClient:null);
+ if(!client)return;
+ const key=JSON.stringify([view.advisorId,view.organizationId,from,to,selectedAccount]);
+ if(history?.key===key)return;
+ clearHistory();
+ const state={key,status:'loading',controller:new AbortController(),result:null,error:null};
+ history=state;
+ window.CyaAdvertisingHistory.load({client,view,from,to,accountId:selectedAccount,
+  readVerifiedProof:sandbox?.readVerifiedProof,signal:state.controller.signal}).then(result=>{
+  if(history!==state||!sameView(view,currentView()))return;
+  state.result=result;state.status='ready';
+ }).catch(error=>{
+  if(history!==state||!sameView(view,currentView()))return;
+  state.error=error.code||'history_unavailable';state.status='error';
+ }).finally(()=>{
+  if(history===state&&sameView(view,currentView())&&document.querySelector('[data-advertising-workspace]')&&
+    (typeof currentPage==='undefined'||currentPage==='rendimiento'))refresh();
+ });
+}
+function historyPanel(){
+ if(!history)return '';
+ const accountChoices=history.result?.accounts||[];
+ const selector=accountChoices.length>1?'<label>Cuenta publicitaria <select class="form-input" onchange="cyaAdvertisingFilter(\'account\',this.value)">'+
+  '<option value="">Selecciona una cuenta</option>'+accountChoices.map(x=>'<option value="'+esc(x.id)+'" '+
+  (x.id===selectedAccount?'selected':'')+'>Cuenta terminada en '+esc(x.id.slice(-4))+' · '+esc(x.currency)+'</option>').join('')+'</select></label>':'';
+ const messages={invalid_period:'Elige un periodo válido de hasta 93 días.',too_many_rows:'Reduce el periodo para consultar menos filas.',
+   sign_in:'La sesión ya no puede consultar el histórico. Inicia sesión nuevamente.'};
+ const hint=history.status==='loading'?'Consultando histórico privado…':history.status==='error'?
+   (messages[history.error]||'No se pudo consultar el histórico privado. Puedes reintentar.') :
+   !accountChoices.length?'No hay una cuenta publicitaria disponible para tu sesión.' :
+   !history.result?.snapshot?'Selecciona una cuenta para consultar sus cifras.':
+   !history.result.snapshot.dailyRows.length?'No hay observaciones registradas para este periodo. No se interpretan como gasto cero.':'';
+ return '<div class="card" style="padding:12px"><strong>Histórico privado · Pruebas</strong>'+selector+
+   (hint?'<p role="status">'+esc(hint)+'</p>':'')+
+   (history.status==='error'?'<button type="button" class="btn" onclick="cyaAdvertisingReload()">Reintentar</button>':'')+'</div>';
+}
 function reportTable(report,keys){
  const columns=window.CyaAdvertisingMetrics.reportColumns(report).filter(([key])=>!keys||keys.includes(key));
  const display=(key,v)=>{
@@ -50,16 +108,28 @@ window.cyaAdvertisingDownload=function(){
  setTimeout(()=>URL.revokeObjectURL(url),1000);
  return true;
 };
-window.cyaAdvertisingFilter=function(key,value){if(key==='from')from=value;if(key==='to')to=value;if(key==='campaign')campaign=value;refresh();};
+window.cyaAdvertisingFilter=function(key,value){
+ if(key==='from')from=value;
+ if(key==='to')to=value;
+ if(key==='campaign')campaign=value;
+ if(key==='account'){selectedAccount=/^\d{1,40}$/.test(value)?value:'';campaign='';}
+ visibleReport=null;
+ refresh();
+};
 window.cyaAdvertisingTab=function(value){if(['Resumen','Campañas','Conversión','Finanzas','Reportes','Configuración'].includes(value)){tab=value;refresh();}};
-// The existing CRM has not connected a verified source yet. An authorized
-// read-side adapter can supply a snapshot for this render, never via a global cache.
+// The optional snapshot parameter also supports isolated rendering tests.
 window.renderAdvertisingPerformance=function(snapshot=null){
  visibleReport=null;
  const view=currentView(), advisor=view.advisorId;
+ if(lastView&&!sameView(lastView,view)){clearHistory();selectedAccount='';campaign='';}
+ lastView=view;
  if(!advisor||!window.CyaAdvertisingMetrics)return '<div class="card">Inicia sesión para consultar tus resultados personales.</div>';
  if(!to){const d=new Date();to=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
  if(!from)from=to.slice(0,7)+'-01';
+ if(!snapshot&&['Campañas','Finanzas','Reportes'].includes(tab)){
+  startHistory(view);
+  if(history?.status==='ready')snapshot=history.result?.snapshot;
+ }
  const leads=(typeof leadsVistaActual==='function'?leadsVistaActual():[]).filter(l=>String(l.asesorId)===String(advisor));
  const clients=(typeof clientesVistaActual==='function'?clientesVistaActual():[]).filter(c=>String(c.asesorId)===String(advisor));
  const campaigns=new Map();for(const l of leads)if(cid(l))campaigns.set(cid(l),meta(l).campaignName||cid(l));
@@ -81,12 +151,17 @@ window.renderAdvertisingPerformance=function(snapshot=null){
  const m=window.CyaAdvertisingMetrics.summarize({leads,clients,advisorId:advisor,from,to,campaignId:campaign,commission:()=>null,isPaid:()=>false,isClosed:c=>!c.descartado&&!c.devueltoAProspectos&&['concluido','honorarios_recibidos'].includes(c.etapa)});
  const cards=(items)=>'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">'+items.map(x=>card(...x)).join('')+'</div>';
  if(tab==='Resumen')body=cards([['Prospectos Meta en CRM (preliminar)',m.crmLeads],['Vínculos a cliente (sin conciliar)',m.converted],['Inversión Meta','Pendiente de conexión'],['Comisiones atribuidas','Pendiente de conciliación']]);
- if(tab==='Campañas')body='<div class="card" style="padding:16px"><strong>Campañas identificadas en el CRM</strong>'+[...campaigns].map(([k,v])=>'<p>'+esc(v)+' · '+esc(k)+'</p>').join('')+'<p>La inversión por campaña requiere conectar el histórico privado.</p></div>';
  if(tab==='Conversión')body=cards([['En seguimiento',m.followup],['Descartados',m.discarded],['Convertidos',m.converted],['Vínculos ambiguos',m.ambiguous],['Convertidos sin vínculo',m.unlinkedConverted]])+'<div class="card" style="padding:16px;margin-top:12px">'+Object.entries(m.causes).map(([k,v])=>'<p>'+esc(k)+': '+esc(v)+'</p>').join('')+'</div>';
  const build=(group,includeFinances)=>window.CyaAdvertisingMetrics.buildReport({snapshot,view,from,to,campaignId:campaign,group,includeFinances});
+ if(tab==='Campañas'){
+  const campaignReport=build('campaign',false);
+  body=campaignReport?.rows.length?reportTable(campaignReport):'<div class="card" style="padding:16px"><strong>Campañas identificadas en el CRM</strong>'+
+   [...campaigns].map(([k,v])=>'<p>'+esc(v)+' · '+esc(k)+'</p>').join('')+
+   '<p>No hay inversión recuperada del histórico privado para este periodo.</p></div>';
+ }
  if(tab==='Finanzas'){
   const finances=build('campaign',true);
-  body=(finances?.rows.length?reportTable(finances,['campaign','investment','collected','pending','afterAds',
+  body=(finances?.rows.length?reportTable(finances,['campaign','investment','investmentStatus','collected','pending','afterAds',
     'advertisingRoiPercent','totalKnownCosts','netAfterDirectCosts']):
     cards([['Inversión verificada',noData],['Comisiones cobradas atribuidas',noData],['Comisiones pendientes',noData],
       ['Saldo después de publicidad',noData],['Retorno publicitario',noData],['Ganancia neta después de costos directos',noData]]))+
@@ -103,12 +178,14 @@ window.renderAdvertisingPerformance=function(snapshot=null){
    '<option value="conversion" '+(reportMode==='conversion'?'selected':'')+'>Inversión, leads y conversión</option>'+
    '<option value="finance" '+(reportMode==='finance'?'selected':'')+'>Incluir ganancias y comisiones</option></select></label></div>'+
    '<p>El reporte usa cifras agrupadas y no incluye expedientes ni datos de contacto. El retorno solo se muestra con datos verificados.</p>'+
-   (report?.rows.length?reportTable(report):'<p>No hay cifras verificadas para generar un reporte de este periodo.</p>')+
+   (report?.rows.length?reportTable(report):reportGroup==='ad'&&snapshot?.dailyRows?.length?
+    '<p>El histórico disponible solo tiene cifras por campaña. Cambia el desglose para consultarlas; no se reparte el gasto entre anuncios.</p>':
+    '<p>No hay cifras disponibles para generar un reporte de este periodo.</p>')+
    '<div><button type="button" class="btn btn-primary" onclick="cyaAdvertisingDownload()" '+
    (visibleReport?'':'disabled')+'>Exportar CSV</button></div></div>';
  }
  if(tab==='Configuración')body='<div class="card" style="padding:16px"><strong>Integración Meta Ads existente</strong><p>La configuración permanece en Mi cuenta para evitar afectar la conexión activa.</p><button class="btn btn-primary" onclick="navigate(\'cuenta\')">Abrir Mi cuenta</button></div>';
  }catch(e){body='<div class="card" style="padding:16px">No se pudo calcular el periodo seleccionado. Verifica las fechas.</div>';}
- return '<section style="display:grid;gap:14px"><div class="section-title">Rendimiento publicitario · Mi vista</div><div style="display:flex;flex-wrap:wrap;gap:6px">'+nav+'</div><div class="card" style="padding:12px;display:flex;flex-wrap:wrap;gap:12px"><label>Desde <input class="form-input" type="date" value="'+esc(from)+'" onchange="cyaAdvertisingFilter(\'from\',this.value)"></label><label>Hasta <input class="form-input" type="date" value="'+esc(to)+'" onchange="cyaAdvertisingFilter(\'to\',this.value)"></label><label>Campaña <select class="form-input" onchange="cyaAdvertisingFilter(\'campaign\',this.value)">'+opts+'</select></label></div><p style="color:var(--text-muted)">Resumen del CRM preliminar. Las ganancias y los reportes usan únicamente cifras del cruce verificable.</p>'+body+'</section>';
+ return '<section data-advertising-workspace style="display:grid;gap:14px"><div class="section-title">Rendimiento publicitario · Mi vista</div><div style="display:flex;flex-wrap:wrap;gap:6px">'+nav+'</div><div class="card" style="padding:12px;display:flex;flex-wrap:wrap;gap:12px"><label>Desde <input class="form-input" type="date" value="'+esc(from)+'" onchange="cyaAdvertisingFilter(\'from\',this.value)"></label><label>Hasta <input class="form-input" type="date" value="'+esc(to)+'" onchange="cyaAdvertisingFilter(\'to\',this.value)"></label><label>Campaña <select class="form-input" onchange="cyaAdvertisingFilter(\'campaign\',this.value)">'+opts+'</select></label></div><p style="color:var(--text-muted)">Resumen del CRM preliminar. Las ganancias y los reportes usan únicamente cifras del cruce verificable.</p>'+(sandboxAllowed()&&['Campañas','Finanzas','Reportes'].includes(tab)?historyPanel():'')+body+'</section>';
 };
 })();
