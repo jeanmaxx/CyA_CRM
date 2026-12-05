@@ -55,5 +55,201 @@
     const platformLeads=valid.length?valid.reduce((s,r)=>s+Number(r.leads),0):null;
     return {crmLeads:cohort.length,converted:converted.size,discarded,followup,ambiguous,unlinkedConverted,causes,closed,collected:round(collected),pending:round(pending),unknownCommission,spend,platformLeads,invalidSpend,spendDays:new Set(valid.map(r=>date(r.date))).size,cpl:spend!==null&&platformLeads>0?round(spend/platformLeads):null,conversionRate:cohort.length?round(converted.size/cohort.length*100):null};
   }
-  return {summarize};
+  // Reconcile an authorized account snapshot. Never infer attribution from
+  // campaign names, phones, CURPs, timestamps alone, or search/display labels.
+  function reconcile({account,from,to,campaignId='',leads=[],clients=[],providerLeads=[],dailyRows=[],coverage=null,directCosts=null,commission,isPaid,isClosed}={}){
+    const org=id(account?.organizationId), advisor=id(account?.advisorId);
+    const accountKey=v=>id(v).replace(/^act_/i,'');
+    const activeAccount=accountKey(account?.accountId), currency=id(account?.currency);
+    const filter=id(campaignId), timezone=id(account?.timeZone);
+    const calendar=v=>{
+      const s=str(v);
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return '';
+      const d=new Date(s+'T00:00:00Z');
+      return Number.isFinite(+d)&&d.toISOString().slice(0,10)===s?s:'';
+    };
+    if(!org||!advisor||!activeAccount||!timezone||!/^[A-Z]{3}$/.test(currency))throw Error('Authorized account scope required');
+    if(!calendar(from)||!calendar(to)||from>to)throw Error('Valid reporting dates required');
+    if(![commission,isPaid,isClosed].every(f=>typeof f==='function'))throw Error('Canonical finance and closure callbacks required');
+    const formatter=new Intl.DateTimeFormat('en',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'});
+    const reportingDay=v=>{
+      const s=str(v);
+      if(calendar(s))return s;
+      if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(s)||!calendar(s.slice(0,10)))return '';
+      const d=new Date(s);if(!Number.isFinite(+d))return '';
+      const parts=Object.fromEntries(formatter.formatToParts(d).map(x=>[x.type,x.value]));
+      return calendar(parts.year+'-'+parts.month+'-'+parts.day);
+    };
+    const inside=d=>Boolean(d)&&d>=from&&d<=to;
+    const sameOrg=e=>id(e.organizationId??e.organization_id)===org;
+    const sameAdvisor=e=>id(e.advisorId??e.asesorId??e.advisor_id)===advisor;
+    const own=e=>sameOrg(e)&&sameAdvisor(e);
+    const amount=v=>{
+      if(!['string','number'].includes(typeof v)||!/^\d+(?:\.\d+)?$/.test(str(v)))return null;
+      const n=Number(v);
+      return Number.isFinite(n)&&n<=Number.MAX_SAFE_INTEGER/10000?n:null;
+    };
+    const count=v=>{const n=amount(v);return Number.isSafeInteger(n)?n:null;};
+    const add=(groups,key,value)=>{const g=groups.get(key);if(g)g.push(value);else groups.set(key,[value]);};
+    const distinctValues=values=>[...new Set(values)];
+    const sameValues=rows=>distinctValues(rows.map(x=>JSON.stringify(x))).length===1;
+    const metaExternal=e=>id(meta(e).externalId??meta(e).external_id);
+    const evidenceByExternal=new Map(), invalidEvidence=new Set();
+    for(const e of providerLeads){
+      if(!own(e))continue;
+      const ext=id(e.externalId), acct=accountKey(e.accountId), campaign=id(e.campaignId);
+      const day=calendar(e.reportingDate)||(!str(e.reportingDate)?reportingDay(e.createdTime):'');
+      if(!ext)continue;
+      if(acct&&campaign&&day)add(evidenceByExternal,ext,{acct,campaign,day});
+      else invalidEvidence.add(ext);
+    }
+
+    // Normalize only fields used by reconciliation. Keep all scoped CRM leads
+    // when detecting duplicate external records, even outside the selected dates.
+    const crmGroups=new Map(), extToCrm=new Map();
+    const review=new Map();
+    function flag(kind,key,reason){
+      const group=kind+':'+key;
+      review.set(group,{kind,id:key,reason});
+    }
+    for(const e of leads){
+      if(!own(e)||!isMeta(e))continue;
+      const key=id(e.id), ext=metaExternal(e);
+      const day=reportingDay(meta(e).createdTime??e.fechaRegistro??e.fechaInicio);
+      if(!key){if(inside(day))flag('prospect','', 'missing_crm_id');continue;}
+      const c={ext,day,acct:accountKey(meta(e).accountId??meta(e).account_id),
+        campaign:id(meta(e).campaignId??meta(e).campaign_id),status:str(e.estado).toLowerCase()};
+      add(crmGroups,key,c);
+      if(ext)add(extToCrm,ext,key);
+    }
+    const eligible=new Map(), campaigns=new Map();
+    function createBucket(key){return {campaignId:key,crmLeads:0,converted:0,closed:0,discarded:0,followup:0,
+      collected:0,pending:0,unknownCommission:0,spend:null,platformLeads:null,spendDates:new Set(),
+      leadDates:new Set(),missingLeadDates:new Set(),invalidSpendRows:0};}
+    function bucket(key){if(!campaigns.has(key))campaigns.set(key,createBucket(key));return campaigns.get(key);}
+    for(const [key,entries] of crmGroups){
+      const c=entries[0], allEvidence=entries.flatMap(x=>evidenceByExternal.get(x.ext)||[]);
+      const currentEvidence=allEvidence.filter(x=>x.acct===activeAccount&&inside(x.day)&&(!filter||x.campaign===filter));
+      const candidate=entries.some(x=>inside(x.day)||!x.day)&&(!filter||entries.some(x=>!x.campaign||x.campaign===filter));
+      if(!sameValues(entries)){if(candidate||currentEvidence.length)flag('prospect',key,'conflicting_crm_record');continue;}
+      if(!c.ext){if(candidate)flag('prospect',key,c.day?'missing_meta_lead_id':'missing_date_and_evidence');continue;}
+      if(invalidEvidence.has(c.ext)){if(candidate||currentEvidence.length)flag('prospect',key,'incomplete_provider_evidence');continue;}
+      if(!allEvidence.length){if(candidate)flag('prospect',key,c.day?'missing_provider_evidence':'missing_date_and_evidence');continue;}
+      if(!currentEvidence.length)continue; // verified origin outside the selected account, campaign or time period
+      if(!sameValues(allEvidence)){flag('prospect',key,'conflicting_provider_evidence');continue;}
+      const origin=currentEvidence[0];
+      if(distinctValues(extToCrm.get(c.ext)||[]).length!==1){flag('prospect',key,'duplicate_meta_lead');continue;}
+      if((c.acct&&c.acct!==origin.acct)||(c.campaign&&c.campaign!==origin.campaign)){
+        flag('prospect',key,'conflicting_campaign_or_account');continue;
+      }
+      eligible.set(key,{campaign:origin.campaign,status:c.status});
+      bucket(origin.campaign).crmLeads++;
+    }
+
+    const clientGroups=new Map(), clientIdsByLead=new Map();
+    const badLeadLinks=new Set();
+    for(const c of clients){
+      if(!own(c))continue;
+      const key=id(c.id);
+      const origins=distinctValues([c.origenLeadId,c.prospectoId,c.origenProspectoId,c.prospectoOrigen?.id].map(id).filter(Boolean)).sort();
+      // A direct client cannot be attributed, but a conflicting copy of the
+      // same CRM id without an origin must also block a claimed connection.
+      if(!key){for(const origin of origins)if(eligible.has(origin))badLeadLinks.add(origin);continue;}
+      const linked=origins.some(x=>eligible.has(x));
+      add(clientGroups,key,{origins,amount:linked?amount(commission(c)):null,paid:linked&&isPaid(c)===true,closed:linked&&isClosed(c)===true});
+    }
+    const cleanClients=new Map();
+    for(const [key,entries] of clientGroups){
+      const origins=distinctValues(entries.flatMap(x=>x.origins));
+      const attributed=origins.filter(x=>eligible.has(x));
+      if(!attributed.length){
+        if(origins.some(x=>review.has('prospect:'+x)))flag('client',key,'origin_not_verified');
+        continue;
+      }
+      if(origins.length!==1||!sameValues(entries)){
+        flag('client',key,'conflicting_client_link');
+        for(const origin of attributed)badLeadLinks.add(origin);
+        continue;
+      }
+      cleanClients.set(key,entries[0]);add(clientIdsByLead,origins[0],key);
+    }
+    for(const [key,origin] of eligible){
+      const b=bucket(origin.campaign), matches=clientIdsByLead.get(key)||[];
+      if(badLeadLinks.has(key)||matches.length>1){
+        flag('prospect',key,'ambiguous_conversion');
+        for(const c of matches)flag('client',c,'ambiguous_conversion');
+      }else if(matches.length===1){
+        const c=cleanClients.get(matches[0]);
+        b.converted++;if(c.closed)b.closed++;
+        if(c.amount===null)b.unknownCommission++;
+        else if(c.paid)b.collected+=c.amount;
+        else b.pending+=c.amount;
+      }else if(origin.status==='convertido')flag('prospect',key,'converted_without_client_link');
+      else if(origin.status==='archivado')b.discarded++;
+      else b.followup++;
+    }
+
+    const daily=new Map();
+    for(const e of dailyRows){
+      // SQL daily rows have no advisor/currency columns: the registered account
+      // supplies them. If an adapter includes either, a mismatch is rejected.
+      if(!sameOrg(e)||accountKey(e.accountId??e.account_id)!==activeAccount)continue;
+      if((e.advisorId!=null||e.asesorId!=null||e.advisor_id!=null)&&!sameAdvisor(e))continue;
+      if(e.platform&&e.platform!=='meta')continue;
+      const key=id(e.campaignId??e.campaign_id), day=calendar(e.date??e.report_date);
+      if(!key||!inside(day)||(filter&&filter!==key))continue;
+      const spend=amount(e.spend), reported=count(e.leads);
+      const dayKey=JSON.stringify([key,day]);
+      add(daily,dayKey,{key,day,spend,reported,valid:!e.currency||e.currency===currency});
+    }
+    for(const rows of daily.values()){
+      const r=rows[0], b=bucket(r.key);
+      if(!sameValues(rows)||!r.valid||r.spend===null){b.invalidSpendRows++;continue;}
+      b.spend=(b.spend??0)+r.spend;
+      b.spendDates.add(r.day);
+      if(r.reported===null)b.missingLeadDates.add(r.day);
+      else{b.platformLeads=(b.platformLeads??0)+r.reported;b.leadDates.add(r.day);}
+    }
+    const totals=createBucket(filter);
+    for(const b of campaigns.values()){
+      for(const k of ['crmLeads','converted','closed','discarded','followup','collected','pending','unknownCommission','invalidSpendRows'])totals[k]+=b[k];
+      for(const k of ['spend','platformLeads'])if(b[k]!==null)totals[k]=(totals[k]??0)+b[k];
+      for(const k of ['spendDates','leadDates','missingLeadDates'])for(const d of b[k])totals[k].add(d);
+    }
+    const periodDays=(Date.parse(to+'T00:00:00Z')-Date.parse(from+'T00:00:00Z'))/86400000+1;
+    function output(b){
+      const {spendDates,leadDates,missingLeadDates,...fields}=b;
+      const daysWithoutSpend=periodDays-spendDates.size;
+      return {...fields,spend:fields.spend===null?null:round(fields.spend),collected:round(fields.collected),pending:round(fields.pending),
+        conversionRate:b.crmLeads?round(b.converted*100/b.crmLeads):null,
+        observedSpendDays:spendDates.size,daysWithoutSpend,daysWithPlatformLeads:leadDates.size,
+        daysWithUnknownPlatformLeads:missingLeadDates.size,
+        // This is coverage of supplied records, not evidence of coverage
+        // across every active campaign. Do not infer profitability from it.
+        periodDays};
+    }
+    const scope={organizationId:org,advisorId:advisor,accountId:activeAccount,currency,timeZone:timezone,from,to,campaignId:filter};
+    const summary=output(totals);
+    // Missing rows are unknown, not zero. A verified read-side adapter must
+    // explicitly attest to scope, completeness and matching currencies.
+    const sameScope=coverage&&Object.keys(scope).every(k=>coverage.scope?.[k]===scope[k]);
+    const blocked=[];
+    if(!sameScope||coverage.spendComplete!==true||summary.spend===null||summary.daysWithoutSpend||summary.invalidSpendRows)blocked.push('spend_not_verified');
+    if(!sameScope||coverage.attributionComplete!==true||review.size)blocked.push('attribution_not_verified');
+    if(!sameScope||coverage.collectionsComplete!==true||summary.unknownCommission)blocked.push('collections_not_verified');
+    if(!sameScope||coverage.commissionCurrency!==currency)blocked.push('currency_not_verified');
+    const afterAds=blocked.length?null:round(summary.collected-summary.spend);
+    const extra=sameScope&&coverage.directCostsComplete===true&&directCosts?.currency===currency?amount(directCosts.amount):null;
+    const profitability={
+      afterAds,
+      advertisingRoiPercent:afterAds!==null&&summary.spend>0?round(afterAds*100/summary.spend):null,
+      totalKnownCosts:afterAds!==null&&extra!==null?round(summary.spend+extra):null,
+      netAfterDirectCosts:afterAds!==null&&extra!==null?round(afterAds-extra):null,
+      blocked
+    };
+    return {scope,totals:summary,profitability,
+      byCampaign:[...campaigns.values()].map(output).sort((a,b)=>a.campaignId.localeCompare(b.campaignId)),
+      review:[...review.values()]};
+  }
+  return {summarize,reconcile};
 });

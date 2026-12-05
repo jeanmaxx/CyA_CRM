@@ -1,0 +1,19 @@
+# Conciliación de publicidad (etapa 1)
+
+Esta preparación no conecta cuentas reales ni guarda cifras de Windsor, Meta o CRM. La pestaña en borrador no muestra ingresos ni utilidad como si ya estuvieran conciliados.
+
+## Cómo se cruzan los datos
+
+1. **Inversión:** una cuenta autorizada, una moneda y una fecha de reporte por fila de campaña. Una ausencia de filas no equivale a gasto cero. No sumar dos observaciones de la misma campaña y día ni sumar monedas.
+2. **Prospectos:** una fuente verificada del proveedor debe vincular el ID externo del prospecto con cuenta, campaña y día de captación en la zona horaria de la cuenta. El CRM actual recibe nombres de campaña y, cuando existe, un ID externo; no siempre recibe IDs de cuenta y campaña. Una coincidencia de nombre, teléfono, CURP u hora no acredita el origen. El gasto agregado de Windsor no proporciona por sí solo el vínculo individual.
+3. **Clientes:** se usa la referencia explícita del cliente al expediente original, dentro de la organización y asesor autorizados. Duplicados incompatibles o más de un cliente por prospecto van a revisión. Los prospectos sin origen probado, los clientes directos y las comisiones sin vínculo comprobado no se atribuyen a una campaña. No publicar IDs de expedientes de la lista de revisión.
+4. **Ingresos:** el adaptador debe usar el monto canónico de comisión del asesor, descontando la parte del colaborador cuando corresponda. Si falta un importe, debe enviar nulo, no un cero por defecto. Solo se considera cobradas las comisiones que Finanzas confirma como pagadas. Las pendientes se muestran aparte. El resultado es por **periodo de captación**: suma lo cobrado hasta la consulta por esa cohorte; no es un reporte de flujo por fecha de pago.
+
+## Saldo, costos y retorno
+
+- Saldo después de publicidad = comisiones cobradas atribuidas menos inversión publicitaria.
+- Retorno publicitario = saldo después de publicidad dividido entre inversión, en porcentaje. No se calcula con inversión cero.
+- Si también se conocen **todos** los costos directos adicionales del mismo alcance, se calcula el resultado después de esos costos; no es utilidad contable de toda la empresa.
+- Los resultados quedan sin calcular si faltan días de inversión, hay registros de gasto en conflicto, faltan importes o vínculos, o no se comprueba que las cifras corresponden al mismo periodo, cuenta, moneda y campaña. Un futuro adaptador verificado debe confirmar que las fuentes tienen cobertura completa; esta fase no presume esa confirmación.
+
+`node tests/advertising-reconciliation.cjs` cubre atribución, duplicados, periodos, cobros y retorno con datos ficticios. `node tests/advertising-private-history.cjs` comprueba el cruce con filas SQL obtenidas en PostgreSQL local, bajo las reglas de acceso del asesor. Ambas se ejecutan también con `npm test`.

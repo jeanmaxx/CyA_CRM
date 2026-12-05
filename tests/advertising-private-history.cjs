@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {PGlite}=require('@electric-sql/pglite');
+const {reconcile}=require('../app-advertising-metrics.js');
 
 const migrations=path.join(__dirname,'..','supabase','migrations');
 const read=name=>fs.readFileSync(path.join(migrations,name),'utf8');
@@ -121,6 +122,19 @@ async function run(){
       await deny(()=>db.exec("delete from public.advertising_campaign_daily where account_id='101'"));
       assert.deepEqual((await db.query('select spend::text,leads::text,source from public.advertising_campaign_daily')).rows,
         [{spend:'22.2500',leads:'0',source:'windsor'}],'Updated snapshot counted once, and zero leads is not unknown');
+      const dailyRows=(await db.query('select organization_id,platform,account_id,campaign_id,report_date::text,spend::text,leads::text from public.advertising_campaign_daily')).rows;
+      const accountScope={organizationId:orgA,advisorId:ids.alice,accountId:'101',currency:'MXN',timeZone:'America/Mexico_City'};
+      const options={account:accountScope,from:'2026-12-01',to:'2026-12-01',dailyRows,
+        leads:[{id:'l1',organizationId:orgA,asesorId:ids.alice,metaLead:{externalId:'demo1'}}],
+        providerLeads:[{externalId:'demo1',organizationId:orgA,advisorId:ids.alice,accountId:'101',campaignId:'201',reportingDate:'2026-12-01'}],
+        clients:[{id:'c1',origenLeadId:'l1',organizationId:orgA,asesorId:ids.alice,paid:true}],
+        commission:()=>100,isPaid:c=>c.paid,isClosed:()=>true};
+      const initial=reconcile(options);
+      const output=reconcile({...options,coverage:{scope:initial.scope,spendComplete:true,attributionComplete:true,collectionsComplete:true,commissionCurrency:'MXN'}});
+      assert.equal(output.totals.spend,22.25);
+      assert.equal(output.totals.collected,100);
+      assert.equal(output.profitability.afterAds,77.75,'Reconciliation works with the actual authorized SQL row projection');
+
     });
     await db.query("update public.platform_tenants set status='suspended' where organization_id=$1",[orgB]);
     await expectOwner(ids.another,[]);
