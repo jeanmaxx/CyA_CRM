@@ -138,3 +138,8 @@ dialog.cya-hc-batch::backdrop,dialog.cya-hc-individual::backdrop{background:rgba
 }
 .cya-hc-mobile .client-mobile-head{display:block}
 .cya-hc-mobile .client-mobile-card{cursor:default;border:1px solid var(--border);border-radius:8px;background:var(--bg-secondary);padding:10px}
+.clients-table-wrap .cya-client-closure,.cya-client-closure{display:block;font-size:10px;line-height:1.25;white-space:normal;margin-top:3px}
+.cya-hc-filters .cya-hc-close-period{grid-column:1/-1;grid-template-columns:minmax(120px,200px) minmax(140px,180px) minmax(180px,1fr);align-items:center}
+.cya-hc-close-period small{color:var(--text-secondary,var(--text-muted));line-height:1.2}
+.cya-hc-review-cell [data-hc-close-date]{margin-top:3px}
+@media(max-width:760px){.cya-hc-filters .cya-hc-close-period{grid-template-columns:repeat(2,minmax(0,1fr))}.cya-hc-close-period small{grid-column:1/-1}}

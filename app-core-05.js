@@ -986,7 +986,7 @@ function renderAsesores(){
   const mesActual=new Date().toISOString().substring(0,7);
   const topStats=asesores.map(a=>({
     ...a,
-    cierresMes: cyaResumenCartera(store.clientes.filter(c=>c.asesorId===a.id)).atendidos.filter(c=>(c.fechaCierre||'').startsWith(mesActual)).length,
+    cierresMes: cyaResumenCartera(store.clientes.filter(c=>c.asesorId===a.id)).atendidos.filter(c=>cyaClientClosureMonth(c)===mesActual).length,
   })).sort((a,b)=>b.cierresMes-a.cierresMes);
   const topAsesor=topStats[0];
 

@@ -562,14 +562,27 @@ function cyaClientesEtapasCelda(c,step,readOnly=false){
 
 /* Agrupación visual; no modifica expedientes ni fechas. */
 const cyaClientMonthState = {};
+function cyaClientClosureDate(c){
+ const raw=String(c.fechaCierre||'');
+ return /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])(?:$|T)/.test(raw)?raw.slice(0,10):'';
+}
+function cyaClientClosureMonth(c){
+ const exact=cyaClientClosureDate(c),month=String(c.mesConclusionHistorica||'');
+ return exact?exact.slice(0,7):/^\d{4}-(0[1-9]|1[0-2])$/.test(month)?month:'';
+}
+function cyaClientClosureLabel(c){
+ const date=cyaClientClosureDate(c),month=cyaClientClosureMonth(c);
+ return 'Conclusión: '+(date?fmtDate(date):month?cyaClientMonthLabel(month)+' · día sin confirmar':'sin fecha confirmada');
+}
 function cyaMonthGroups(cl, attended=false){
  const groups=new Map();
  for(const c of cl){
   const raw=String((attended?c.fechaCierre:fechaSolicitudCliente(c))||'');
-  const key=/^\d{4}-(0[1-9]|1[0-2])-\d{2}(?:$|T)/.test(raw)?raw.slice(0,7):'unknown';
+  const key=attended?(cyaClientClosureMonth(c)||'unknown'):/^\d{4}-(0[1-9]|1[0-2])-\d{2}(?:$|T)/.test(raw)?raw.slice(0,7):'unknown';
   if(!groups.has(key))groups.set(key,[]);
   groups.get(key).push(c);
  }
+ if(attended)for(const items of groups.values()) items.sort((a,b)=>cyaClientClosureDate(b).localeCompare(cyaClientClosureDate(a)));
  return [...groups].sort(([a],[b])=>a==='unknown'?1:b==='unknown'?-1:b.localeCompare(a));
 }
 function cyaMonthClosed(key, attended){
@@ -591,7 +604,7 @@ function cyaToggleClientMonth(btn){
 }
 function cyaClientMonthLabel(key,attended=false){
  const names=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
- return key==='unknown'?(attended?'Sin fecha de cierre':'Sin fecha de solicitud'):names[Number(key.slice(5))-1]+' '+key.slice(0,4);
+ return key==='unknown'?(attended?'Sin fecha de conclusión':'Sin fecha de solicitud'):names[Number(key.slice(5))-1]+' '+key.slice(0,4);
 }
 function cyaRenderClientMonths(cl, attended=false, mobile=false){
  return cyaMonthGroups(cl,attended).map(([key,items])=>{
@@ -599,8 +612,8 @@ function cyaRenderClientMonths(cl, attended=false, mobile=false){
   const label=cyaClientMonthLabel(key,attended);
   const button='<button type="button" data-client-month="'+id+'" aria-expanded="'+!closed+'" onclick="cyaToggleClientMonth(this)" style="display:flex;align-items:center;gap:8px;width:100%;padding:6px 10px;background:transparent;border:0;color:inherit;font:inherit;font-size:11px;cursor:pointer;text-align:left;"><span class="cya-month-arrow" aria-hidden="true">'+(closed?'▸':'▾')+'</span><span style="text-transform:uppercase;font-weight:600;">'+label+'</span><span style="flex:1;border-top:1px solid currentColor;opacity:.15;"></span><span>'+items.length+(items.length===1?' cliente':' clientes')+'</span></button>';
   const attr=' data-client-month-body="'+id+'"'+(closed?' hidden style="display:none"':'');
-  if(mobile)return '<div class="td-muted">'+button+'</div><div'+attr+'>'+renderClientesCards(items)+'</div>';
-  return '<tr class="td-muted"><td colspan="'+(CYA_CLIENT_STAGE_LABELS.length+3)+'" style="padding:0;border-bottom:1px solid rgba(128,128,128,.15);">'+button+'</td></tr>'+renderClientesRows(items).replace(/<tr class="cya-client-row">/g,'<tr class="cya-client-row"'+attr+'>');
+  if(mobile)return '<div class="td-muted">'+button+'</div><div'+attr+'>'+renderClientesCards(items,null,attended)+'</div>';
+  return '<tr class="td-muted"><td colspan="'+(CYA_CLIENT_STAGE_LABELS.length+3)+'" style="padding:0;border-bottom:1px solid rgba(128,128,128,.15);">'+button+'</td></tr>'+renderClientesRows(items,null,attended).replace(/<tr class="cya-client-row">/g,'<tr class="cya-client-row"'+attr+'>');
  }).join('');
 }
 
@@ -608,20 +621,20 @@ function cyaClienteNombreHTML(c,readOnly){
  const name=escapeHTMLBasico(c.nombre||'Cliente');
  return readOnly?'<strong>'+name+'</strong>':'<button type="button" class="cya-client-open-name" onclick="openPerfil(\''+escapeHTMLBasico(String(c.id))+'\')" aria-label="Abrir expediente de '+name+'">'+name+'</button>';
 }
-function renderClientesRows(cl,review){
+function renderClientesRows(cl,review,attended=false){
  if(!cl.length)return '';
  return cl.map(c=>'<tr class="cya-client-row">'+
-  '<td class="td-muted cya-client-date-col">'+fmtDate(c.fechaRegistro||c.fechaInicio||'')+'</td>'+
+  '<td class="td-muted cya-client-date-col">'+fmtDate(c.fechaRegistro||c.fechaInicio||'')+(attended?'<small class="cya-client-closure">'+escapeHTMLBasico(cyaClientClosureLabel(c))+'</small>':'')+'</td>'+
   '<td class="cya-client-name-col">'+cyaClienteNombreHTML(c,!!review)+'</td>'+
   CYA_CLIENT_STAGE_LABELS.map(step=>cyaClientesEtapasCelda(c,step,!!review)).join('')+
   '<td class="td-muted cya-client-request-col">'+etiquetaSolicitudCliente(c)+'</td>'+
   (review?'<td class="cya-hc-review-cell">'+review(c)+'</td>':'')+'</tr>').join('');
 }
-function renderClientesCards(cl,review){
+function renderClientesCards(cl,review,attended=false){
  if(!cl.length)return '';
  return cl.map(c=>'<article class="client-mobile-card cya-client-mobile-slim">'+
  '<div class="client-mobile-head"><div class="client-mobile-identity">'+cyaClienteNombreHTML(c,!!review)+
- '<div class="client-mobile-phone">Registro: '+fmtDate(c.fechaRegistro||c.fechaInicio||'')+' · Solicitud: '+etiquetaSolicitudCliente(c)+'</div></div></div>'+
+ '<div class="client-mobile-phone">Registro: '+fmtDate(c.fechaRegistro||c.fechaInicio||'')+' · Solicitud: '+etiquetaSolicitudCliente(c)+'</div>'+(attended?'<div class="client-mobile-phone">'+escapeHTMLBasico(cyaClientClosureLabel(c))+'</div>':'')+'</div></div>'+
  '<div class="cya-client-mobile-steps" aria-label="Doce etapas del trámite">'+CYA_CLIENT_STAGE_LABELS.map(step=>'<div class="cya-client-mobile-step"><span>'+step[1]+'</span>'+cyaClientesEtapasCelda(c,step,!!review).replace(/^<td[^>]*>|<\/td>$/g,'')+'</div>').join('')+'</div>'+
  (review?'<div class="cya-hc-review-cell">'+review(c)+'</div>':'')+'</article>').join('');
 }

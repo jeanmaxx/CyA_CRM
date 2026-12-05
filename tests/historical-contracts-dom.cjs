@@ -9,7 +9,7 @@ async function run(){
   syncVersions:{clients:{s1:'version-original'}},syncDiff:()=>[],confirm:()=>true,
   supabaseClient:{async rpc(name,args){
    calls.push([name,args]);if(name==='crm_historical_contract_settings')return {data:settings};
-   return {data:[{id:'s1',closed:false,updated_at:'nueva-version'}]};
+   return {data:args.p_items.map(x=>({id:x.id,closed:false,updated_at:'nueva-version'}))};
   }}});
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
  const code=readFileSync('app-historical-contracts.js','utf8');
@@ -38,14 +38,16 @@ async function run(){
    dialog.querySelector('[data-hc-check]').click();
    assert.equal(submit.disabled,false);
    const date=dialog.querySelector('[data-hc-date]');
+   const closeDate=dialog.querySelector('[data-hc-close-date]');
    date.value='30/02/2020';date.dispatchEvent(new w.Event('input'));
    form.dispatchEvent(new w.Event('submit',{cancelable:true}));
    assert.match(form.textContent,/Revisa la fecha/);assert.equal(calls.length,1);
    date.value='15/06/2020';date.dispatchEvent(new w.Event('input'));
+   closeDate.value='20/07/2020';closeDate.dispatchEvent(new w.Event('input'));
    form.dispatchEvent(new w.Event('submit',{cancelable:true}));
    await new Promise(resolve=>w.setTimeout(resolve,0));
    assert.equal(calls[1][0],'crm_confirm_historical_contracts');assert.equal(calls[1][1].p_batch,false);
-   assert.equal(calls[1][1].p_items[0].date,'2020-06-15');assert.equal(calls[1][1].p_items[0].expected,'version-original');
+   assert.equal(calls[1][1].p_items[0].date,'2020-06-15');assert.equal(calls[1][1].p_items[0].expected,'version-original');assert.equal(calls[1][1].p_items[0].closedDate,'2020-07-20');
    assert.match(form.textContent,/Confirmados: 1/);
    api.clear();
    w.sesionActiva={id:'op',rol:'admin'};await api.load();
@@ -56,9 +58,10 @@ async function run(){
    const oct=make('Álvaro Octubre','10'),manual=make('Ya histórico','11',{contratoHistorico:{fuente:'manual'}}),
      generated=make('PDF existente','11',{historialContratos:[{id:'document'}]}),
      attended=make('Caso atendido','09',{archivado:true,fechaCierre:'2026-10-02'}),
+     monthOnly=make('Atendido con mes','04',{archivado:true,mesConclusionHistorica:'2026-03'}),
      unknown=make('Sin solicitud','07',{fechaSolicitudManual:''}),
      incomplete=make('No listar','11',{descartado:true});
-   w.store.clientes=[...nov,nov[0],oct,manual,generated,attended,unknown,incomplete];
+   w.store.clientes=[...nov,nov[0],oct,manual,generated,attended,monthOnly,unknown,incomplete];
    for(const c of w.store.clientes)w.syncVersions.clients[c.id]='real-version';
    shell.innerHTML=api.controls();shell.querySelector('[data-hc-batch]').click();
    const batch=d.querySelector('.cya-hc-batch'),picker=batch.querySelector('[data-hc-month]'),
@@ -80,14 +83,27 @@ async function run(){
    batch.querySelector('[data-hc-clear]').click();
    assert.equal(picker.disabled,false);assert.match(count.textContent,/0 seleccionados/);
    picker.value='2026-10';picker.dispatchEvent(new w.Event('change'));
-   assert.equal(desktop().length,2);assert.match(rows.textContent,/Mes de solicitud/);assert.match(rows.textContent,/Mes de cierre/);
+   assert.equal(desktop().length,2);assert.match(rows.textContent,/Mes de solicitud/);assert.match(rows.textContent,/Mes de conclusión/);
    search.value='alvaro';search.dispatchEvent(new w.Event('input'));
    assert.equal(desktop().length,1);assert.match(rows.textContent,/Álvaro Octubre/);
    search.value='';search.dispatchEvent(new w.Event('input'));
+   picker.value='2026-03';picker.dispatchEvent(new w.Event('change'));
+   assert.match(rows.textContent,/Marzo 2026 · día sin confirmar/);
    picker.value='unknown';picker.dispatchEvent(new w.Event('change'));
    assert.equal(desktop().length,1);assert.match(rows.textContent,/Sin solicitud/);
-   batch.querySelector('[data-hc-cancel]').click();
    assert.equal(calls.filter(([name])=>name==='crm_confirm_historical_contracts').length,1,'Opening, filtering and selecting alone never submits a batch');
+   picker.value='2026-10';picker.dispatchEvent(new w.Event('change'));
+   desktop().forEach(b=>b.click());
+   batch.querySelector('[data-hc-close-month]').value='2026-10';
+   const exact=rows.querySelector('tbody [data-hc-close-date]');
+   exact.value='15/10/2026';exact.dispatchEvent(new w.Event('input',{bubbles:true}));
+   batch.querySelector('form').dispatchEvent(new w.Event('submit',{cancelable:true}));
+   await new Promise(resolve=>w.setTimeout(resolve,0));
+   const sent=calls.at(-1)[1];
+   assert.equal(sent.p_batch,true);
+   assert.equal(sent.p_items[0].closedDate,'2026-10-15');assert.equal(sent.p_items[0].closedMonth,null);
+   assert.equal(sent.p_items[1].closedDate,null);assert.equal(sent.p_items[1].closedMonth,'2026-10');
+   api.clear();
    settings={enabled:false,batch:false};await api.load();assert.equal(api.controls(),'');
    assert.match(api.section({...c,contratoHistorico:{fuente:'manual',fechaGeneracion:null}}),/No disponible/);
    console.log('PASS CRM DOM: date optional and validated, advisor scoping, explicit confirmation, monthly batch, date grouping, role and disabled rollout');
