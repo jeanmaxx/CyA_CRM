@@ -79,6 +79,7 @@ async function run(){
   await db.exec(read('20261205194000_commercial_stage2_rollout.sql'));
   await db.exec(read('20261205220000_historical_contracts.sql'));
   await db.exec(read('20261205231200_historical_contract_closure_dates.sql'));
+  await db.exec(read('20261205231900_historical_contract_default_request_date.sql'));
   await make('full');await make('unpaid',{estadoPago:'Pago parcial'});
   await make('incomplete',{etapasOperativasV2:{documentos:{checks:{csf:false}}}});
   await make('generated',{historialContratos:[{id:'existing'}]});
@@ -156,6 +157,38 @@ async function run(){
   equal((await rows("select count(*)::int as n from public.clients where payload->>'mesConclusionHistorica'='2026-03'"))[0].n,16);
   await db.exec(marchBatch);
   equal((await fetchRow('repair-1')).payload.historial.length,2);
+  for(const [id,data,expected,override] of [
+    ['request-manual',{fechaSolicitudManual:'2020-04-10',fechaSolicitudRealizada:'2020-04-12'},'2020-04-10',{}],
+    ['request-real',{fechaSolicitudRealizada:'2020-04-12T00:00:00Z'},'2020-04-12',{}],
+    ['request-override',{fechaSolicitudManual:'2020-04-10'},'2020-04-18',{closedDate:'2020-04-18'}],
+    ['request-estimate-only',{fechaRetiroEstimada:'2020-04-10'},undefined,{}],
+    ['request-invalid',{fechaSolicitudManual:'2020-04-31'},undefined,{}],
+    ['request-future',{fechaSolicitudRealizada:'2999-01-10'},undefined,{}],
+  ]){
+    await make(id,data);
+    const input={...await item(id),...override};
+    equal((await as(advisor,()=>rpc([input])))[0].closed,true);
+    const result=(await fetchRow(id)).payload;
+    equal(result.fechaCierre,expected);
+    equal(result.fechaSolicitudManual,data.fechaSolicitudManual);
+    equal(result.fechaSolicitudRealizada,data.fechaSolicitudRealizada);
+  }
+  const aprilBatch=read('20261205231901_repair_cya_april_historical_closures.sql');
+  await db.exec(aprilBatch);
+  await db.exec(`insert into public.clients(organization_id,id,advisor_id,name,service_id,stage,archived,payload)
+    select '${A}','april-'||i,'${advisor}','Synthetic','retiro_desempleo','honorarios_recibidos',true,
+      jsonb_build_object('fechaRetiroEstimada','2026-04-21','fechaSolicitudManual',case when i<=23 then '2026-04-19' else null end)
+      from generate_series(1,25) i;
+      select set_config('crm.historical_contract_write','1',false);
+      update public.clients set payload=payload||'{"contratoHistorico":{"fuente":"manual","registradaEn":"2026-12-05T23:11:45+00:00"}}'::jsonb
+      where id like 'april-%';
+      select set_config('crm.historical_contract_write','',false);`);
+  await db.exec(aprilBatch);
+  equal((await rows("select count(*)::int as n from public.clients where payload->>'fechaCierre'='2026-04-19'"))[0].n,23);
+  equal((await fetchRow('april-25')).payload.fechaCierre,undefined);
+  equal((await fetchRow('april-1')).payload.contratoHistorico.registradaEn,'2026-12-05T23:11:45+00:00');
+  await db.exec(aprilBatch);
+  equal((await fetchRow('april-1')).payload.historial.length,1);
   console.log('PASS real PostgreSQL historical contract transaction: '+proofs+' assertions');
  }finally{await db.close();}
 }

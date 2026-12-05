@@ -70,6 +70,7 @@ async function run(){
    const desktop=()=>[...rows.querySelectorAll('tbody [data-hc-check]')];
    assert.equal(picker.value,'2026-11');assert.match(picker.textContent,/Noviembre 2026 · 51 pendientes/);
    assert.equal(desktop().length,51,'No duplicate rows and no stray months');
+   assert.match(rows.textContent,/Por defecto: 18\/11\/2026/);
    assert.equal(rows.querySelectorAll('thead th').length,16);
    assert.equal(rows.querySelectorAll('[data-cya-activity],button[onclick]').length,0,'Preview cannot click milestones or edit records');
    assert.match(rows.querySelector('tbody [role=img]').getAttribute('aria-label'),/Contrato · Confirmado/);
@@ -90,7 +91,7 @@ async function run(){
    picker.value='2026-03';picker.dispatchEvent(new w.Event('change'));
    assert.match(rows.textContent,/Marzo 2026 · día sin confirmar/);
    picker.value='unknown';picker.dispatchEvent(new w.Event('change'));
-   assert.equal(desktop().length,1);assert.match(rows.textContent,/Sin solicitud/);
+   assert.equal(desktop().length,1);assert.match(rows.textContent,/Sin solicitud/);assert.match(rows.textContent,/Sin solicitud registrada/);
    assert.equal(calls.filter(([name])=>name==='crm_confirm_historical_contracts').length,1,'Opening, filtering and selecting alone never submits a batch');
    picker.value='2026-10';picker.dispatchEvent(new w.Event('change'));
    desktop().forEach(b=>b.click());
