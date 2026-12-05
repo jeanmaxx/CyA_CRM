@@ -56,7 +56,9 @@ async function avanzarEtapa(id){
   // Auto-calcular comisión al llegar a deposito_recibido
   if(next.id==='deposito_recibido' && c.montoAfore && !c.estadoPago){
     const calc=calcComision(Number(c.montoAfore),c.servicio,c.asesorId,c);
-    c.honorarios=calc.honorarios; c.comision=calc.comision; c.comisionCalc=calc.comision;
+    if(!tieneMontoFinanciero(c.honorarios))c.honorarios=calc.honorarios;
+    if(!tieneMontoFinanciero(c.comision))c.comision=calc.comision;
+    c.comisionCalc=calc.comision;
     c.estadoPago='Pendiente';
     addHist(c,'finanzas','Cálculo automático: $'+calc.honorarios.toLocaleString('es-MX')+' hon / $'+calc.comision.toLocaleString('es-MX')+' comisión');
   }
@@ -173,6 +175,7 @@ async function guardarFinanzas(id){
   const estadoPago=document.getElementById('fin-estado-'+id)?.value;
   const fechaEst=leerFechaMX('fin-fecha-'+id);
   if(fechaEst===null)return;
+  if(!window.CyaClientFinancialRecord?.enabled()){
   c.montoRetiro=montoRetiro===''?'':Number(montoRetiro);
   c.montoAfore=c.montoRetiro;
   c.honorarios=honorariosManual===''?'':Number(honorariosManual);
@@ -183,7 +186,8 @@ async function guardarFinanzas(id){
   const referencia=calcComision(Number(c.montoAfore)||0,c.servicio,c.asesorId,c);
   if(c.tarifaComisionesVersion==='2026-11'||!tieneMontoFinanciero(c.honorariosCalc))c.honorariosCalc=referencia.honorarios;
   if(c.tarifaComisionesVersion==='2026-11'||!tieneMontoFinanciero(c.comisionCalc))c.comisionCalc=referencia.comision;
-  c.estadoPago=estadoPago||'';
+  }
+  if(!(window.CyaClientFinancialRecord?.enabled()&&window.CyaClientFinancialRecord.paid(c)))c.estadoPago=estadoPago||'';
   c.fechaRetiroEstimada=fechaEst;
   c.fechaRetiroEstimadaManual=true;
   c.finanzasConfiguradas=true;
@@ -645,6 +649,7 @@ function renderFinanzas(){
     <div class="finance-view-selector">${getSelectorVistaHTML(true)}</div>
   </div>
 
+  ${window.CyaClientFinancialRecord?.finder(clientesVisibles())||''}
   <div class="kpi-grid finance-kpis">
     <div class="kpi-card kpi-accent-green">
       <div class="kpi-label">Total cobrado</div>
@@ -694,6 +699,7 @@ function renderFinanzas(){
                 <div class="comision-nombre">${c.nombre}</div>
                 <div class="comision-fecha">Retiro est. ${fmtDate(c.fechaRetiroEstimada)} · ${c.etapa==='espera_45'?'En espera':stageLabel(c.etapa,c.servicio)}</div>
               </div>
+              ${window.CyaClientFinancialRecord?.launcher(c)||''}
               ${`<div class="comision-monto">${formatoMoneda(netoProyectado(c))}</div>`}
             </div>
           `).join('')}
@@ -717,7 +723,7 @@ function renderFinanzas(){
           <div class="comision-avatar">${initials(c.nombre)}</div>
           <div class="comision-info">
             <div class="comision-nombre">${c.nombre}</div>
-            <div class="comision-fecha">${getSvcLabel(c.servicio)} · Monto retirado: $${Number(c.montoRetiro||0).toLocaleString('es-MX')}</div>
+            <div class="comision-fecha">${getSvcLabel(c.servicio)} · Monto retirado: ${window.CyaClientFinancialRecord?.enabled()?window.CyaClientFinancialRecord.money(window.CyaClientFinancialRecord.read(c).montoRetiro):'$'+Number(c.montoRetiro||0).toLocaleString('es-MX')}</div>
           </div>
           <div class="comision-monto" style="color:var(--success)">${formatoMoneda(comisionEfectiva(c))}</div>
         </div>

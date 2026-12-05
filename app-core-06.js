@@ -186,8 +186,9 @@ function actualizarPreviewPlantilla(){
   let texto=mensajePersonalizado||document.getElementById('pl-texto-edit')?.value||'';
   if(c){
     const nombre=plantillaNombreManual.trim()||c.nombre.split(' ')[0];
-    const monto=c.montoAfore?'$'+Number(c.montoAfore).toLocaleString('es-MX'):'[MONTO]';
-    const hon=c.honorarios?'$'+Number(c.honorarios).toLocaleString('es-MX'):(c.honorariosCalc?'$'+Number(c.honorariosCalc).toLocaleString('es-MX'):'[HONORARIOS]');
+    const record=window.CyaClientFinancialRecord?.enabled()?window.CyaClientFinancialRecord.read(c):null;
+    const monto=record?(record.montoRetiro===null?'[MONTO]':formatoMoneda(record.montoRetiro)):c.montoAfore?'$'+Number(c.montoAfore).toLocaleString('es-MX'):'[MONTO]';
+    const hon=record?(record.honorarios===null?'[HONORARIOS]':formatoMoneda(record.honorarios)):c.honorarios?'$'+Number(c.honorarios).toLocaleString('es-MX'):(c.honorariosCalc?'$'+Number(c.honorariosCalc).toLocaleString('es-MX'):'[HONORARIOS]');
     const fechaRet=c.fechaRetiroEstimada?fmtDate(c.fechaRetiroEstimada):'[FECHA ESTIMADA]';
     texto=texto
       .replace(/{{NOMBRE}}/g,nombre)
@@ -936,6 +937,17 @@ function convertirLeadACliente(){
     colaboradorId:getVal('lead-colaborador')||l.colaboradorId||null,
     notas:getVal('lead-notas')||l.notas||'',
   };
+  // Explicitly import a quotation only if the operator chooses it in the new-client form.
+  const financial=window.CyaClientFinancialRecord;
+  let quotation=null;
+  if(financial?.enabled()&&borrador.servicio==='retiro_desempleo'){
+    const draft=l.simulacionComercial||{};
+    quotation={
+      retiroEstimado:getVal('lead-com-retiro')||draft.retiroEstimado,
+      honorarios:getVal('lead-com-honorarios')||draft.honorarios,
+      maximoReferencia:getVal('lead-com-max')||draft.maximoReferencia
+    };
+  }
   // La conversión también debe conservar cambios hechos en el prospecto
   // aunque el usuario no haya pulsado Guardar antes de convertirlo.
   Object.assign(l,borrador);
@@ -953,6 +965,8 @@ function convertirLeadACliente(){
     setVal('fc-colaborador',borrador.colaboradorId||'');
     poblarSelectColaborador();
     if(borrador.colaboradorId) setVal('fc-colaborador',borrador.colaboradorId);
+    if(quotation&&leadConversionPendienteId===l.id)financial?.offerQuotation(quotation);
+
   },100);
 }
 
