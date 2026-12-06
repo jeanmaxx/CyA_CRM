@@ -14,7 +14,7 @@ const dom=new JSDOM('<div class="modal-overlay open" id="modal-lead">'+
  mk('lead-nombre','LEOBARDO NIETO CERVANTES')+mk('lead-servicio','retiro_desempleo')+
  mk('lead-colaborador','col1')+mk('lead-tel','4425550101')+mk('lead-com-empresa','PARTENZA SA DE CV')+
  mk('lead-com-sbc','160.98')+mk('lead-com-retiro','35193')+
- mk('lead-com-periodo','2026')+mk('lead-el-semanas','164')+
+ mk('lead-com-periodo','2026')+mk('lead-com-source','aforemovil')+'<input id="lead-com-verificado" type="checkbox" checked>'+mk('lead-el-semanas','164')+
  mk('lead-el-cotiza','No')+mk('lead-el-retiro','No')+'</div>',{
  url:'https://crm.example.invalid/',runScripts:'outside-only'
 });
@@ -25,6 +25,8 @@ w.store={leads:[{id:'l1',nombre:'LEOBARDO NIETO CERVANTES',colaboradorId:'col1'}
 w.cyaMetaQualification=()=>({tone:'green'});
 let url='',opens=0;
 w.open=(u)=>{opens++;url=u;return {opener:w}};
+w.eval(fs.readFileSync('app-contract-stage6.js','utf8'));
+w.eval(fs.readFileSync('app-eligibility-reference.js','utf8'));
 w.eval(code);
 const share=w.__cyaShareEligibility;
 assert(share);

@@ -4,7 +4,7 @@ const code=f=>fs.readFileSync(f,'utf8');
 const mk=(id,value)=>'<input id="'+id+'" value="'+value+'">';
 const dom=new JSDOM('<div id="modal-lead" class="open">'+mk('lead-servicio','retiro_desempleo')+
  mk('lead-nombre','Ejemplo de prueba')+mk('lead-tel','4425550101')+mk('lead-com-retiro','35193')+
- mk('lead-com-honorarios','9999')+mk('lead-com-sbc','200')+mk('lead-el-retiro','no')+
+ mk('lead-com-source','aforemovil')+mk('lead-com-honorarios','9999')+mk('lead-com-sbc','200')+mk('lead-el-retiro','no')+
  '<input id="lead-com-verificado" type="checkbox"></div>',{url:'https://crm.example.invalid',runScripts:'outside-only'});
 const w=dom.window,d=w.document;
 async function tests(){
@@ -14,7 +14,7 @@ async function tests(){
    supabaseClient:{rpc:()=>{writes++;throw Error('Draft must not write');}},
    open:()=>{opens++;return {}},cyaMetaQualification:()=>({tone})});
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
- w.eval(code('app-contract-stage6.js'));w.eval(code('app-prospect-share-eligibility.js'));
+ w.eval(code('app-contract-stage6.js'));w.eval(code('app-eligibility-reference.js'));w.eval(code('app-prospect-share-eligibility.js'));
  const m=w.CyaContractStage6, share=w.__cyaShareEligibility;
  const plain=x=>JSON.parse(JSON.stringify(x));
  assert.equal(m.enabled(),false);
@@ -53,9 +53,9 @@ async function tests(){
  assert.equal(share.snapshot().amount,null,'An estimate prefilled by earlier code is not a verified amount');
  share.open();
  assert.equal(d.querySelector('#cya-share-verified-finances').hidden,true);
- assert.equal(d.querySelector('#cya-share-status').textContent,'Elegibilidad condicionada');
- assert.match(d.querySelector('#cya-share-text').value,/falta verificar el importe/);
- assert.doesNotMatch(d.querySelector('#cya-share-text').value,/\$|35,193|9,999|25,193/);
+ assert.equal(d.querySelector('#cya-share-status').textContent,'Monto por confirmar');
+ assert.match(d.querySelector('#cya-share-text').value,/confirmará el monto disponible/);
+ assert.doesNotMatch(d.querySelector('#cya-share-text').value,/35,193|9,999|25,193/);
  const rendered=[];
  class InstantLogo{constructor(){this.naturalWidth=300;this.naturalHeight=150;this.complete=true;}set src(_url){this.onload?.();}}
  w.Image=InstantLogo;
@@ -65,8 +65,8 @@ async function tests(){
  w.HTMLCanvasElement.prototype.toDataURL=()=> 'data:image/png;base64,fake';
  w.HTMLAnchorElement.prototype.click=function(){};
  await share.downloadPNG();
- assert(rendered.some(s=>s.includes('ELEGIBILIDAD CONDICIONADA')));
- assert(!rendered.some(s=>/\$|35,193|9,999|25,193/.test(s)),'Shared PNG never prints estimated amounts in a conditional case');
+ assert(rendered.some(s=>s.includes('MONTO POR CONFIRMAR')));
+ assert(!rendered.some(s=>/35,193|9,999|25,193/.test(s)),'Shared PNG never prints estimated amounts in a conditional case');
  assert.equal(opens,0,'Preview and PNG never open WhatsApp automatically');
  share.close();
  d.querySelector('#lead-com-verificado').checked=true;

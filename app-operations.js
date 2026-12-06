@@ -22,6 +22,8 @@ prepararFechasCliente=function(c){
  document.getElementById('fc-fecha-biometrica').nextElementSibling.textContent='La cita se guardará también en Agenda.';
  document.getElementById('afore-extra')?.remove();
  cita.insertAdjacentHTML('beforeend',`<div id="afore-extra"><div class="form-row"><div class="form-group"><label class="form-label">Hora de la cita</label><input class="form-input" id="fc-hora-afore" type="time" value="${esc(c?.horaBiometrica||'')}"></div>${contractTextField('fc-sucursal-afore','Sucursal o modalidad',c?.sucursalAfore||'')}</div><div id="afore-directory-preview"></div></div>`);
+ window.CyaInstitutionCatalogs?.bind(document.getElementById('fc-afore'),'afore');
+ window.CyaInstitutionCatalogs?.bind(document.getElementById('fc-banco'),'banco');
  document.getElementById('fc-afore').onchange=mostrarDirectorioAfore;mostrarDirectorioAfore();
  document.getElementById('fc-clabe').closest('.form-group').hidden=true;
  document.getElementById('bbva-level-wrap')?.remove();

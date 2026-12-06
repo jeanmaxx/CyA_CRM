@@ -250,10 +250,10 @@
         <div class="form-group"><label class="form-label">NSS (si ya se conoce)</label><input class="form-input" id="lead-nss" inputmode="numeric" maxlength="11" placeholder="11 dígitos"></div>
       </div>
       <div class="form-row">
-        <div class="form-group"><label class="form-label">AFORE (si ya se conoce)</label><input class="form-input" id="lead-afore" list="cya-lead-afores" placeholder="Por definir"><datalist id="cya-lead-afores"><option value="Azteca"><option value="Banamex"><option value="Inbursa"><option value="Invercap"><option value="PensionISSSTE"><option value="Principal"><option value="Profuturo"><option value="SURA"><option value="XXI Banorte"></datalist></div>
+        <div class="form-group"><label class="form-label">AFORE (si ya se conoce)</label><input class="form-input" id="lead-afore" placeholder="Por definir"></div>
         <div class="form-group"><label class="form-label">Domicilio (opcional)</label><input class="form-input" id="lead-domicilio" placeholder="Calle, número, colonia, municipio, CP"></div>
       </div>
-      <div class="form-group cya-lead-bank-original"><label class="form-label" for="lead-banco">Banco</label><input class="form-input input-upper" id="lead-banco" list="cya-lead-bancos" placeholder="Por definir" autocomplete="off"><datalist id="cya-lead-bancos"><option value="BBVA"><option value="BANAMEX"><option value="SANTANDER"><option value="BANORTE"><option value="HSBC"><option value="SCOTIABANK"><option value="AZTECA"><option value="BAJÍO"><option value="INBURSA"><option value="OTRO"></datalist></div><div id="cya-meta-origin-box" class="cya-meta-origin-box" hidden></div>
+      <div class="form-group cya-lead-bank-original"><label class="form-label" for="lead-banco">Banco</label><input class="form-input input-upper" id="lead-banco" placeholder="Por definir" autocomplete="off"></div><div id="cya-meta-origin-box" class="cya-meta-origin-box" hidden></div>
     </div>`;
   }
 
@@ -517,6 +517,8 @@
 
   function fillExtraFields(){
     ensureExtraFields();ensureReviewButtons();ensureClientMessageButtons();ensureMetaNameHelper();
+    window.CyaInstitutionCatalogs?.bind(document.getElementById('lead-afore'),'afore');
+    window.CyaInstitutionCatalogs?.bind(document.getElementById('lead-banco'),'banco');
     const l=currentLead();
     ensureReconsultaOption();
     if(l?.estado==='reconsulta')document.getElementById('lead-estado').value='reconsulta';
@@ -562,19 +564,25 @@
     const sbcField=document.getElementById('lead-com-sbc');
     const amountField=document.getElementById('lead-com-retiro');
     if(sbcField&&amountField&&get('lead-servicio')==='retiro_desempleo'){
-      const period=get('lead-com-periodo');
-      const stage=window.CyaContractStage6, strict=stage?.enabled();
-      const input=strict?stage.cents(amountField.value):null;
-      const verified=!!strict&&document.getElementById('lead-com-verificado')?.checked===true&&input!==null;
-      const calc=verified?stage.calculate(amountField.value,{verified:true,manual:document.getElementById('lead-com-honorarios')?.dataset.manual?get('lead-com-honorarios'):null}):null;
+      const rules=window.CyaEligibilityReference;
+      if(!rules)return extras;
+      const lead=typeof editingLeadId==='undefined'?null:leadById(editingLeadId);
+      const saved=lead?.simulacionComercial||{},current=rules.read();
+      const ref=rules.reference(lead?.fechaFirmaContrato||lead?.fechaFirma);
+      const verified=current.captured&&current.input!==null;
       extras.simulacionComercial={
+        ...saved,
         ultimaEmpresa:get('lead-com-empresa'),
         salarioDiarioSbc:sbcField.value.trim()===''?null:Math.max(0,Number(sbcField.value)||0),
-        periodo:['2026','2027'].includes(period)?period:'2026',
-        retiroEstimado:strict?(verified?input/100:null):Math.max(0,Number(amountField.value)||0),
-        ...(strict?{retiroPorConfirmar:input===null?null:input/100,retiroVerificado:verified,retiroMontoVerificado:verified?input/100:null}:{}),
-        maximoReferencia:document.getElementById('lead-com-max')?.dataset.manual?Math.max(0,Number(get('lead-com-max'))||0):null,
-        honorarios:strict?(calc?.ready&&calc.manual?calc.fee:null):document.getElementById('lead-com-honorarios')?.dataset.manual?Math.max(0,Number(get('lead-com-honorarios'))||0):null
+        periodo:ref.period,
+        referenciaOperativa:ref,
+        sinSaldoAforeConfirmado:current.pending,
+        fuenteRetiro:current.indicative?'reference':current.source,
+        retiroEstimado:verified?current.input/100:null,
+        retiroPorConfirmar:!current.pending&&current.source&&current.input!==null?current.input/100:null,
+        retiroVerificado:verified,
+        retiroMontoVerificado:verified?current.input/100:null,
+        honorarios:verified&&current.calc?.ready&&current.calc.manual?current.calc.fee:null
       };
     }
     return extras;
