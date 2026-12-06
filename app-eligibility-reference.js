@@ -39,7 +39,7 @@
   if(saved.sinSaldoAforeConfirmado===true)return 'pending';
   if(confirmed)return ['aforemovil','afore'].includes(saved.fuenteRetiro)?saved.fuenteRetiro:'afore';
   if(saved.fuenteRetiro==='aforemovil'||saved.fuenteRetiro==='afore')return saved.fuenteRetiro;
-  return tone==='green'?'reference':'aforemovil';
+  return tone==='green'?'reference':'afore';
  }
  function read(doc=w.document,lead){
   const field=id=>doc.getElementById(id);
