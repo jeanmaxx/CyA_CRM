@@ -73,6 +73,9 @@ async function run(){
  const fetchRow=async(id)=>(await rows('select * from public.clients where id=$1',[id]))[0];
  try{
   await setup();await db.exec('create schema if not exists private;grant select on public.organizations to authenticated;');
+  await db.exec(read('20261205220000_historical_contracts.sql'));
+  await db.exec(read('20261205231200_historical_contract_closure_dates.sql'));
+  await db.exec(read('20261205231900_historical_contract_default_request_date.sql'));
   await db.exec(read('20261205234000_financial_record_v1.sql'));
   await make('pending');
   await as(advisor,async()=>equal((await rows('select public.crm_financial_record_enabled() as enabled'))[0].enabled,false));
@@ -112,7 +115,30 @@ async function run(){
   await as(advisor,async()=>equal((await rows("select * from public.crm_client_financial_audit where client_id='other'")).length,0));
   equal((await fetchRow('paid')).payload.honorarios,10000);
   equal((await fetchRow('paid')).payload.estadoPago,'Pago recibido total');
-  console.log('PASS PostgreSQL stage 5 financial record: '+proofs+' assertions');
+  // Stage 7: these are real production migrations together, run only on synthetic rows.
+  await db.exec('update private.historical_contract_settings set enabled=true,batch_enabled=true');
+  const legacyReady={historialContratos:[],fechaAltaAfore:'2026-03-05',fechaBiometrica:'2026-03-20',
+    aforeMovil:'si',cuentaNivel4:'si',docs:{curp:true,acta:true,csf:true}};
+  await make('mixed-due',legacyReady);
+  await make('mixed-paid',legacyReady);
+  await rows("update public.clients set stage='honorarios_recibidos' where id in ('mixed-due','mixed-paid')");
+  const crossVersion=(await fetchRow('mixed-paid')).updated_at;
+  await as(advisor,async()=>{
+   const applied=await rpc('mixed-paid',crossVersion,{honorarios:7500,comision:3100},'Prueba de acuerdo previo al cobro');
+   equal(applied.payload.estadoPago,'Pendiente','Finance does not collect an actual payment');
+   await rows("update public.clients set payload=payload||'{\"estadoPago\":\"Cobrado\"}'::jsonb where id='mixed-paid'");
+  });
+  const entries=await Promise.all(['mixed-due','mixed-paid'].map(async id=>({id,expected:(await fetchRow(id)).updated_at,date:null})));
+  const receipts=await as(other,async()=>(await rows('select public.crm_confirm_historical_contracts($1::jsonb,true) receipt',[JSON.stringify(entries)]))[0].receipt);
+  equal(receipts.map(x=>[x.id,x.closed]),[['mixed-due',false],['mixed-paid',true]],'Paid complete closes; unpaid stays active in the same batch');
+  const due=await fetchRow('mixed-due'), closed=await fetchRow('mixed-paid');
+  equal(due.archived,false);equal(due.payload.estadoPago,'Pendiente');equal(due.payload.fechaCierre,undefined);
+  equal(due.payload.contratoHistorico.fuente,'manual');
+  equal(closed.archived,true);equal(closed.payload.fechaCierre,'2026-04-21');
+  equal(closed.payload.honorarios,7500);equal(closed.payload.comision,3100);
+  equal(closed.payload.estadoPago,'Cobrado');equal(closed.payload.historialContratos,[]);
+  equal((await rows("select count(*)::int n from public.crm_client_financial_audit where client_id='mixed-paid'"))[0].n,2,'Historical confirmation never books another payment');
+  console.log('PASS PostgreSQL: financial record and cross-stage historical closure: '+proofs+' assertions');
  }finally{await db.close();}
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});
