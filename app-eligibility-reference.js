@@ -48,6 +48,21 @@
   const candidate=savings===null||social===null?null:(savings+social)/100;
   return {savings,social,total:stage?.cents(candidate)??null};
  }
+ function comparison(commercial,reference){
+  const estimate=commercial?.calc;
+  const referenceCents=Math.round(reference*100);
+  if(!estimate?.ready||!Number.isFinite(referenceCents)||referenceCents<=0)return null;
+  const withdrawalCents=Math.round(estimate.withdrawal*100);
+  if((commercial.captured||commercial.derived)&&withdrawalCents>0&&withdrawalCents<referenceCents){
+   const value=estimate.net/estimate.withdrawal;
+   return {kind:'share',value,label:'NETO DEL RETIRO ESTIMADO',
+    text:new Intl.NumberFormat('es-MX',{style:'percent',maximumFractionDigits:2}).format(value),
+    basis:'Del retiro estimado, después de honorarios.'};
+  }
+  const value=estimate.net/(referenceCents/100);
+  return {kind:'salary',value,label:'COMPARACIÓN NETA',text:value.toFixed(2)+' veces',
+   basis:'Frente a la referencia de 30 días del SBC.'};
+ }
  function read(doc=w.document,lead){
   const field=id=>doc.getElementById(id);
   const stage=w.CyaContractStage6,mode=field('lead-com-source')?.value;
@@ -65,5 +80,5 @@
    manual:field('lead-com-honorarios')?.dataset.manual?field('lead-com-honorarios').value:null});
   return {pending,source,captured,indicative,derived,fromBreakdown,parts,tone,calc,raw,input:stage?.cents(raw)??null};
  }
- w.CyaEligibilityReference={reference,eligibility,modeFor,breakdown,read};
+ w.CyaEligibilityReference={reference,eligibility,modeFor,breakdown,comparison,read};
 })(window);

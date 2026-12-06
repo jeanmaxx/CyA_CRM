@@ -205,7 +205,7 @@
   else if(usingParts)amount.value=parts.total===null?'':String(parts.total/100);
   checked.disabled=pending.checked||fromReference||!window.CyaContractStage6||window.CyaContractStage6.cents(amount.value)===null;
   if(checked.disabled)checked.checked=false;
-  const {calc,pending:unknown,tone}=rules.read(document,lead);
+  const commercial=rules.read(document,lead),{calc,pending:unknown,tone}=commercial;
   fee.disabled=unknown;
   for(const id of ['lead-com-neto','lead-com-comparacion'])$(id).disabled=unknown;
   if(unknown)fee.value='';
@@ -213,7 +213,9 @@
   const sbc=Math.max(0,Number($('lead-com-sbc')?.value)||0),thirty=sbc*30;
   $('lead-com-referencia').value=sbc>0?commercialMoney(thirty):'';
   $('lead-com-neto').value=calc?.ready?commercialMoney(calc.net):'';
-  $('lead-com-comparacion').value=calc?.ready&&thirty>0?(calc.net/thirty).toFixed(2)+' veces':'';
+  const comparison=rules.comparison(commercial,thirty);
+  $('lead-com-comparacion').value=comparison?.text||'';
+  box.querySelector('[for="lead-com-comparacion"]').textContent=comparison?.kind==='share'?'Neto del retiro estimado':'Comparación neta';
   $('cya-commercial-estimate-note').textContent=calc?.error||(unknown?
    'Saldo por confirmar con la AFORE. Se generará una ficha sin montos.' :
    fromReference?'Referencia operativa'+(ref.provisional?' provisional':'')+'; no es el saldo del cliente ni garantiza el retiro.':
