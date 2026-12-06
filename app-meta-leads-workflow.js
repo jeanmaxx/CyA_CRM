@@ -567,7 +567,7 @@
       const rules=window.CyaEligibilityReference;
       if(!rules)return extras;
       const lead=typeof editingLeadId==='undefined'?null:leadById(editingLeadId);
-      const saved=lead?.simulacionComercial||{},current=rules.read();
+      const saved=lead?.simulacionComercial||{},current=rules.read(document,lead);
       const ref=rules.reference(lead?.fechaFirmaContrato||lead?.fechaFirma);
       const verified=current.captured&&current.input!==null;
       extras.simulacionComercial={

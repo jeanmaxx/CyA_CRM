@@ -11,23 +11,48 @@
   const date=validDate(signedDate)||validDate(asOf)||today(),next=date>=transition;
   return {date,period:next?'2027':'2026',amount:next?37193:35193,provisional:next,signed:Boolean(validDate(signedDate))};
  }
- function modeFor(saved,weeks,confirmed){
+ function eligibility(lead,doc=w.document){
+  const field=id=>doc.getElementById(id);
+  const get=(id,key)=>String(field(id)?.value??lead?.elegibilidad?.[key]??'').trim();
+  const weeks=get('lead-el-semanas','semanas'),imss=get('lead-el-cotiza','cotizaImss').toLowerCase();
+  const previous=get('lead-el-retiro','retiro5').toLowerCase();
+  const rawDate=get('lead-el-fecha-retiro','fechaRetiro');
+  const date=validDate(rawDate)||(typeof fechaMXaISO==='function'?fechaMXaISO(rawDate):'')||'';
+  const known=weeks!==''&&Number.isInteger(Number(weeks))&&Number(weeks)>=0;
+  const under=known&&Number(weeks)<105;
+  const q=lead?w.cyaMetaQualification?.(lead):null;
+  const init=typeof evaluarCriteriosIniciales==='function'?evaluarCriteriosIniciales('retiro_desempleo',
+    {semanas:weeks,cotizaImss:imss,retiro5:previous,fechaRetiro:date}):null;
+  if(imss==='si'||init?.alertas?.some(a=>a.tono==='rojo')||
+    (q?.tone==='red'&&q.reason!=='Cotización declarada insuficiente')||lead?.causaArchivo==='Retiro por desempleo reciente')
+   return 'red';
+  const favorable=imss==='no'&&(init?.cumple===true||previous==='no'&&!date||typeof evaluarCriteriosIniciales==='function'&&under&&
+    evaluarCriteriosIniciales('retiro_desempleo',{semanas:'105',cotizaImss:imss,retiro5:previous,fechaRetiro:date}).cumple);
+  if(under&&(favorable||q?.needsBalanceReview&&imss!=='si'&&previous!=='si'))return 'yellow';
+  if(!under&&previous!=='si'&&(
+      init?.cumple===true||known&&favorable||q?.tone==='green'&&!q.needsBalanceReview||
+      known&&lead?.estado==='aprobado'))return 'green';
+  if(!under&&init?.cumple===true)return 'green';
+  return 'neutral';
+ }
+ function modeFor(saved,tone,confirmed){
   if(saved.sinSaldoAforeConfirmado===true)return 'pending';
   if(confirmed)return ['aforemovil','afore'].includes(saved.fuenteRetiro)?saved.fuenteRetiro:'afore';
   if(saved.fuenteRetiro==='aforemovil'||saved.fuenteRetiro==='afore')return saved.fuenteRetiro;
-  return Number(weeks)>=105?'reference':'pending';
+  return tone==='green'?'reference':'aforemovil';
  }
- function read(doc=w.document){
+ function read(doc=w.document,lead){
   const field=id=>doc.getElementById(id);
   const stage=w.CyaContractStage6,mode=field('lead-com-source')?.value;
   const pending=field('lead-com-pending')?.checked===true;
   const source=['afore','aforemovil'].includes(mode)?mode:null;
-  const captured=!pending&&!!source&&field('lead-com-verificado')?.checked===true;
-  const indicative=!pending&&mode==='reference'&&Number(field('lead-el-semanas')?.value)>=105;
+  const tone=eligibility(lead,doc);
+  const captured=!pending&&tone!=='red'&&!!source&&field('lead-com-verificado')?.checked===true;
+  const indicative=!pending&&mode==='reference'&&tone==='green';
   const raw=field('lead-com-retiro')?.value;
   const calc=stage?.calculate(raw,{verified:captured||indicative,
    manual:field('lead-com-honorarios')?.dataset.manual?field('lead-com-honorarios').value:null});
-  return {pending,source,captured,indicative,calc,raw,input:stage?.cents(raw)??null};
+  return {pending,source,captured,indicative,tone,calc,raw,input:stage?.cents(raw)??null};
  }
- w.CyaEligibilityReference={reference,modeFor,read};
+ w.CyaEligibilityReference={reference,eligibility,modeFor,read};
 })(window);

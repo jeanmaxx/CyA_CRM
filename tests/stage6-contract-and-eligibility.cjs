@@ -4,7 +4,7 @@ const code=f=>fs.readFileSync(f,'utf8');
 const mk=(id,value)=>'<input id="'+id+'" value="'+value+'">';
 const dom=new JSDOM('<div id="modal-lead" class="open">'+mk('lead-servicio','retiro_desempleo')+
  mk('lead-nombre','Ejemplo de prueba')+mk('lead-tel','4425550101')+mk('lead-com-retiro','35193')+
- mk('lead-com-source','aforemovil')+mk('lead-com-honorarios','9999')+mk('lead-com-sbc','200')+mk('lead-el-retiro','no')+
+ mk('lead-com-source','aforemovil')+mk('lead-el-cotiza','no')+mk('lead-el-semanas','54')+mk('lead-com-honorarios','9999')+mk('lead-com-sbc','200')+mk('lead-el-retiro','no')+
  '<input id="lead-com-verificado" type="checkbox"></div>',{url:'https://crm.example.invalid',runScripts:'outside-only'});
 const w=dom.window,d=w.document;
 async function tests(){
@@ -53,8 +53,8 @@ async function tests(){
  assert.equal(share.snapshot().amount,null,'An estimate prefilled by earlier code is not a verified amount');
  share.open();
  assert.equal(d.querySelector('#cya-share-verified-finances').hidden,true);
- assert.equal(d.querySelector('#cya-share-status').textContent,'Monto por confirmar');
- assert.match(d.querySelector('#cya-share-text').value,/confirmará el monto disponible/);
+ assert.equal(d.querySelector('#cya-share-status').textContent,'Elegible para continuar');
+ assert.match(d.querySelector('#cya-share-text').value,/verificaremos con tu AFORE cuánto puedes retirar/);
  assert.doesNotMatch(d.querySelector('#cya-share-text').value,/35,193|9,999|25,193/);
  const rendered=[];
  class InstantLogo{constructor(){this.naturalWidth=300;this.naturalHeight=150;this.complete=true;}set src(_url){this.onload?.();}}
@@ -66,6 +66,9 @@ async function tests(){
  w.HTMLAnchorElement.prototype.click=function(){};
  await share.downloadPNG();
  assert(rendered.some(s=>s.includes('MONTO POR CONFIRMAR')));
+ assert(rendered.includes('30%'));
+ assert(rendered.some(s=>s.includes('firma del contrato')));
+ assert.equal(d.querySelector('#cya-share-condition-next').hidden,false);
  assert(!rendered.some(s=>/35,193|9,999|25,193/.test(s)),'Shared PNG never prints estimated amounts in a conditional case');
  assert.equal(opens,0,'Preview and PNG never open WhatsApp automatically');
  share.close();

@@ -5,8 +5,8 @@ const meta=fs.readFileSync('app-meta-leads-workflow.js','utf8');
 const curp=fs.readFileSync('app-curp-client-eligibility.js','utf8');
 const html=fs.readFileSync('app/index.html','utf8');
 const loader=fs.readFileSync('app-prospect-manual-fields-fix.js','utf8');
-assert.match(html,/app-prospect-hybrid-v2\.css\?v=20261206-elegibility/);
-assert.match(loader,/app-prospect-hybrid-v2\.js\?v=20261206-elegibility/);
+assert.match(html,/app-prospect-hybrid-v2\.css\?v=20261206-eligibilidad-compacta/);
+assert.match(loader,/app-prospect-hybrid-v2\.js\?v=20261206-eligibilidad-compacta/);
 assert.match(styles,/cya-hybrid-lead-cards/);
 assert.ok(!meta.includes('cya-copy-review-request'));
 assert.ok(!meta.includes('cya-open-whatsapp-review'));
@@ -28,7 +28,7 @@ const dom=new JSDOM('<div class="modal-overlay" id="modal-lead"><div class="moda
  '<div class="form-row"><div class="form-group"><input id="lead-nombre" value="ANA PRUEBA"></div><div class="form-group"><input id="lead-tel" value="4420000000"></div></div>'+
  '<div class="form-row"><div class="form-group"><input id="lead-curp" value="CURPPRUEBA"><div id="lead-curp-actions"><button id="curp-copy">Copiar</button><button id="curp-renapo">✓ Verificar en RENAPO</button></div><button id="cya-mark-review-sent" disabled>✓ Revisión ya solicitada</button></div><div class="form-group"><select id="lead-colaborador"><option value="c1" selected>Jessica</option></select></div></div>'+
  '<div class="form-row"><div class="form-group"><select id="lead-servicio"><option value="retiro_desempleo">Retiro</option></select></div><div class="form-group"><select id="lead-estado"><option value="semanas">En revisión</option></select></div></div>'+
- '<div class="form-section">Datos de elegibilidad</div><div id="lead-elegibilidad-container"><input id="lead-el-semanas" value="900"></div>'+
+ '<div class="form-section">Datos de elegibilidad</div><div id="lead-elegibilidad-container"><input id="lead-el-semanas" value="900"><input id="lead-el-cotiza" value="no"><input id="lead-el-retiro" value="no"></div>'+
  '<div class="form-group"><textarea id="lead-notas">Llamada inicial</textarea></div>'+
  '<div id="lead-registration-wrap"><input id="lead-fecha-registro" value="12/11/2026"></div>'+
  '<section id="cya-prospect-stage-stepper">Etapas existentes</section>'+
@@ -92,7 +92,11 @@ w.eval(code);
  assert.equal(fee.value,'10000');
  assert.match(d.getElementById('lead-com-neto').value,/25,193/);
  const weeks=d.getElementById('lead-el-semanas');weeks.value='54';weeks.dispatchEvent(new w.Event('input',{bubbles:true}));
- assert.equal(pending.checked,true);assert.equal(ret.value,'');assert.equal(fee.value,'');
+ assert.equal(pending.checked,false);assert.equal(ret.value,'');assert.equal(fee.value,'');
+ assert.equal(ret.disabled,false);assert.equal(fee.disabled,false);
+ pending.click();
+ for(const id of ['lead-com-source','lead-com-retiro','lead-com-honorarios','lead-com-neto','lead-com-comparacion'])assert.equal(d.getElementById(id).disabled,true,id+' blocked');
+ pending.click();assert.equal(ret.disabled,false);
  assert.equal(d.getElementById('lead-com-neto').value,'');assert.equal(d.getElementById('lead-com-comparacion').value,'');
  assert.equal(w.CyaEligibilityReference.reference('2026-12-17').amount,35193);
  assert.equal(w.CyaEligibilityReference.reference('2026-12-18').amount,37193);
@@ -168,7 +172,7 @@ w.eval(code);
  assert.equal(check.checked,false);
  assert.equal(money.value,'');
  assert.equal(w.testCapture().simulacionComercial.retiroEstimado,null);
- d.getElementById('lead-com-pending').click();
+ assert.equal(d.getElementById('lead-com-pending').checked,false);
  amount.value='24000';amount.dispatchEvent(new w.Event('input',{bubbles:true}));check.click();
  assert.equal(check.checked,true);assert.match(money.value,/16,800/);
  let saved=w.testCapture().simulacionComercial;

@@ -66,15 +66,13 @@ function snapshot(){
  const assignedAdvisor=(typeof store!=='undefined'?(store.asesores||[]):[]).find(a=>String(a.id)===String(l?.asesorId))||advisor;
  const advisorName=assignedAdvisor?.nombre||'Emmanuel Álvarez';
  const advisorPhone=assignedAdvisor?.telefonoWhatsapp||assignedAdvisor?.whatsapp||assignedAdvisor?.telefono||assignedAdvisor?.celular||'442 286 79 65';
- const qualified=(typeof window.cyaMetaQualification==='function'&&l)?window.cyaMetaQualification(l):null;
- const red=qualified?.tone==='red'&&
-  !(weeksRaw&&Number(weeksRaw)<105&&qualified.reason==='Cotización declarada insuficiente'&&!l?.causaArchivo);
- const green=!red&&(qualified?.tone==='green'||l?.estado==='aprobado');
- const commercial=window.CyaEligibilityReference?.read();
+ const commercial=window.CyaEligibilityReference?.read(document,l);
+ const red=commercial?.tone==='red',green=commercial?.tone==='green';
+ const canContinue=green||commercial?.tone==='yellow';
  const estimate=commercial?.calc;
  const noFinancial=red||!estimate?.ready;
  const conditional=!red&&noFinancial;
- const eligibilityText=red?'No elegible por ahora':conditional?'Monto por confirmar':green?'Criterios iniciales favorables':'Evaluación inicial';
+ const eligibilityText=red?'No elegible por ahora':conditional&&canContinue?'Elegible para continuar':conditional?'Monto por confirmar':green?'Criterios iniciales favorables':'Evaluación inicial';
  return {
   name:value('lead-nombre')||l?.nombre||'Prospecto sin nombre',
   weeks:String(weeks),imss,past,pendingRetiro5,lastWithdrawal,recontactDate,advisorName,advisorPhone,
@@ -82,21 +80,27 @@ function snapshot(){
   sbc,reference:ref,amount:noFinancial?null:estimate.withdrawal,fee:noFinancial?null:estimate.fee,
   net:noFinancial?null:estimate.net,
   ratio:!noFinancial&&ref>0?estimate.net/ref:null,period:value('lead-com-periodo')||'2026',
-  eligibilityText,conditional,noFinancial,red,source:commercial?.source,indicative:commercial?.indicative,
+  eligibilityText,conditional,canContinue,noFinancial,red,source:commercial?.source,indicative:commercial?.indicative,
   collaborator:col?.nombre||'Sin colaborador asignado',
   clientPhone:normalizePhone(value('lead-tel')||l?.telefono||''),
   collaboratorPhone:normalizePhone(col?.telefonoWhatsapp||col?.whatsapp||col?.telefono||col?.celular||col?.tel||col?.numero||''),
   phone:normalizePhone(col?.telefonoWhatsapp||col?.whatsapp||col?.telefono||col?.celular||col?.tel||col?.numero||'')
  };
 }
+const CHECK_AMOUNT='Primero verificaremos con tu AFORE cuánto puedes retirar. El máximo de referencia no se usa para calcular tu caso.';
+const FEE_LABEL='del monto que logres retirar de tu AFORE';
+const SIGN_NEXT='Si decides continuar, coordinamos contigo la firma del contrato.';
 function pendingAmountText(d){
  if(d.red)return 'A partir de las respuestas proporcionadas, por ahora no se cumplen los criterios necesarios para continuar con la evaluación del retiro por desempleo.';
- return 'Podemos iniciar la revisión de tu caso. Tu AFORE confirmará el monto disponible. Si el retiro procede, los honorarios de asesoría serán del 30% del monto retirado (sujeto al tope acordado).';
+ if(d.canContinue)return CHECK_AMOUNT;
+ return 'Primero revisaremos tus requisitos y el monto disponible con tu AFORE. Por ahora no hay una cifra estimada.';
 }
 function pendingAmountMessage(d,forClient,greeting){
  const intro=forClient?greeting:'¡Hola! Te comparto la revisión preliminar de *'+d.name+'*.';
- const ending=d.red?'\n\nSi algún dato de las respuestas cambia, podemos volver a revisarlo.':'';
- return intro+'\n\n'+pendingAmountText(d)+ending;
+ const detail=d.canContinue?'Tu caso es elegible para continuar con la revisión del retiro por desempleo. ':'';
+ const ending=d.red?'\n\nSi algún dato de las respuestas cambia, podemos volver a revisarlo.':
+  d.canContinue?'\n\nHonorarios de asesoría: *30%* '+FEE_LABEL+' (sujeto al tope acordado). '+SIGN_NEXT:'';
+ return intro+'\n\n'+detail+pendingAmountText(d)+ending;
 }
 
 function message(d){
@@ -153,7 +157,7 @@ function createDialog(){
      '<div class="cya-share-png-body"><div class="cya-share-client"><div><small>CLIENTE</small><strong id="cya-share-person"></strong></div><span id="cya-share-status"></span></div>'+
      '<div id="cya-share-pending" hidden><div class="cya-share-followup-title">PRÓXIMA FECHA DE REVISIÓN</div><div class="cya-share-followup-date"><strong id="cya-share-followup-date"></strong><span id="cya-share-followup-long"></span><small>Te contactaremos para revisar nuevamente tu caso.</small></div><div class="cya-share-followup-reason"><b>Retiro anterior registrado</b><div>Fecha del último retiro: <strong id="cya-share-last-date"></strong></div><p>Por el momento no es posible iniciar un nuevo trámite debido al tiempo transcurrido desde tu retiro anterior.</p></div><div class="cya-share-followup-note"><b>Tu expediente permanece en seguimiento</b><p>Conservaremos tu registro para realizar una nueva revisión en la fecha programada, considerando los requisitos vigentes.</p></div><div class="cya-share-advisor"><b id="cya-share-advisor"></b><small>Asesor · Casillas & Asociados</small><strong id="cya-share-advisor-phone"></strong></div></div><div id="cya-share-eligible">'+
      '<div class="cya-share-stats" id="cya-share-eligibility-stats"></div>'+
-     '<div id="cya-share-condition" class="cya-share-followup-note" hidden><strong>Importes sin confirmar</strong><p id="cya-share-condition-text"></p></div>'+
+     '<div id="cya-share-condition" class="cya-share-condition" hidden><div class="cya-share-checkamount"><strong>Monto por confirmar con tu AFORE</strong><p id="cya-share-condition-text"></p></div><div id="cya-share-condition-next" hidden><div class="cya-share-fee-feature"><strong>30%</strong><div><b>HONORARIOS DE ASESORÍA</b><span>'+FEE_LABEL+'</span></div></div><div class="cya-share-sign-next"><b>SIGUIENTE PASO</b><span>'+SIGN_NEXT+'</span></div></div></div>'+
      '<div id="cya-share-verified-finances"><div class="cya-share-stats" id="cya-share-work-stats"></div>'+
      '<div class="cya-share-featured"><div class="cya-share-net"><small>NETO ESTIMADO A RECIBIR</small><strong id="cya-share-net"></strong><span>Importe estimado después de honorarios.</span></div>'+'<div class="cya-share-compare"><span>COMPARACIÓN NETA</span><strong id="cya-share-ratio"></strong><small>Frente a la referencia de 30 días del SBC.</small></div></div>'+'<div class="cya-share-finances" id="cya-share-finance-stats"></div>'+
      
@@ -194,11 +198,13 @@ function render(d){
  $('cya-share-advisor-phone').textContent=d.advisorPhone;
  $('cya-share-card-title').textContent=d.pendingRetiro5?'SEGUIMIENTO PROGRAMADO':d.red?'RESULTADO DE REVISIÓN':d.conditional?'MONTO POR CONFIRMAR':'RESULTADO DE ELEGIBILIDAD';
  $('cya-share-person').textContent=d.name.toUpperCase();
+ $('cya-share-status').classList.toggle('is-continuable',d.conditional&&d.canContinue);
  $('cya-share-status').textContent=d.pendingRetiro5?'Seguimiento programado':d.eligibilityText;
  $('cya-share-eligibility-stats').innerHTML=stats([['Semanas cotizadas',d.weeks],['IMSS activo',d.imss],['Retiro últimos 5 años',d.past]]);
  $('cya-share-condition').hidden=!d.noFinancial;
  $('cya-share-condition-text').textContent=d.noFinancial?pendingAmountText(d):'';
- $('cya-share-condition').querySelector('strong').textContent=d.red?'Resultado de la revisión':'Monto por confirmar';
+ $('cya-share-condition').querySelector('strong').textContent=d.red?'Resultado de la revisión':'Monto por confirmar con tu AFORE';
+ $('cya-share-condition-next').hidden=!d.canContinue;
  $('cya-share-verified-finances').hidden=d.noFinancial;
  $('cya-share-work-stats').innerHTML=d.noFinancial?'':stats([['Última empresa',d.company],['Salario diario (SBC)',d.sbc===null?'Por confirmar':money(d.sbc)],['Referencia de 30 días',d.sbc===null?'—':money(d.reference)]]);
  $('cya-share-finance-stats').innerHTML=d.noFinancial?'':stats([['Retiro estimado',money(d.amount)],['Honorarios de asesoría',money(d.fee)]]);
@@ -328,7 +334,7 @@ function drawCanvas(d,logo){
  text('Retiro por desempleo',251,139,21,'#dce8f7');
  text('CLIENTE',35,220,17,'#63768d');
  wrap(d.name.toUpperCase(),35,258,750,30,'#142c4c',true,34,2);
- fill(814,196,251,75,d.eligibilityText.startsWith('Criterios')?'#e4f6e9':'#fff3de');
+ fill(814,196,251,75,d.eligibilityText.startsWith('Criterios')||d.conditional&&d.canContinue?'#e4f6e9':'#fff3de');
  wrap(d.eligibilityText,829,226,220,17,'#14643c',true,22,2);
  line(35,302,1030);
  const cols=[35,395,750];
@@ -337,9 +343,22 @@ function drawCanvas(d,logo){
  stat('Retiro últimos 5 años',d.past,cols[2],337,310);
  line(35,442,1030);
  if(d.noFinancial){
-  fill(35,480,1030,260,'#edf1f8');
-  text(d.red?'Resultado de la revisión':'Monto por confirmar',58,538,29,'#142d50',true);
-  wrap(pendingAmountText(d),58,598,970,26,'#344966',false,36,6);
+  if(d.canContinue){
+   fill(35,462,1030,135,'#fff5e3');fill(35,462,6,135,'#cba150');
+   text('Monto por confirmar con tu AFORE',58,504,31,'#142d50',true);
+   wrap(CHECK_AMOUNT,58,544,980,24,'#344966',false,30,2);
+   fill(35,611,1030,147,'#142d50');
+   text('30%',58,710,76,'#efc878',true);fill(242,638,1,95,'#5b718e');
+   text('HONORARIOS DE ASESORÍA',271,669,23,'#efc878',true);
+   wrap(FEE_LABEL,271,716,755,30,'#ffffff',false,31,2);
+   fill(35,773,1030,94,'#eaf1f8');
+   text('SIGUIENTE PASO',58,807,19,'#142d50',true);
+   wrap(SIGN_NEXT,58,842,985,23,'#344966',false,28,1);
+  }else{
+   fill(35,480,1030,260,'#edf1f8');
+   text(d.red?'Resultado de la revisión':'Monto por confirmar',58,538,29,'#142d50',true);
+   wrap(pendingAmountText(d),58,598,970,26,'#344966',false,36,6);
+  }
   return c;
  }
  stat('Última empresa',d.company,cols[0],478,300);

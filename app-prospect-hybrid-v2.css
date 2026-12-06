@@ -951,3 +951,10 @@ html:not([data-cya-prospect-fallback="1"]) #modal-lead.open:not(:has(#cya-hybrid
   grid-template-columns:1fr;
  }
 }
+
+/* Match the original compact selectors, without stretching across the comparison. */
+#modal-lead #cya-prospect-commercial .cya-com-controls{display:flex;align-items:flex-end;gap:8px 18px;flex-wrap:wrap;margin:7px 0 3px}
+#modal-lead #cya-prospect-commercial .cya-com-pending{display:inline-flex;align-items:center;min-height:30px;gap:5px;color:var(--text-secondary,#afbed2);font-size:11px}
+#modal-lead #cya-prospect-commercial .cya-com-source{flex:0 1 194px;min-width:0;max-width:100%}
+#modal-lead #cya-prospect-commercial .cya-com-source label{display:block;margin-bottom:3px;color:var(--text-muted,#a4b6cb);font-size:10px}
+#modal-lead #cya-prospect-commercial .cya-com-source .form-select{height:32px;width:100%;font-size:11px}
