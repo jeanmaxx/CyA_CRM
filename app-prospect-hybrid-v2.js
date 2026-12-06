@@ -196,7 +196,6 @@
   $('lead-com-periodo').value=ref.period;
   const fromReference=source.value==='reference';
   amount.disabled=pending.checked;
-  fromMobile.disabled=pending.checked;
   fromMobile.checked=!pending.checked&&source.value==='aforemovil';
   if(pending.checked)amount.value='';
   else if(fromReference)amount.value=String(ref.amount);
@@ -251,7 +250,8 @@
      const stage=window.CyaContractStage6;
      checked.checked=!!stage&&stage.cents(amount.value)!==null;
     }
-    if(id==='lead-com-aforemovil'&&!pending.checked){
+    if(id==='lead-com-aforemovil'){
+     if(event.target.checked)pending.checked=false;
      if(source.value==='reference'){
       amount.value='';checked.checked=false;
       delete fee.dataset.manual;fee.value='';

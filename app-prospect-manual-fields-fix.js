@@ -184,7 +184,7 @@
   window.__cyaHybridProspectLoaderStarted=true;
   if(window.__cyaHybridProspectInstalled)return;
   const script=document.createElement('script');
-  script.src='/app-prospect-hybrid-v2.js?v=20261206-importe-directo';
+  script.src='/app-prospect-hybrid-v2.js?v=20261206-saldo-directo';
   script.async=false;
   // If the presentation bundle cannot load, show the original form rather
   // than leave the user with a permanently concealed editor.
