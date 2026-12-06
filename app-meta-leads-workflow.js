@@ -570,6 +570,7 @@
       const saved=lead?.simulacionComercial||{},current=rules.read(document,lead);
       const ref=rules.reference(lead?.fechaFirmaContrato||lead?.fechaFirma);
       const verified=current.captured&&current.input!==null;
+      const estimated=current.derived&&current.input!==null;
       extras.simulacionComercial={
         ...saved,
         ultimaEmpresa:get('lead-com-empresa'),
@@ -578,11 +579,17 @@
         referenciaOperativa:ref,
         sinSaldoAforeConfirmado:current.pending,
         fuenteRetiro:current.indicative?'reference':current.source,
-        retiroEstimado:verified?current.input/100:null,
+        retiroEstimado:verified||estimated?current.input/100:null,
+        desgloseAforeMovil:!current.pending&&(current.parts.savings!==null||current.parts.social!==null)?{
+          ahorroRetiro:current.parts.savings===null?null:current.parts.savings/100,
+          cuotaSocialCesantiaVejez:current.parts.social===null?null:current.parts.social/100,
+          usarComoEstimacion:current.fromBreakdown,
+          estimacionActiva:estimated
+        }:null,
         retiroPorConfirmar:!current.pending&&current.source&&current.input!==null?current.input/100:null,
         retiroVerificado:verified,
         retiroMontoVerificado:verified?current.input/100:null,
-        honorarios:verified&&current.calc?.ready&&current.calc.manual?current.calc.fee:null
+        honorarios:(verified||estimated)&&current.calc?.ready&&current.calc.manual?current.calc.fee:null
       };
     }
     return extras;

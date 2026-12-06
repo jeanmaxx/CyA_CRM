@@ -80,7 +80,7 @@ function snapshot(){
   sbc,reference:ref,amount:noFinancial?null:estimate.withdrawal,fee:noFinancial?null:estimate.fee,
   net:noFinancial?null:estimate.net,
   ratio:!noFinancial&&ref>0?estimate.net/ref:null,period:value('lead-com-periodo')||'2026',
-  eligibilityText,conditional,canContinue,noFinancial,red,source:commercial?.source,indicative:commercial?.indicative,
+  eligibilityText,conditional,canContinue,noFinancial,red,source:commercial?.source,indicative:commercial?.indicative,derived:commercial?.derived,
   collaborator:col?.nombre||'Sin colaborador asignado',
   clientPhone:normalizePhone(value('lead-tel')||l?.telefono||''),
   collaboratorPhone:normalizePhone(col?.telefonoWhatsapp||col?.whatsapp||col?.telefono||col?.celular||col?.tel||col?.numero||''),
@@ -114,7 +114,7 @@ function message(d){
   'Te comparto la evaluación preliminar de elegibilidad para continuar verificando los requisitos del trámite de Retiro por Desempleo.';
  return '¡Hola! Te comparto el resultado de elegibilidad de tu cliente *'+d.name+'*.\n\n'+intro+'\n\n'+comparison+
   '\n\nEl retiro estimado es de '+money(d.amount)+' y el neto estimado después de honorarios sería '+money(d.net)+
-  '. Ambos son importes orientativos sujetos a revisión y autorización de la AFORE.\n\nTe comparto la ficha resumen como apoyo para tu seguimiento.\n\n¡Saludos!';
+  '. '+(d.derived?'La estimación se basa en el desglose de AforeMóvil. ':'')+'Ambos importes están sujetos a revisión y autorización de la AFORE.\n\nTe comparto la ficha resumen como apoyo para tu seguimiento.\n\n¡Saludos!';
 }
 function clientMessage(d){
  if(d.pendingRetiro5)return retiro5Message(d);
@@ -127,7 +127,7 @@ function clientMessage(d){
  const comparison=d.ratio===null?'Aún debemos confirmar los importes a partir de tu información del IMSS.':
   'La estimación que revisamos indica un *neto de '+money(d.net)+' después de honorarios*, equivalente a *'+d.ratio.toFixed(2)+' veces* la referencia de 30 días de tu salario registrado ante el IMSS.';
  return greeting+' 👋\n\n'+intro+'\n\n'+comparison+
-  '\n\nLos montos son orientativos y están sujetos a la revisión y autorización de la AFORE; no representan una cantidad garantizada.\n\n'+
+  '\n\n'+(d.derived?'La estimación se basa en el desglose de AforeMóvil. ':'')+'Los montos son orientativos y están sujetos a la revisión y autorización de la AFORE; no representan una cantidad garantizada.\n\n'+
   '¿A qué hora tendrías oportunidad de recibir una llamada? 📞 Con gusto te explico los detalles y los siguientes pasos si decides continuar con nosotros.\n\n¡Saludos!';
 }
 function switchRecipient(recipient,remember=true){
@@ -208,7 +208,7 @@ function render(d){
  $('cya-share-verified-finances').hidden=d.noFinancial;
  $('cya-share-work-stats').innerHTML=d.noFinancial?'':stats([['Última empresa',d.company],['Salario diario (SBC)',d.sbc===null?'Por confirmar':money(d.sbc)],['Referencia de 30 días',d.sbc===null?'—':money(d.reference)]]);
  $('cya-share-finance-stats').innerHTML=d.noFinancial?'':stats([['Retiro estimado',money(d.amount)],['Honorarios de asesoría',money(d.fee)]]);
- $('cya-share-source').textContent=d.noFinancial?'':(d.indicative?'Referencia operativa. ':d.source==='aforemovil'?'Monto consultado en AforeMóvil. ':'Monto consultado con la AFORE. ')+'Estimación, no monto garantizado.';
+ $('cya-share-source').textContent=d.noFinancial?'':(d.derived?'Estimación basada en el desglose de AforeMóvil. ':d.indicative?'Referencia operativa. ':d.source==='aforemovil'?'Monto consultado en AforeMóvil. ':'Monto consultado con la AFORE. ')+'Estimación, no monto garantizado.';
  $('cya-share-net').textContent=d.noFinancial?'':money(d.net);
  $('cya-share-ratio').textContent=d.ratio===null?'—':d.ratio.toFixed(2)+' veces';
  state.drafts={};
@@ -379,7 +379,7 @@ function drawCanvas(d,logo){
  text(money(d.amount),48,825,26,'#192e4c',true);
  text('Honorarios de asesoría',570,792,16,'#64758d');
  text(money(d.fee),570,825,26,'#192e4c',true);
- text((d.indicative?'Referencia operativa. ':d.source==='aforemovil'?'Monto consultado en AforeMóvil. ':'Monto consultado con la AFORE. ')+'Estimación, no monto garantizado.',35,869,15,'#63738b');
+ text((d.derived?'Estimación basada en el desglose de AforeMóvil. ':d.indicative?'Referencia operativa. ':d.source==='aforemovil'?'Monto consultado en AforeMóvil. ':'Monto consultado con la AFORE. ')+'Estimación, no monto garantizado.',35,869,15,'#63738b');
  return c;
 }
 async function downloadPNG(){

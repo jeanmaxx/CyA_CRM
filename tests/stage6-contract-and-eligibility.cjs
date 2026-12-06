@@ -4,7 +4,7 @@ const code=f=>fs.readFileSync(f,'utf8');
 const mk=(id,value)=>'<input id="'+id+'" value="'+value+'">';
 const dom=new JSDOM('<div id="modal-lead" class="open">'+mk('lead-servicio','retiro_desempleo')+
  mk('lead-nombre','Ejemplo de prueba')+mk('lead-tel','4425550101')+mk('lead-com-retiro','35193')+
- mk('lead-com-source','aforemovil')+mk('lead-el-cotiza','no')+mk('lead-el-semanas','54')+mk('lead-com-honorarios','9999')+mk('lead-com-sbc','200')+mk('lead-el-retiro','no')+
+ mk('lead-com-afore-retiro','')+mk('lead-com-afore-csv','')+mk('lead-com-source','aforemovil')+mk('lead-el-cotiza','no')+mk('lead-el-semanas','54')+mk('lead-com-honorarios','9999')+mk('lead-com-sbc','200')+mk('lead-el-retiro','no')+
  '<input id="lead-com-verificado" type="checkbox"></div>',{url:'https://crm.example.invalid',runScripts:'outside-only'});
 const w=dom.window,d=w.document;
 async function tests(){
@@ -75,6 +75,17 @@ async function tests(){
  d.querySelector('#lead-com-verificado').checked=true;
  assert.equal(share.snapshot().fee,10000);
  assert.equal(share.snapshot().net,25193);
+ d.getElementById('lead-com-retiro').dataset.breakdown='1';
+ d.getElementById('lead-com-afore-retiro').value='3658.03';
+ d.getElementById('lead-com-afore-csv').value='13317.08';
+ assert.equal(share.snapshot().derived,true);
+ assert.equal(share.snapshot().amount,16975.11);
+ assert.equal(share.snapshot().net,11882.58);
+ share.open();
+ assert.match(d.querySelector('#cya-share-source').textContent,/desglose de AforeMóvil.*no monto garantizado/);
+ assert.match(d.querySelector('#cya-share-text').value,/desglose de AforeMóvil/);
+ share.close();
+ delete d.getElementById('lead-com-retiro').dataset.breakdown;
  tone='red';share.open();
  assert.equal(share.snapshot().amount,null);
  assert.match(d.querySelector('#cya-share-text').value,/respuestas proporcionadas/);
