@@ -203,3 +203,16 @@
 #cya-share-eligibility-dialog .cya-share-advisor>b{font-size:13px}
 #cya-share-eligibility-dialog .cya-share-advisor small{color:#51627d;font-size:10px}
 #cya-share-eligibility-dialog .cya-share-advisor strong{color:#176b4a;font-size:13px}
+
+#cya-share-eligibility-dialog #cya-share-status.is-continuable{background:#e4f6e9;color:#14643c}
+#cya-share-eligibility-dialog .cya-share-condition{display:grid;gap:7px;margin-top:10px;color:#344966;font-size:10px}
+#cya-share-eligibility-dialog .cya-share-condition[hidden],#cya-share-eligibility-dialog #cya-share-condition-next[hidden]{display:none}
+#cya-share-eligibility-dialog .cya-share-checkamount{padding:10px 12px;border-radius:6px;border-left:3px solid #cba150;background:#fff5e3}
+#cya-share-eligibility-dialog .cya-share-checkamount strong{color:#142d50;font-size:13px}
+#cya-share-eligibility-dialog .cya-share-checkamount p{margin:4px 0 0;line-height:1.45}
+#cya-share-eligibility-dialog #cya-share-condition-next{display:grid;gap:7px}
+#cya-share-eligibility-dialog .cya-share-fee-feature{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:6px;background:#142d50;color:#fff}
+#cya-share-eligibility-dialog .cya-share-fee-feature strong{font-size:30px;line-height:1;color:#efc878}
+#cya-share-eligibility-dialog .cya-share-fee-feature div{display:grid;gap:3px;border-left:1px solid #5b718e;padding-left:12px}
+#cya-share-eligibility-dialog .cya-share-fee-feature b{color:#efc878;font-size:9px}
+#cya-share-eligibility-dialog .cya-share-sign-next{display:grid;gap:3px;padding:8px 12px;border-radius:6px;background:#eaf1f8}

@@ -943,7 +943,7 @@ function convertirLeadACliente(){
   // Explicitly import a quotation only if the operator chooses it in the new-client form.
   const financial=window.CyaClientFinancialRecord;
   let quotation=null;
-  const current=window.CyaEligibilityReference?.read();
+  const current=window.CyaEligibilityReference?.read(document,l);
   if(financial?.enabled()&&borrador.servicio==='retiro_desempleo'&&current?.captured&&current.calc?.ready){
     quotation={retiroEstimado:current.calc.withdrawal,honorarios:current.calc.fee,
       maximoReferencia:l.simulacionComercial?.maximoReferencia};

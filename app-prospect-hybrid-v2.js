@@ -185,23 +185,27 @@
  }
  function updateCommercial(){
   const box=$('cya-prospect-commercial');if(!box||!window.CyaEligibilityReference)return;
-  const weeks=Number($('lead-el-semanas')?.value),source=$('lead-com-source'),pending=$('lead-com-pending');
+  const rules=window.CyaEligibilityReference,lead=currentLead(),source=$('lead-com-source'),pending=$('lead-com-pending');
   const checked=$('lead-com-verificado'),amount=$('lead-com-retiro'),fee=$('lead-com-honorarios'),ref=caseReference();
-  const allowReference=weeks>=105;
-  source.querySelector('[value="reference"]').disabled=!allowReference;
-  if(!allowReference&&source.value==='reference'){source.value='aforemovil';pending.checked=true;}
+  const allowReference=rules.eligibility(lead)==='green';
+  const referenceOption=source.querySelector('[value="reference"]');
+  referenceOption.disabled=!allowReference;referenceOption.hidden=!allowReference;
+  if(!allowReference&&source.value==='reference'){source.value='aforemovil';amount.value='';fee.value='';delete fee.dataset.manual;}
+  if(allowReference&&!pending.checked&&!source.dataset.chosen&&!amount.value)source.value='reference';
   $('lead-com-periodo').value=ref.period;
   source.disabled=pending.checked;
   const fromReference=source.value==='reference';
   amount.disabled=pending.checked||fromReference;
+  if(pending.checked&&!source.dataset.chosen){source.value=allowReference?'reference':'aforemovil';}
   if(pending.checked)amount.value='';
   else if(fromReference)amount.value=String(ref.amount);
   checked.closest('label').hidden=pending.checked||fromReference;
   checked.disabled=pending.checked||fromReference||!window.CyaContractStage6||window.CyaContractStage6.cents(amount.value)===null;
   if(checked.disabled)checked.checked=false;
-  const {calc,pending:unknown}=window.CyaEligibilityReference.read();
-  fee.disabled=!calc?.ready&&!(checked.checked||fromReference&&!unknown);
-  if(unknown||!(checked.checked||fromReference))fee.value='';
+  const {calc,pending:unknown,tone}=rules.read(document,lead);
+  fee.disabled=unknown;
+  for(const id of ['lead-com-neto','lead-com-comparacion'])$(id).disabled=unknown;
+  if(unknown)fee.value='';
   else if(!fee.dataset.manual)fee.value=calc?.ready?String(calc.automatic):'';
   const sbc=Math.max(0,Number($('lead-com-sbc')?.value)||0),thirty=sbc*30;
   $('lead-com-referencia').value=sbc>0?commercialMoney(thirty):'';
@@ -210,7 +214,7 @@
   $('cya-commercial-estimate-note').textContent=calc?.error||(unknown?
    'Saldo por confirmar con la AFORE. Se generará una ficha sin montos.' :
    fromReference?'Referencia operativa'+(ref.provisional?' provisional':'')+'; no es el saldo del cliente ni garantiza el retiro.':
-   'Captura únicamente el monto disponible para retiro, no el saldo total de la cuenta.');
+   (tone==='yellow'?'Verifica primero el monto disponible para retiro. ':'')+'No captures el saldo total de la cuenta.');
  }
  function ensureCommercial(){
   const container=$('cya-hybrid-fields-elegibilidad');if(!container)return;
@@ -224,9 +228,9 @@
       '<div class="cya-com-field"><label for="lead-com-sbc">Último salario diario (SBC)</label><input class="form-input" id="lead-com-sbc" inputmode="decimal" type="number" step="0.01" min="0" placeholder="0.00"></div>'+
       '<div class="cya-com-field"><label for="lead-com-referencia">Referencia de 30 días</label><input class="form-input" id="lead-com-referencia" readonly tabindex="-1" value="—"></div></div></div>'+
     '<div class="cya-com-group"><div class="cya-com-headrow"><span class="cya-com-heading">COMPARACIÓN COMERCIAL · RETIRO ESTIMADO</span>'+
-     '</div><input type="hidden" id="lead-com-periodo">'+
-     '<label class="cya-com-note"><input type="checkbox" id="lead-com-pending"> Sin saldo de AFORE confirmado</label>'+
-     '<label class="cya-com-field" for="lead-com-source">Origen del importe<select class="form-select" id="lead-com-source"><option value="aforemovil">Disponible para retiro en AforeMóvil</option><option value="afore">Monto consultado con la AFORE</option><option value="reference">Referencia operativa (solo estimación)</option></select></label>'+
+     '</div><input type="hidden" id="lead-com-periodo"><div class="cya-com-controls">'+
+     '<label class="cya-com-pending"><input type="checkbox" id="lead-com-pending"> Sin saldo de AFORE confirmado</label>'+
+     '<div class="cya-com-source"><label for="lead-com-source">Origen del importe</label><select class="form-select" id="lead-com-source"><option value="aforemovil">AforeMóvil</option><option value="afore">Consulta con AFORE</option><option value="reference">Estimación automática</option></select></div></div>'+
      '<div class="cya-com-values">'+
       '<div class="cya-com-field"><label for="lead-com-retiro">Retiro estimado</label><input class="form-input" id="lead-com-retiro" type="number" min="0" step="0.01" inputmode="decimal"></div>'+
       '<div class="cya-com-field"><label for="lead-com-honorarios">Honorarios</label><input class="form-input" id="lead-com-honorarios" type="number" min="0" step="0.01" inputmode="decimal"></div>'+
@@ -238,11 +242,13 @@
    box.addEventListener('input',event=>{
     const id=event.target?.id;
     if(id==='lead-com-honorarios')event.target.dataset.manual='1';
+    if(id==='lead-com-source')event.target.dataset.chosen='1';
     if(['lead-com-retiro','lead-com-source'].includes(id))$('lead-com-verificado').checked=false;
     if(id==='lead-com-pending'||id==='lead-com-source'){
      $('lead-com-retiro').value='';
      $('lead-com-verificado').checked=false;
      delete $('lead-com-honorarios').dataset.manual;
+     $('lead-com-honorarios').value='';
     }
     if(id?.startsWith('lead-com-'))updateCommercial();
    });
@@ -252,11 +258,15 @@
   if(box.dataset.loadedLead!==key&&window.CyaEligibilityReference){
    const saved=prospect?.simulacionComercial||{};
    const stage=window.CyaContractStage6,confirmed=stage?.confirmed(saved)===true;
-   const mode=window.CyaEligibilityReference.modeFor(saved,$('lead-el-semanas')?.value||prospect?.elegibilidad?.semanas,confirmed);
+   const rules=window.CyaEligibilityReference,tone=rules.eligibility(prospect);
+   const mode=rules.modeFor(saved,tone,confirmed);
    $('lead-com-empresa').value=String(saved.ultimaEmpresa||'');
    $('lead-com-sbc').value=saved.salarioDiarioSbc==null?'':String(saved.salarioDiarioSbc);
    $('lead-com-pending').checked=mode==='pending';
-   $('lead-com-source').value=mode==='pending'?'aforemovil':mode;
+   const src=$('lead-com-source');
+   delete src.dataset.chosen;
+   if(confirmed||['afore','aforemovil'].includes(saved.fuenteRetiro)&&saved.retiroPorConfirmar!=null)src.dataset.chosen='1';
+   src.value=mode==='pending'?(tone==='green'?'reference':'aforemovil'):mode;
    $('lead-com-retiro').value=mode==='reference'||mode==='pending'?'':String(saved.retiroPorConfirmar??saved.retiroEstimado??'');
    $('lead-com-verificado').checked=confirmed&&mode!=='pending';
    const fee=$('lead-com-honorarios');delete fee.dataset.manual;fee.value='';
@@ -266,8 +276,8 @@
   box.hidden=($('lead-servicio')?.value||'retiro_desempleo')!=='retiro_desempleo';
   updateCommercial();
  }
- document.addEventListener('input',function(e){
-  if(e.target?.id==='lead-el-semanas')updateCommercial();
+ for(const event of ['input','change'])document.addEventListener(event,function(e){
+  if(['lead-el-semanas','lead-el-cotiza','lead-el-retiro','lead-el-fecha-retiro'].includes(e.target?.id))updateCommercial();
  });
  function routeFields(){
   const container=body();if(!container)return;
