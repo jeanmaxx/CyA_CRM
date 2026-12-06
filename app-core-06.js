@@ -940,6 +940,16 @@ function convertirLeadACliente(){
     colaboradorId:getVal('lead-colaborador')||l.colaboradorId||null,
     notas:getVal('lead-notas')||l.notas||'',
   };
+  if(borrador.servicio==='retiro_desempleo'){
+    const stored=l.elegibilidad||{};
+    if(document.getElementById('lead-el-semanas')&&typeof leerElegibilidadActual==='function'){
+      const current=leerElegibilidadActual();
+      borrador.elegibilidad={...stored,...current,
+        porServicio:{...stored.porServicio,retiro_desempleo:{...stored.porServicio?.retiro_desempleo,...current}}};
+    }else{
+      borrador.elegibilidad={...stored,...stored.porServicio?.retiro_desempleo};
+    }
+  }
   // Explicitly import a quotation only if the operator chooses it in the new-client form.
   const financial=window.CyaClientFinancialRecord;
   let quotation=null;
@@ -955,11 +965,13 @@ function convertirLeadACliente(){
   openModalCliente(l.id);
   // Precargar datos del lead
   setTimeout(()=>{
+    if(leadConversionPendienteId!==l.id)return;
     setVal('fc-nombre',borrador.nombre);
     setVal('fc-telefono',borrador.telefono);
     setVal('fc-curp',borrador.curp);
     setVal('fc-servicio',borrador.servicio);
     onServicioChange();
+    if(borrador.servicio==='retiro_desempleo')precargarPrevisionalDesdeProspecto(borrador.elegibilidad);
     setVal('fc-etapa',stagesFor(borrador.servicio)[0].id);
     setVal('fc-notas','Convertido desde prospecto.'+(borrador.notas?' '+borrador.notas:''));
     setVal('fc-colaborador',borrador.colaboradorId||'');

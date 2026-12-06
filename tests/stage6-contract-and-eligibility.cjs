@@ -123,18 +123,40 @@ async function tests(){
  tone='green';w.sesionActiva={id:'advisor',rol:'asesor'};m.configure('casillas-asociados');
  assert.equal(m.previewButton(),'');assert.equal(m.enabled(),true);
  const received=[];
+ d.body.insertAdjacentHTML('beforeend',mk('fc-servicio','retiro_desempleo')+
+ '<div id="test-client-elig"></div>');
+ const form=()=>{d.querySelector('#test-client-elig').innerHTML='<input type="number" id="el-semanas">'+
+   ['el-imss','el-retiro'].map(id=>'<select id="'+id+'"><option value=""></option><option value="si">Sí</option><option value="no">No</option></select>').join('')+
+   '<input type="date" id="el-fecha">';};
+ const core3=code('app-core-03.js'),pstart=core3.indexOf('function precargarPrevisionalDesdeProspecto('),pend=core3.indexOf('// Hook: cuando cambia el servicio',pstart);
+ w.eval(core3.slice(pstart,pend));
  Object.assign(w,{CyaClientFinancialRecord:{enabled:()=>true,offerQuotation:q=>received.push(plain(q))},
   getVal:id=>d.getElementById(id)?.value||'',setVal:()=>{},closeModal:()=>{},openModalCliente:id=>{w.leadConversionPendienteId=id;},
-  onServicioChange:()=>{},stagesFor:()=>[{id:'generando_contrato'}],poblarSelectColaborador:()=>{}});
+  onServicioChange:form,checkElegibilidad:()=>{},stagesFor:()=>[{id:'generando_contrato'}],poblarSelectColaborador:()=>{}});
  const core6=code('app-core-06.js'),begin=core6.indexOf('function convertirLeadACliente(){'),end=core6.indexOf('function renderLeadElegibilidad',begin);
  w.eval(core6.slice(begin,end));
+ w.store.leads[0].elegibilidad={semanas:80,cotizaImss:'',retiro5:''};
  const check=d.getElementById('lead-com-verificado'),amount=d.getElementById('lead-com-retiro'),fee=d.getElementById('lead-com-honorarios');
  check.checked=false;w.convertirLeadACliente();
  await new Promise(r=>w.setTimeout(r,120));
  assert.equal(received.length,0,'No copying an unverified amount to the client form');
+ assert.equal(d.getElementById('el-semanas').value,'80');
+ assert.equal(d.getElementById('el-imss').value,'');
+ assert.equal(d.getElementById('el-retiro').value,'','Unknown is not a negative answer');
+ w.leerElegibilidadActual=()=>({semanas:'106',cotizaImss:'no',retiro5:'si',fechaRetiro:'2021-10-05'});
+ 
  check.checked=true;amount.value='24000';fee.value='99999';fee.dataset.manual='1';w.convertirLeadACliente();
  await new Promise(r=>w.setTimeout(r,120));
  assert.equal(received.length,0,'No copying a verified basis with an invalid manual fee');
+ assert.equal(d.getElementById('el-semanas').value,'106');
+ assert.equal(d.getElementById('el-imss').value,'no');
+ assert.equal(d.getElementById('el-retiro').value,'si');
+ assert.equal(d.getElementById('el-fecha').value,'2021-10-05');
+ assert.equal(w.store.leads[0].elegibilidad.porServicio.retiro_desempleo.cotizaImss,'no','Conversion snapshot carries live edits');
+ d.getElementById('el-imss').value='si';
+ w.precargarPrevisionalDesdeProspecto({cotizaImss:'no'});
+ assert.equal(d.getElementById('el-imss').value,'si','Manual edits to the new client take precedence');
+ 
  delete fee.dataset.manual;w.convertirLeadACliente();
  await new Promise(r=>w.setTimeout(r,120));
  assert.deepEqual(received,[{retiroEstimado:24000,honorarios:7200}]);
