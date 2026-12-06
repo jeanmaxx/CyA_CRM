@@ -66,12 +66,17 @@ function snapshot(){
  const assignedAdvisor=(typeof store!=='undefined'?(store.asesores||[]):[]).find(a=>String(a.id)===String(l?.asesorId))||advisor;
  const advisorName=assignedAdvisor?.nombre||'Emmanuel Álvarez';
  const advisorPhone=assignedAdvisor?.telefonoWhatsapp||assignedAdvisor?.whatsapp||assignedAdvisor?.telefono||assignedAdvisor?.celular||'442 286 79 65';
- const commercial=window.CyaEligibilityReference?.read(document,l);
+ const rules=window.CyaEligibilityReference,commercial=rules?.read(document,l);
  const red=commercial?.tone==='red',green=commercial?.tone==='green';
  const canContinue=green||commercial?.tone==='yellow';
  const estimate=commercial?.calc;
  const noFinancial=red||!estimate?.ready;
  const conditional=!red&&noFinancial;
+ const comparison=noFinancial?null:rules?.comparison(commercial,ref)||null;
+ const part=commercial?.parts;
+ // The two recorded components are optional and distinct from the quote.
+ const breakdown=!red&&!pendingRetiro5&&!commercial?.pending&&part?.savings!=null&&part.social!=null?
+  {savings:part.savings/100,social:part.social/100,used:commercial.derived}:null;
  const eligibilityText=red?'No elegible por ahora':conditional&&canContinue?'Elegible para continuar':conditional?'Monto por confirmar':green?'Criterios iniciales favorables':'Evaluación inicial';
  return {
   name:value('lead-nombre')||l?.nombre||'Prospecto sin nombre',
@@ -79,7 +84,7 @@ function snapshot(){
   company:value('lead-com-empresa')||'No registrada',
   sbc,reference:ref,amount:noFinancial?null:estimate.withdrawal,fee:noFinancial?null:estimate.fee,
   net:noFinancial?null:estimate.net,
-  ratio:!noFinancial&&ref>0?estimate.net/ref:null,period:value('lead-com-periodo')||'2026',
+  comparison,breakdown,ratio:comparison?.kind==='salary'?comparison.value:null,period:value('lead-com-periodo')||'2026',
   eligibilityText,conditional,canContinue,noFinancial,red,source:commercial?.source,indicative:commercial?.indicative,derived:commercial?.derived,
   collaborator:col?.nombre||'Sin colaborador asignado',
   clientPhone:normalizePhone(value('lead-tel')||l?.telefono||''),
@@ -89,6 +94,8 @@ function snapshot(){
 }
 const CHECK_AMOUNT='Primero verificaremos con tu AFORE cuánto puedes retirar. El máximo de referencia no se usa para calcular tu caso.';
 const FEE_LABEL='del monto que logres retirar de tu AFORE';
+const breakdownTitle=b=>b.used?'Así se integra tu estimado':'Desglose consultado en AforeMóvil';
+const breakdownRows=b=>[['Ahorro para el retiro',money(b.savings)],['Cuota social, cesantía y vejez',money(b.social)]];
 const SIGN_NEXT='Si decides continuar, coordinamos contigo la firma del contrato.';
 function pendingAmountText(d){
  if(d.red)return 'A partir de las respuestas proporcionadas, por ahora no se cumplen los criterios necesarios para continuar con la evaluación del retiro por desempleo.';
@@ -106,7 +113,8 @@ function pendingAmountMessage(d,forClient,greeting){
 function message(d){
  if(d.pendingRetiro5)return 'Seguimiento de '+d.name+'\n\n'+retiro5Message(d);
  if(d.noFinancial)return pendingAmountMessage(d,false);
- const comparison=d.ratio!==null?
+ const comparison=d.comparison?.kind==='share'?
+  'El neto después de honorarios representa el *'+d.comparison.text+' del retiro estimado*.':d.ratio!==null?
   'El neto estimado después de honorarios equivale a *'+d.ratio.toFixed(2)+' veces* la referencia de 30 días del salario registrado en el IMSS.':
   'Aún falta el salario diario registrado ante el IMSS para realizar la comparación de importes.';
  const intro=d.eligibilityText==='Criterios iniciales favorables'?
@@ -124,7 +132,9 @@ function clientMessage(d){
  const favorable=d.eligibilityText==='Criterios iniciales favorables';
  const intro=favorable?'Ya terminamos la revisión inicial de tu caso y tengo buenas noticias: *cumples con los criterios iniciales* para continuar evaluando tu Retiro por Desempleo.':
   'Ya terminamos una primera revisión de tu caso. Todavía necesitamos confirmar algunos requisitos antes de determinar si puedes iniciar tu Retiro por Desempleo.';
- const comparison=d.ratio===null?'Aún debemos confirmar los importes a partir de tu información del IMSS.':
+ const comparison=d.comparison?.kind==='share'?
+  'Recibirías *'+money(d.net)+' netos*, el *'+d.comparison.text+' del retiro estimado* después de honorarios.':
+  d.ratio===null?'Aún debemos confirmar los importes a partir de tu información del IMSS.':
   'La estimación que revisamos indica un *neto de '+money(d.net)+' después de honorarios*, equivalente a *'+d.ratio.toFixed(2)+' veces* la referencia de 30 días de tu salario registrado ante el IMSS.';
  return greeting+' 👋\n\n'+intro+'\n\n'+comparison+
   '\n\n'+(d.derived?'La estimación se basa en el desglose de AforeMóvil. ':'')+'Los montos son orientativos y están sujetos a la revisión y autorización de la AFORE; no representan una cantidad garantizada.\n\n'+
@@ -159,10 +169,11 @@ function createDialog(){
      '<div class="cya-share-stats" id="cya-share-eligibility-stats"></div>'+
      '<div id="cya-share-condition" class="cya-share-condition" hidden><div class="cya-share-checkamount"><strong>Monto por confirmar con tu AFORE</strong><p id="cya-share-condition-text"></p></div><div id="cya-share-condition-next" hidden><div class="cya-share-fee-feature"><strong>30%</strong><div><b>HONORARIOS DE ASESORÍA</b><span>'+FEE_LABEL+'</span></div></div><div class="cya-share-sign-next"><b>SIGUIENTE PASO</b><span>'+SIGN_NEXT+'</span></div></div></div>'+
      '<div id="cya-share-verified-finances"><div class="cya-share-stats" id="cya-share-work-stats"></div>'+
-     '<div class="cya-share-featured"><div class="cya-share-net"><small>NETO ESTIMADO A RECIBIR</small><strong id="cya-share-net"></strong><span>Importe estimado después de honorarios.</span></div>'+'<div class="cya-share-compare"><span>COMPARACIÓN NETA</span><strong id="cya-share-ratio"></strong><small>Frente a la referencia de 30 días del SBC.</small></div></div>'+'<div class="cya-share-finances" id="cya-share-finance-stats"></div>'+
+     '<div class="cya-share-featured"><div class="cya-share-net"><small>NETO ESTIMADO A RECIBIR</small><strong id="cya-share-net"></strong><span>Importe estimado después de honorarios.</span></div>'+'<div class="cya-share-compare"><span id="cya-share-comparison-label">COMPARACIÓN NETA</span><strong id="cya-share-ratio"></strong><small id="cya-share-comparison-basis">Frente a la referencia de 30 días del SBC.</small></div></div>'+'<div class="cya-share-finances" id="cya-share-finance-stats"></div>'+
      
-     '<p id="cya-share-source"></p>'+
-     '</div></div></div></div></div>'+
+     '</div>'+
+     '<div id="cya-share-breakdown" class="cya-share-breakdown" hidden><strong id="cya-share-breakdown-title"></strong><div id="cya-share-breakdown-stats"></div></div><p id="cya-share-source"></p>'+
+     '</div></div></div></div>'+
    '<div class="cya-share-pane"><div class="cya-share-pane-title">Mensaje de WhatsApp</div>'+
     '<div class="cya-share-recipient-selector"><label for="cya-share-recipient-kind">Destinatario</label><select id="cya-share-recipient-kind" aria-label="Destinatario de elegibilidad"><option value="cliente">Cliente</option><option value="colaborador">Colaborador</option></select></div>'+
     '<div class="cya-share-chat"><label for="cya-share-text" id="cya-share-message-label">Mensaje editable</label><textarea id="cya-share-text" rows="13"></textarea>'+
@@ -206,11 +217,21 @@ function render(d){
  $('cya-share-condition').querySelector('strong').textContent=d.red?'Resultado de la revisión':'Monto por confirmar con tu AFORE';
  $('cya-share-condition-next').hidden=!d.canContinue;
  $('cya-share-verified-finances').hidden=d.noFinancial;
- $('cya-share-work-stats').innerHTML=d.noFinancial?'':stats([['Última empresa',d.company],['Salario diario (SBC)',d.sbc===null?'Por confirmar':money(d.sbc)],['Referencia de 30 días',d.sbc===null?'—':money(d.reference)]]);
+ const work=[['Última empresa',d.company],['Salario diario (SBC)',d.sbc===null?'Por confirmar':money(d.sbc)]];
+ const shareOfEstimate=d.comparison?.kind==='share';
+ if(!shareOfEstimate)work.push(['Referencia de 30 días',d.sbc===null?'—':money(d.reference)]);
+ $('cya-share-work-stats').classList.toggle('cya-share-two',shareOfEstimate);
+ $('cya-share-work-stats').innerHTML=d.noFinancial?'':stats(work);
+ $('cya-share-breakdown').hidden=!d.breakdown;
+ $('cya-share-breakdown-title').textContent=d.breakdown?breakdownTitle(d.breakdown):'';
+ $('cya-share-breakdown-stats').innerHTML=d.breakdown?stats(breakdownRows(d.breakdown)):'';
  $('cya-share-finance-stats').innerHTML=d.noFinancial?'':stats([['Retiro estimado',money(d.amount)],['Honorarios de asesoría',money(d.fee)]]);
+ $('cya-share-source').hidden=d.noFinancial;
  $('cya-share-source').textContent=d.noFinancial?'':(d.derived?'Estimación basada en el desglose de AforeMóvil. ':d.indicative?'Referencia operativa. ':d.source==='aforemovil'?'Monto consultado en AforeMóvil. ':'Monto consultado con la AFORE. ')+'Estimación, no monto garantizado.';
  $('cya-share-net').textContent=d.noFinancial?'':money(d.net);
- $('cya-share-ratio').textContent=d.ratio===null?'—':d.ratio.toFixed(2)+' veces';
+ $('cya-share-comparison-label').textContent=d.comparison?.label||'COMPARACIÓN NETA';
+ $('cya-share-ratio').textContent=d.comparison?.text||'—';
+ $('cya-share-comparison-basis').textContent=d.comparison?.basis||'Frente a la referencia de 30 días del SBC.';
  state.drafts={};
  switchRecipient('cliente',false);
 }
@@ -301,7 +322,7 @@ function drawPendingCanvas(d,logo){
 }
 function drawCanvas(d,logo){
  if(d.pendingRetiro5)return drawPendingCanvas(d,logo);
- const c=document.createElement('canvas');c.width=1100;c.height=895;
+ const c=document.createElement('canvas');c.width=1100;c.height=d.breakdown?1017:895;
  const ctx=c.getContext('2d');if(!ctx)throw Error('No se pudo crear el PNG');
  const fill=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h)};
  const line=(x,y,w)=>fill(x,y,w,1,'#d9e2eb');
@@ -320,7 +341,17 @@ function drawCanvas(d,logo){
   wrap(label,x,y,w-14,17,'#64758d',false,21,2);
   wrap(val,x,y+51,w-14,22,'#192e4c',true,24,2);
  }
- fill(0,0,1100,895,'#ffffff');
+ function drawBreakdown(y){
+  if(!d.breakdown)return;
+  line(35,y,1030);
+  text(breakdownTitle(d.breakdown),40,y+26,20,'#142d50',true);
+  breakdownRows(d.breakdown).forEach(([label,part],i)=>{
+   const x=i===0?40:560;
+   text(label,x,y+58,17,'#64758d');
+   text(part,x,y+91,25,'#192e4c',true);
+  });
+ }
+ fill(0,0,1100,c.height,'#ffffff');
  fill(0,0,1100,170,'#142d50');fill(0,166,1100,4,'#cba150');
  if(!logo||!logo.naturalWidth)throw Error('Logotipo institucional no disponible');
  // The original C&A monogram is white on transparent background, optimized for navy.
@@ -359,11 +390,12 @@ function drawCanvas(d,logo){
    text(d.red?'Resultado de la revisión':'Monto por confirmar',58,538,29,'#142d50',true);
    wrap(pendingAmountText(d),58,598,970,26,'#344966',false,36,6);
   }
+  drawBreakdown(883);
   return c;
  }
  stat('Última empresa',d.company,cols[0],478,300);
  stat('Salario diario (SBC)',d.sbc===null?'Por confirmar':money(d.sbc),cols[1],478,300);
- stat('Referencia de 30 días',d.sbc===null?'—':money(d.reference),cols[2],478,300);
+ if(d.comparison?.kind!=='share')stat('Referencia de 30 días',d.sbc===null?'—':money(d.reference),cols[2],478,300);
  // Two principal figures: net (navy) and comparison (green).
  fill(30,587,569,166,'#142d50');
  fill(30,749,569,4,'#cba150');
@@ -371,15 +403,16 @@ function drawCanvas(d,logo){
  text(money(d.net),51,696,53,'#ffffff',true);
  text('Importe estimado después de honorarios.',52,731,16,'#cfdaea');
  fill(613,587,457,166,'#e4f5e9');
- text('COMPARACIÓN NETA',638,620,18,'#187344',true);
- text(d.ratio===null?'—':d.ratio.toFixed(2)+' veces',638,696,49,'#15733d',true);
- text('Frente a la referencia de 30 días del SBC.',639,731,15,'#347750');
+ text(d.comparison?.label||'COMPARACIÓN NETA',638,620,18,'#187344',true);
+ text(d.comparison?.text||'—',638,696,49,'#15733d',true);
+ text(d.comparison?.basis||'Frente a la referencia de 30 días del SBC.',639,731,15,'#347750');
  fill(30,769,510,70,'#f4f6f9');fill(550,769,520,70,'#f4f6f9');
  text('Retiro estimado',48,792,16,'#64758d');
  text(money(d.amount),48,825,26,'#192e4c',true);
  text('Honorarios de asesoría',570,792,16,'#64758d');
  text(money(d.fee),570,825,26,'#192e4c',true);
- text((d.derived?'Estimación basada en el desglose de AforeMóvil. ':d.indicative?'Referencia operativa. ':d.source==='aforemovil'?'Monto consultado en AforeMóvil. ':'Monto consultado con la AFORE. ')+'Estimación, no monto garantizado.',35,869,15,'#63738b');
+ text((d.derived?'Estimación basada en el desglose de AforeMóvil. ':d.indicative?'Referencia operativa. ':d.source==='aforemovil'?'Monto consultado en AforeMóvil. ':'Monto consultado con la AFORE. ')+'Estimación, no monto garantizado.',35,d.breakdown?988:869,15,'#63738b');
+ drawBreakdown(855);
  return c;
 }
 async function downloadPNG(){

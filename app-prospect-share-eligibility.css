@@ -216,3 +216,9 @@
 #cya-share-eligibility-dialog .cya-share-fee-feature div{display:grid;gap:3px;border-left:1px solid #5b718e;padding-left:12px}
 #cya-share-eligibility-dialog .cya-share-fee-feature b{color:#efc878;font-size:9px}
 #cya-share-eligibility-dialog .cya-share-sign-next{display:grid;gap:3px;padding:8px 12px;border-radius:6px;background:#eaf1f8}
+
+#cya-share-eligibility-dialog .cya-share-stats.cya-share-two{grid-template-columns:repeat(2,minmax(0,1fr))}
+#cya-share-eligibility-dialog .cya-share-breakdown{margin:8px 0 3px;padding:7px 7px 0;border-top:1px solid #d9e2eb;color:#142d50;font-size:11px}
+#cya-share-eligibility-dialog .cya-share-breakdown[hidden]{display:none}
+#cya-share-eligibility-dialog #cya-share-breakdown-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:4px;line-height:1.25}
+#cya-share-eligibility-dialog #cya-share-source{margin:6px 0 0;color:#63738b;font-size:9px;line-height:1.35}

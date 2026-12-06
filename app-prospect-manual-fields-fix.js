@@ -184,7 +184,7 @@
   window.__cyaHybridProspectLoaderStarted=true;
   if(window.__cyaHybridProspectInstalled)return;
   const script=document.createElement('script');
-  script.src='/app-prospect-hybrid-v2.js?v=20261206-desglose-aforemovil';
+  script.src='/app-prospect-hybrid-v2.js?v=20261206-comparativo-desglose';
   script.async=false;
   // If the presentation bundle cannot load, show the original form rather
   // than leave the user with a permanently concealed editor.
@@ -239,7 +239,7 @@
  if(window.__cyaShareEligibilityLoaderStarted)return;
  window.__cyaShareEligibilityLoaderStarted=true;
  const script=document.createElement('script');
- script.src='/app-prospect-share-eligibility.js?v=20261206-desglose-aforemovil';
+ script.src='/app-prospect-share-eligibility.js?v=20261206-comparativo-desglose';
  script.async=false;script.dataset.cyaShareEligibility='1';
  document.head.appendChild(script);
 })();
