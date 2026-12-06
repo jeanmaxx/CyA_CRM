@@ -41,18 +41,29 @@
   if(saved.fuenteRetiro==='aforemovil'||saved.fuenteRetiro==='afore')return saved.fuenteRetiro;
   return tone==='green'?'reference':'afore';
  }
+ function breakdown(doc=w.document){
+  const stage=w.CyaContractStage6;
+  const part=id=>stage?.cents(doc.getElementById(id)?.value,{zero:true})??null;
+  const savings=part('lead-com-afore-retiro'),social=part('lead-com-afore-csv');
+  const candidate=savings===null||social===null?null:(savings+social)/100;
+  return {savings,social,total:stage?.cents(candidate)??null};
+ }
  function read(doc=w.document,lead){
   const field=id=>doc.getElementById(id);
   const stage=w.CyaContractStage6,mode=field('lead-com-source')?.value;
   const pending=field('lead-com-pending')?.checked===true;
   const source=['afore','aforemovil'].includes(mode)?mode:null;
   const tone=eligibility(lead,doc);
-  const captured=!pending&&tone!=='red'&&!!source&&field('lead-com-verificado')?.checked===true;
+  const amount=field('lead-com-retiro'),parts=breakdown(doc);
+  const fromBreakdown=source==='aforemovil'&&amount?.dataset.breakdown==='1';
+  const using=!pending&&tone!=='red'&&field('lead-com-verificado')?.checked===true;
+  const captured=using&&!!source&&!fromBreakdown;
+  const derived=using&&fromBreakdown&&parts.total!==null;
   const indicative=!pending&&mode==='reference'&&tone==='green';
-  const raw=field('lead-com-retiro')?.value;
-  const calc=stage?.calculate(raw,{verified:captured||indicative,
+  const raw=fromBreakdown?(parts.total===null?'':String(parts.total/100)):amount?.value;
+  const calc=stage?.calculate(raw,{verified:captured||indicative||derived,
    manual:field('lead-com-honorarios')?.dataset.manual?field('lead-com-honorarios').value:null});
-  return {pending,source,captured,indicative,tone,calc,raw,input:stage?.cents(raw)??null};
+  return {pending,source,captured,indicative,derived,fromBreakdown,parts,tone,calc,raw,input:stage?.cents(raw)??null};
  }
- w.CyaEligibilityReference={reference,eligibility,modeFor,read};
+ w.CyaEligibilityReference={reference,eligibility,modeFor,breakdown,read};
 })(window);

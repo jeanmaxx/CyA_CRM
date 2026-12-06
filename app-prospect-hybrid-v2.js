@@ -197,8 +197,12 @@
   const fromReference=source.value==='reference';
   amount.disabled=pending.checked;
   fromMobile.checked=!pending.checked&&source.value==='aforemovil';
+  const usingParts=fromMobile.checked&&amount.dataset.breakdown==='1';
+  const parts=rules.breakdown();
+  for(const id of ['lead-com-afore-retiro','lead-com-afore-csv'])$(id).disabled=!fromMobile.checked;
   if(pending.checked)amount.value='';
   else if(fromReference)amount.value=String(ref.amount);
+  else if(usingParts)amount.value=parts.total===null?'':String(parts.total/100);
   checked.disabled=pending.checked||fromReference||!window.CyaContractStage6||window.CyaContractStage6.cents(amount.value)===null;
   if(checked.disabled)checked.checked=false;
   const {calc,pending:unknown,tone}=rules.read(document,lead);
@@ -213,6 +217,7 @@
   $('cya-commercial-estimate-note').textContent=calc?.error||(unknown?
    'Saldo por confirmar con la AFORE. Se generará una ficha sin montos.' :
    fromReference?'Referencia operativa'+(ref.provisional?' provisional':'')+'; no es el saldo del cliente ni garantiza el retiro.':
+   usingParts?(parts.total===null?'Captura los dos rubros. Si alguno es cero, escribe 0.':'Estimación basada en el desglose de AforeMóvil; no es un monto autorizado.'):
    (tone==='yellow'?'Verifica primero el monto disponible para retiro. ':'')+'No captures el saldo total de la cuenta.');
  }
  function ensureCommercial(){
@@ -230,7 +235,9 @@
      '</div><input type="hidden" id="lead-com-periodo"><input type="hidden" id="lead-com-source"><div class="cya-com-controls">'+
      '<label class="cya-com-choice"><input type="checkbox" id="lead-com-pending"><span>Sin saldo de AFORE confirmado</span></label>'+
      '<label class="cya-com-choice"><input type="checkbox" id="lead-com-aforemovil"><span>Saldo verificado en AforeMóvil</span></label>'+
-     '<label class="cya-com-choice cya-com-use"><input type="checkbox" id="lead-com-verificado"><span>Usar el importe consultado para la estimación</span></label></div>'+
+     '<label class="cya-com-choice cya-com-use"><input type="checkbox" id="lead-com-verificado"><span>Usar el importe consultado para la estimación</span></label>'+
+     '<div class="cya-com-breakdown"><label for="lead-com-afore-retiro">Ahorro para el retiro<input class="form-input" id="lead-com-afore-retiro" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></label>'+
+     '<label for="lead-com-afore-csv">Cuota social, cesantía y vejez<input class="form-input" id="lead-com-afore-csv" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></label></div></div>'+
      '<div class="cya-com-values">'+
       '<div class="cya-com-field"><label for="lead-com-retiro">Retiro estimado</label><input class="form-input" id="lead-com-retiro" type="number" min="0" step="0.01" inputmode="decimal"></div>'+
       '<div class="cya-com-field"><label for="lead-com-honorarios">Honorarios</label><input class="form-input" id="lead-com-honorarios" type="number" min="0" step="0.01" inputmode="decimal"></div>'+
@@ -244,17 +251,25 @@
     const checked=$('lead-com-verificado'),fee=$('lead-com-honorarios');
     if(id==='lead-com-honorarios')fee.dataset.manual='1';
     if(id==='lead-com-retiro'&&!pending.checked){
-     // An actual amount typed by the operator replaces the operational reference.
+     // An amount typed directly replaces the suggested estimate, not the source data.
+     delete amount.dataset.breakdown;
      if(source.value==='reference')source.value='afore';
      source.dataset.chosen='1';
      const stage=window.CyaContractStage6;
      checked.checked=!!stage&&stage.cents(amount.value)!==null;
+    }
+    if((id==='lead-com-afore-retiro'||id==='lead-com-afore-csv')&&!pending.checked&&source.value==='aforemovil'){
+     amount.dataset.breakdown='1';
+     checked.checked=window.CyaEligibilityReference.breakdown().total!==null;
     }
     if(id==='lead-com-aforemovil'){
      if(event.target.checked)pending.checked=false;
      if(source.value==='reference'){
       amount.value='';checked.checked=false;
       delete fee.dataset.manual;fee.value='';
+     }
+     if(!event.target.checked&&amount.dataset.breakdown==='1'){
+      delete amount.dataset.breakdown;amount.value='';checked.checked=false;
      }
      source.value=event.target.checked?'aforemovil':'afore';
      source.dataset.chosen='1';
@@ -263,6 +278,8 @@
      amount.value='';checked.checked=false;
      delete fee.dataset.manual;fee.value='';
      if(pending.checked){
+      delete amount.dataset.breakdown;
+      for(const id of ['lead-com-afore-retiro','lead-com-afore-csv'])$(id).value='';
       delete source.dataset.chosen;
       source.value=window.CyaEligibilityReference.eligibility(currentLead())==='green'?'reference':'afore';
      }
@@ -284,10 +301,17 @@
    delete src.dataset.chosen;
    if(confirmed||['afore','aforemovil'].includes(saved.fuenteRetiro)&&saved.retiroPorConfirmar!=null)src.dataset.chosen='1';
    src.value=mode==='pending'?(tone==='green'?'reference':'afore'):mode;
-   $('lead-com-retiro').value=mode==='reference'||mode==='pending'?'':String(saved.retiroPorConfirmar??saved.retiroEstimado??'');
-   $('lead-com-verificado').checked=confirmed&&mode!=='pending';
+   const amount=$('lead-com-retiro'),parts=saved.desgloseAforeMovil||{};
+   delete amount.dataset.breakdown;
+   const usingParts=mode==='aforemovil'&&parts.usarComoEstimacion===true;
+   if(usingParts)amount.dataset.breakdown='1';
+   for(const [id,key] of [['lead-com-afore-retiro','ahorroRetiro'],['lead-com-afore-csv','cuotaSocialCesantiaVejez']]){
+    $(id).value=mode==='pending'?'':String(parts[key]??'');
+   }
+   amount.value=mode==='reference'||mode==='pending'?'':String(saved.retiroPorConfirmar??saved.retiroEstimado??'');
+   $('lead-com-verificado').checked=mode!=='pending'&&(confirmed||usingParts&&parts.estimacionActiva===true);
    const fee=$('lead-com-honorarios');delete fee.dataset.manual;fee.value='';
-   if(confirmed&&mode!=='pending'&&saved.honorarios!=null){fee.dataset.manual='1';fee.value=String(saved.honorarios);}
+   if(mode!=='pending'&&(confirmed||usingParts)&&saved.honorarios!=null){fee.dataset.manual='1';fee.value=String(saved.honorarios);}
    box.dataset.loadedLead=key;
   }
   box.hidden=($('lead-servicio')?.value||'retiro_desempleo')!=='retiro_desempleo';

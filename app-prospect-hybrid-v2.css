@@ -958,3 +958,8 @@ html:not([data-cya-prospect-fallback="1"]) #modal-lead.open:not(:has(#cya-hybrid
 #modal-lead #cya-prospect-commercial .cya-com-choice input{flex:none;width:15px;height:15px;margin:0;accent-color:#3b82f6}
 #modal-lead #cya-prospect-commercial .cya-com-choice.cya-com-use{max-width:240px}
 #modal-lead #cya-prospect-commercial .cya-com-choice input:disabled+span{opacity:.67}
+
+#modal-lead #cya-prospect-commercial .cya-com-breakdown{display:flex;align-items:center;gap:7px 12px;flex-wrap:wrap;margin-left:auto}
+#modal-lead #cya-prospect-commercial .cya-com-breakdown label{display:grid;grid-template-columns:minmax(66px,94px) 88px;align-items:center;gap:5px;color:var(--text-secondary,#afbed2);font-size:11px;line-height:1.2}
+#modal-lead #cya-prospect-commercial .cya-com-breakdown .form-input{min-width:0;width:100%;height:32px;font-size:11px}
+@media(max-width:680px){#modal-lead #cya-prospect-commercial .cya-com-breakdown{margin-left:0}}
