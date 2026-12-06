@@ -82,6 +82,7 @@ async function run(){
   await db.exec('update private.crm_financial_record_rollout set enabled=true');
   await make('paid',{estadoPago:'Pago recibido total'});
   await make('other',{},A,other);await make('foreign',{},B,foreign);
+  await db.exec(read('20261206182000_financial_write_integrity.sql'));
   const [pending,paid,otherClient,foreignClient]=await Promise.all(['pending','paid','other','foreign'].map(fetchRow));
   await as(null,()=>deny(()=>rpc('pending',pending.updated_at,{honorarios:8500}),'42501'),'anon');
   await as(foreign,()=>deny(()=>rpc('foreign',foreignClient.updated_at,{honorarios:8500}),'42501'));
@@ -115,6 +116,29 @@ async function run(){
   await as(advisor,async()=>equal((await rows("select * from public.crm_client_financial_audit where client_id='other'")).length,0));
   equal((await fetchRow('paid')).payload.honorarios,10000);
   equal((await fetchRow('paid')).payload.estadoPago,'Pago recibido total');
+  // Normal application workflows with the same live migrations on synthetic data.
+  const write=async (id, changes)=>{
+   const c=await fetchRow(id);
+   const row={...c,payload:{...c.payload,...changes}};
+   await rows('select public.crm_save_changes($1::jsonb)',[JSON.stringify([{table:'clients',id,expected:c.updated_at,row}])]);
+   return (await fetchRow(id)).payload;
+  };
+  await make('automatic',{honorarios:'',comision:'',estadoPago:'',colPct:0});
+  await as(advisor,async()=>{
+   const initial=await write('automatic',{honorarios:8700,comision:4350,colPct:100/3,estadoPago:'Pendiente'});
+   equal(initial.honorarios,8700,'Automatic initial values remain accepted');
+   equal(initial.comision,4350);
+   equal(initial.colPct,100/3,'Preserve precision used by fixed-share legacy conversions');
+   equal((await write('automatic',{estadoPago:'Pagará con pagaré'})).estadoPago,'Pagará con pagaré');
+   equal((await write('automatic',{notas:'Edición operativa con importes existentes'})).honorarios,8700);
+   const locked=await fetchRow('automatic');
+   const manual=await rpc('automatic',locked.updated_at,{honorarios:8200,comision:4100,colPct:0});
+   equal(manual.payload.honorarios,8200);equal(manual.payload.comision,4100);equal(manual.payload.colPct,0);
+   const cash=await write('automatic',{estadoPago:'Cobrado'});
+   equal(cash.estadoPago,'Cobrado');equal(cash.honorarios,8200);equal(cash.comision,4100);
+   const [policy]=await rows("select has_function_privilege('anon','public.crm_save_changes(jsonb)','EXECUTE') anon, has_function_privilege('authenticated','public.crm_save_changes(jsonb)','EXECUTE') authenticated");
+   equal(policy,{anon:false,authenticated:true});
+  });
   // Stage 7: these are real production migrations together, run only on synthetic rows.
   await db.exec('update private.historical_contract_settings set enabled=true,batch_enabled=true');
   const legacyReady={historialContratos:[],fechaAltaAfore:'2026-03-05',fechaBiometrica:'2026-03-20',
