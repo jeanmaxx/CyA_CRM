@@ -316,6 +316,22 @@ function renderElegContainer(svc){
   },50);
 }
 
+// Carry only the recorded values, never interpret unanswered fields as "No".
+function precargarPrevisionalDesdeProspecto(e){
+  if(!e||getVal('fc-servicio')!=='retiro_desempleo')return;
+  const fill=(id,value)=>{
+    const field=document.getElementById(id);
+    if(field&&field.value===''&&value!=='')field.value=value;
+  };
+  const weeks=String(e.semanas??'').trim();
+  if(/^\d+$/.test(weeks)&&Number.isSafeInteger(Number(weeks)))fill('el-semanas',weeks);
+  if(e.cotizaImss==='si'||e.cotizaImss==='no')fill('el-imss',e.cotizaImss);
+  if(e.retiro5==='si'||e.retiro5==='no')fill('el-retiro',e.retiro5);
+  const date=String(e.fechaRetiro??'');
+  if(/^\d{4}-\d{2}-\d{2}$/.test(date))fill('el-fecha',date);
+  checkElegibilidad();
+}
+
 // Hook: cuando cambia el servicio en el modal, re-renderizar elegibilidad
 function onServicioChange(existingDocs){
   const svc=getVal('fc-servicio');
