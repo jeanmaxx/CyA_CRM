@@ -78,7 +78,11 @@ function mostrarPopupCierre(clienteId){
   const fechaEl=document.getElementById('popup-cierre-fecha');
   const notaEl=document.getElementById('cierre-nota');
   const saveBtn=document.getElementById('cierre-save-btn');
-  if(textoEl) textoEl.innerHTML='Expediente de <strong>'+nombre+'</strong>';
+  if(textoEl){
+    const nombreEl=document.createElement('strong');
+    nombreEl.textContent=String(nombre??'Cliente');
+    textoEl.replaceChildren(document.createTextNode('Expediente de '),nombreEl);
+  }
   if(fechaEl) fechaEl.textContent='Fecha: '+now;
   if(notaEl) notaEl.value='';
   if(saveBtn) saveBtn.onclick=function(){ confirmarCierre(clienteId); };

@@ -201,7 +201,10 @@ function actualizarPreviewPlantilla(){
     texto=texto.replace(/{{NOMBRE}}/g,nombre).replace(/{{ASESOR}}/g,asesor);
   }
   const preview=document.getElementById('pl-msg-final');
-  if(preview) preview.innerHTML=texto.replace(/\n/g,'<br>');
+  if(preview){
+    preview.textContent=texto;
+    preview.style.whiteSpace='pre-wrap';
+  }
   mensajePersonalizado=document.getElementById('pl-texto-edit')?.value||mensajePersonalizado;
   actualizarWaLink(texto,c);
 }
@@ -419,7 +422,7 @@ function openModalColaborador(id){
   // Poblar select de asesores
   const sel=document.getElementById('col-asesor');
   const asesoresDisponibles=isAdmin()?store.asesores.filter(a=>a.activo!==false):store.asesores.filter(a=>a.id===sesionActiva?.id);
-  sel.innerHTML=asesoresDisponibles.map(a=>`<option value="${a.id}"${col&&col.asesorId===a.id?' selected':''}>${a.nombre}</option>`).join('');
+  sel.replaceChildren(...asesoresDisponibles.map(a=>new Option(a.nombre,a.id,false,col?.asesorId===a.id)));
   if(!col&&sesionActiva) sel.value=sesionActiva.id;
   sel.disabled=!isAdmin();
   document.getElementById('modal-colaborador').classList.add('open');
@@ -472,7 +475,7 @@ function poblarSelectColaborador(){
   const sel=document.getElementById('fc-colaborador');
   if(!sel) return;
   const misColabs=colaboradoresVistaActual().filter(c=>c.activo!==false);
-  sel.innerHTML='<option value="">— Sin colaborador —</option>'+misColabs.map(c=>`<option value="${c.id}">${c.nombre} (${c.ciudad||'—'})</option>`).join('');
+  sel.replaceChildren(new Option('— Sin colaborador —',''),...misColabs.map(c=>new Option(c.nombre+' ('+(c.ciudad||'—')+')',c.id)));
   sel.onchange=function(){
     const col=store.colaboradores.find(x=>x.id===this.value);
     if(col) setVal('fc-col-pct',col.pctComision||50);
@@ -727,9 +730,9 @@ function openModalLead(id){
   // Poblar colaboradores
   const sel=document.getElementById('lead-colaborador');
   const misColabs=colaboradoresVistaActual().filter(c=>c.activo!==false);
-  sel.innerHTML='<option value="">— Directo —</option>'+misColabs.map(c=>`<option value="${c.id}">${c.nombre}</option>`).join('');
+  sel.replaceChildren(new Option('— Directo —',''),...misColabs.map(c=>new Option(c.nombre,c.id)));
   const svcSel=document.getElementById('lead-servicio');
-  svcSel.innerHTML=store.servicios.filter(s=>s.activo!==false).map(s=>`<option value="${s.id}">${s.nombre}</option>`).join('');
+  svcSel.replaceChildren(...store.servicios.filter(s=>s.activo!==false).map(s=>new Option(s.nombre,s.id)));
   const estadoSel=document.getElementById('lead-estado');
   estadoSel.querySelectorAll('option[value="archivado"]').forEach(o=>o.remove());
   estadoSel.disabled=false;
@@ -984,7 +987,8 @@ function renderLeadElegibilidad(existing){
   } else if(svc==='retiro_desempleo'){
     cont.innerHTML=`<div class="form-row"><div class="form-group"><label class="form-label">Semanas cotizadas (referencia mínima 105)</label><input class="form-input" id="lead-el-semanas" type="number" value="${e.semanas||''}"></div><div class="form-group"><label class="form-label">¿Semanas con validez?</label><select class="form-select" id="lead-el-semanas-validas"><option value="">— Seleccionar —</option><option value="si" ${e.semanasValidas==='si'?'selected':''}>Sí</option><option value="no" ${e.semanasValidas==='no'?'selected':''}>No</option></select></div></div><div class="form-row"><div class="form-group"><label class="form-label">¿Retiró en los últimos 5 años?</label><select class="form-select" id="lead-el-retiro"><option value="">— Seleccionar —</option><option value="si" ${e.retiro5==='si'?'selected':''}>Sí</option><option value="no" ${e.retiro5==='no'?'selected':''}>No</option></select></div><div class="form-group"><label class="form-label">Fecha del último retiro</label><input class="form-input input-fecha-mx" id="lead-el-fecha-retiro" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" autocomplete="off" value="${fechaISOaMX(e.fechaRetiro||'')}" oninput="mascaraFechaMX(this)" onblur="validarVisualFechaMX(this)"><div class="form-helper">Formato: dd/mm/aaaa</div></div></div>`;
   } else {
-    cont.innerHTML=`<div class="form-group"><label class="form-label">Resultado / observaciones de elegibilidad</label><textarea class="form-textarea" id="lead-el-notas" placeholder="Información opcional...">${e.notas||''}</textarea></div>`;
+    cont.innerHTML=`<div class="form-group"><label class="form-label">Resultado / observaciones de elegibilidad</label><textarea class="form-textarea" id="lead-el-notas" placeholder="Información opcional..."></textarea></div>`;
+    document.getElementById('lead-el-notas').value=String(e.notas??'');
   }
 }
 
