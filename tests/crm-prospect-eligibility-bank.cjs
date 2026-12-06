@@ -16,9 +16,26 @@ const extra=Function(between(meta,'  function extraFieldsHtml(){','  function en
 const d=new JSDOM('<!doctype html><body></body>').window.document;
 d.body.innerHTML=extra();
 const bank=d.getElementById('lead-banco');
-assert(bank&&bank.list?.id==='cya-lead-bancos','Actual Meta lead form includes editable bank and suggestions');
+const catalogDom=new JSDOM('<!doctype html><body>'+extra()+'</body>',{runScripts:'outside-only'});
+const w=catalogDom.window,catalogDoc=w.document;
+w.eval(fs.readFileSync('app-institution-catalogs.js','utf8'));
+const catalog=w.CyaInstitutionCatalogs;
+assert.equal(catalog.afores.length,10);
+assert.deepEqual(Array.from(catalog.search('banco','bajio')),['Banco del Bajío']);
+assert.deepEqual(Array.from(catalog.search('afore','coppel')),['Coppel']);
+const bankField=catalogDoc.getElementById('lead-banco');
+const aforeField=catalogDoc.getElementById('lead-afore');
+catalog.bind(bankField,'banco');catalog.bind(aforeField,'afore');
+bankField.value='coppel';bankField.dispatchEvent(new w.Event('input',{bubbles:true}));
+const options=catalogDoc.getElementById('lead-banco-options');
+assert.equal(options.textContent,'BanCoppel');options.firstElementChild.click();
+assert.equal(bankField.value,'BANCOPPEL');
+aforeField.value='Institución histórica';
+catalogDoc.querySelector('#lead-afore+button').click();
+assert.equal(catalogDoc.getElementById('lead-afore-options').childElementCount,10);
+assert.equal(aforeField.value,'Institución histórica');
 assert.equal(bank.required,false,'Bank stays optional');
-assert.equal(d.getElementById('lead-afore').list?.id,'cya-lead-afores','AFORE retains suggested options and free text');
+catalogDom.window.close();
 for(const [id,value] of Object.entries({
  'lead-email':'correo@demo.mx','lead-ciudad':'Querétaro','lead-fuente':'Meta Ads',
  'lead-nss':'442 123 12345','lead-afore':'SURA','lead-domicilio':'Domicilio DEMO','lead-banco':' bbva '

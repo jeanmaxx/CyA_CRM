@@ -897,7 +897,7 @@ html:not([data-cya-prospect-fallback="1"]) #modal-lead.open:not(:has(#cya-hybrid
  flex-wrap:wrap;
 }
 #modal-lead #cya-prospect-commercial .cya-com-values{
- display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
  gap:9px;margin-top:9px;align-items:end;
 }
 #modal-lead #cya-prospect-commercial .cya-com-field{min-width:0}

@@ -4,7 +4,7 @@ let leadOrder={};
 let archiveCollapsed={};
 let leadEligibilityDraft={};
 let leadEligibilityService='';
-const AFORE_OPTIONS=['Azteca','Banamex','Inbursa','Invercap','PensionISSSTE','Principal','Profuturo','SURA','XXI Banorte'];
+const AFORE_OPTIONS=['Azteca','Banamex','Coppel','Inbursa','Invercap','PensionISSSTE','Principal','Profuturo','SURA','XXI Banorte'];
 const esc=v=>escapeHTMLBasico(String(v??''));
 function canBootstrapTechnicalAdmin(){
   const profiles=(store.asesores||[]).filter(a=>a.cloudUser);
@@ -90,7 +90,7 @@ function prepararFechasCliente(c){
   const el=document.getElementById('tab-datos-extra');
   el.insertAdjacentHTML('afterbegin',`<div id="client-real-dates"><div class="form-section">Fechas del expediente</div><div class="form-row">${inputFecha('fc-fecha-registro',fechaRegistroISO(c?.fechaRegistro)||fechaISOLocal(new Date()),'Fecha de registro',true)}${inputFecha('fc-fecha-firma',c?.fechaFirmaContrato,'Fecha real de firma')}</div><p class="form-helper">${c?.fechaCaptura?'Captura en el sistema: '+esc(fmtDateTime(c.fechaCaptura))+'. ':''}Las fechas reales pueden corregirse; los cambios quedan registrados en el historial.</p></div>`);
   const cita=document.getElementById('fc-fecha-biometrica')?.closest('.form-row');
-  const html=`<div id="client-afore-fields" class="form-row">${inputFecha('fc-fecha-alta',c?.fechaAltaAfore,'Fecha real de Dado de alta')}<div class="form-group"><label class="form-label" for="fc-afore">AFORE</label><select class="form-select" id="fc-afore"><option value="">— Seleccionar —</option>${[...new Set([...AFORE_OPTIONS,...(c?.afore?[c.afore]:[])])].map(n=>`<option ${c?.afore===n?'selected':''}>${esc(n)}</option>`).join('')}</select></div></div>`;
+  const html=`<div id="client-afore-fields" class="form-row">${inputFecha('fc-fecha-alta',c?.fechaAltaAfore,'Fecha real de Dado de alta')}<div class="form-group"><label class="form-label" for="fc-afore">AFORE</label><input class="form-input" id="fc-afore" placeholder="Por definir" value="${esc(c?.afore||'')}"></div></div>`;
   if(cita) cita.insertAdjacentHTML('beforebegin',html);else el.insertAdjacentHTML('beforeend',html);
 }
 const originalNewClient=openModalCliente;
@@ -247,7 +247,7 @@ function resolverConfirmacionFirma(ok,conFecha){
   const result=ok?{fecha,nota:getVal('confirmacion-firma-nota'),usuarioId:sesionActiva?.id,usuario:sesionActiva?.nombre,registradaEn:new Date().toISOString()}:null;
   document.getElementById('modal-confirmar-firma')?.remove();const resolve=firmaDialogResolver;firmaDialogResolver=null;resolve?.(result);
 }
-function aplicarConfirmacionFirma(c,data){c.contratoFirmado=true;c.fechaFirmaContrato=data.fecha;c.firmaConfirmadaPor=data.usuario;c.firmaConfirmadaPorId=data.usuarioId;c.firmaConfirmadaEn=data.registradaEn;addHist(c,'contrato','Firma verificada por '+data.usuario+(data.nota?' · '+data.nota:''));}
+function aplicarConfirmacionFirma(c,data){if(window.CyaEligibilityReference)c.referenciaOperativaRetiro=window.CyaEligibilityReference.reference(data.fecha);c.contratoFirmado=true;c.fechaFirmaContrato=data.fecha;c.firmaConfirmadaPor=data.usuario;c.firmaConfirmadaPorId=data.usuarioId;c.firmaConfirmadaEn=data.registradaEn;addHist(c,'contrato','Firma verificada por '+data.usuario+(data.nota?' · '+data.nota:''));}
 avanzarEtapa=async function(id){
   const original=store.clientes.find(c=>c.id===id);if(!original)return;
   const c=JSON.parse(JSON.stringify(original));const stages=stagesFor(c.servicio);const index=stages.findIndex(s=>s.id===c.etapa);const next=stages[index+1];if(!next)return;

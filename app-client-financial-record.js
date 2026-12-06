@@ -67,9 +67,12 @@
  }
  function summary(c){
    const f=read(c);
+   const date=String(c?.fechaFirmaContrato||'').slice(0,10);
+   const ref=date&&window.CyaEligibilityReference?
+     (c.referenciaOperativaRetiro?.date===date?c.referenciaOperativaRetiro:window.CyaEligibilityReference.reference(date)):null;
    return '<div class="info-rows"><div class="info-row"><span class="ir-label">Retiro / Honorarios / Neto estimado</span><span class="ir-value">'+
      esc([f.montoRetiro,f.honorarios,f.neto].map(money).join(' / '))+'</span></div>'+
-     '<div class="info-row"><span class="ir-label">Máximo de referencia</span><span class="ir-value">'+esc(money(f.maximoReferencia))+'</span></div>'+
+     (ref?.signed?'<div class="info-row"><span class="ir-label">Referencia operativa de la firma'+(ref.provisional?' (provisional)':'')+'</span><span class="ir-value">'+esc(money(ref.amount))+' · No garantizada</span></div>':(f.maximoReferencia!==null?'<div class="info-row"><span class="ir-label">Máximo de referencia registrado</span><span class="ir-value">'+esc(money(f.maximoReferencia))+'</span></div>':''))+
      '<div class="info-row"><span class="ir-label">Empresa / Asesor / Colaborador</span><span class="ir-value">'+
      esc([f.empresa,f.asesor,f.colaborador].map(money).join(' / '))+'</span></div></div>';
  }
