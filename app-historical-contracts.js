@@ -63,6 +63,39 @@
    const date=new Date(iso+'T12:00:00Z');
    return Number.isFinite(+date)&&date.toISOString().slice(0,10)===iso?iso.split('-').reverse().join('/'):'';
  }
+ function showReceiptDetails(area,receipt,clients){
+   const byId=new Map(clients.map(c=>[String(c.id),c]));
+   const stillActive=[],alreadyAttended=[];
+   for(const result of receipt){
+     if(result.closed)continue;
+     const c=byId.get(String(result.id));
+     if(!c)continue;
+     (c.archivado?alreadyAttended:stillActive).push(c);
+   }
+   area.replaceChildren();area.inert=false;
+   const group=(title,items,where,detail)=>{
+     if(!items.length)return;
+     const section=w.document.createElement('section');
+     section.className='card cya-hc-empty';
+     const heading=w.document.createElement('h3');heading.className='card-title';
+     heading.textContent=title+' ('+items.length+')';
+     const hint=w.document.createElement('p');hint.className='section-sub';hint.textContent=where;
+     const list=w.document.createElement('ul');
+     for(const c of items){
+       const li=w.document.createElement('li');
+       li.textContent=String(c.nombre||'Expediente sin nombre')+(detail?detail(c):'');
+       list.append(li);
+     }
+     section.append(heading,hint,list);area.append(section);
+   };
+   group('Siguen activos',stillActive,'Búscalos en Clientes. El contrato quedó confirmado, pero no se cerró el trámite.',c=>{
+     const raw=String(c.estadoPago||'').trim();
+     const label=typeof stageLabel==='function'?String(stageLabel(c.etapa,c.servicio)||''):'';
+     return (label?' · Etapa: '+label:'')+' · Pago: '+(raw||'sin confirmar');
+   });
+   group('Ya estaban atendidos',alreadyAttended,'Búscalos en Clientes atendidos. Se confirmó el contrato sin volver a cerrar el expediente.');
+   area.hidden=!area.childElementCount;
+ }
  function open(batch,id){
    if(dialog||!config()?.enabled||batch&&(!technical()||!config().batch))return;
    if(dirty()){toast('Guarda y sincroniza tus otros cambios antes de regularizar un contrato.');return;}
@@ -154,9 +187,10 @@
        if(!Array.isArray(r.data)||r.data.length!==ids.length||new Set(r.data.map(x=>x.id)).size!==ids.length||
          r.data.some(x=>!ids.includes(x.id)||typeof x.closed!=='boolean'||!x.updated_at))throw Error('receipt');
        const moved=r.data.filter(x=>x.closed).length;
-       status.textContent='Confirmados: '+ids.length+' · Pasaron a Clientes atendidos: '+moved+'.';
+       status.textContent='Contratos confirmados: '+ids.length+' · Nuevos en Clientes atendidos: '+moved+'.';
+       showReceiptDetails(area,r.data,clients);
        cancel.textContent='Recargar CRM';cancel.onclick=()=>w.location.reload();
-       area.hidden=true;count.hidden=true;submit.hidden=true;if(month){dlg.querySelector('.cya-hc-filters').hidden=true;clearSelection.hidden=true;}
+       count.hidden=true;submit.hidden=true;if(month){dlg.querySelector('.cya-hc-filters').hidden=true;clearSelection.hidden=true;}
        dlg.addEventListener('cancel',e=>{e.preventDefault();w.location.reload();},{once:true});
      }catch(err){status.textContent=err?.code==='PT409'?'Un expediente cambió. No se aplicó la selección. Recarga antes de volver a intentar.':
        'No pude verificar el guardado. Recarga el CRM antes de repetirlo.';submit.hidden=true;}

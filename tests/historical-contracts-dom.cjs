@@ -9,7 +9,7 @@ async function run(){
   syncVersions:{clients:{s1:'version-original'}},syncDiff:()=>[],confirm:message=>{prompts.push(message);return true;},
   supabaseClient:{async rpc(name,args){
    calls.push([name,args]);if(name==='crm_historical_contract_settings')return {data:settings};
-   return {data:args.p_items.map(x=>({id:x.id,closed:false,updated_at:'nueva-version'}))};
+   return {data:args.p_items.map(x=>({id:x.id,closed:x.id==='cierre-terminado',updated_at:'nueva-version'}))};
   }}});
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
  const code=readFileSync('app-historical-contracts.js','utf8');
@@ -48,14 +48,16 @@ async function run(){
    await new Promise(resolve=>w.setTimeout(resolve,0));
    assert.equal(calls[1][0],'crm_confirm_historical_contracts');assert.equal(calls[1][1].p_batch,false);
    assert.equal(calls[1][1].p_items[0].date,'2020-06-15');assert.equal(calls[1][1].p_items[0].expected,'version-original');assert.equal(calls[1][1].p_items[0].closedDate,'2020-07-20');
-   assert.match(form.textContent,/Confirmados: 1/);
+   assert.match(form.textContent,/Contratos confirmados: 1/);
+   assert.match(form.textContent,/Siguen activos/);
+   assert.match(form.textContent,/Pago: sin confirmar/);
    api.clear();
    w.sesionActiva={id:'op',rol:'admin'};await api.load();
    assert.equal(api.controls(),'','Ops admins must never see batch even with a stale flag');
    w.sesionActiva.rol='tech_admin';assert.match(api.controls(),/Ocultar herramienta/);
    const make=(id,month,extras={})=>({...c,id,nombre:id,fechaRegistro:'2026-01-01',fechaSolicitudManual:'2026-'+month+'-18',...extras});
    const nov=Array.from({length:51},(_,i)=>make('Noviembre '+i,'11'));
-   const oct=make('Álvaro Octubre','10'),manual=make('Ya histórico','11',{contratoHistorico:{fuente:'manual'}}),
+   const oct=make('Álvaro Octubre','10',{etapa:'solicitud_realizada',estadoPago:'Pendiente'}),manual=make('Ya histórico','11',{contratoHistorico:{fuente:'manual'}}),
      generated=make('PDF existente','11',{historialContratos:[{id:'document'}]}),
      attended=make('Caso atendido','09',{archivado:true,fechaCierre:'2026-10-02'}),
      monthOnly=make('Atendido con mes','04',{archivado:true,mesConclusionHistorica:'2026-03'}),
@@ -121,6 +123,25 @@ async function run(){
    assert.equal(sent.p_batch,true);
    assert.equal(sent.p_items[0].closedDate,'2026-10-15');assert.equal(sent.p_items[0].closedMonth,null);
    assert.equal(sent.p_items[1].closedDate,null);assert.equal(sent.p_items[1].closedMonth,'2026-10');
+   api.clear();
+   await api.load();
+   const toClose=make('cierre-terminado','09',{nombre:'Caso recién cerrado'});
+   const pendingClient=make('pago-pendiente','09',{nombre:'Activo con pago pendiente',etapa:'solicitud_realizada',estadoPago:'Pendiente'});
+   const archivedClient=make('ya-atendido','09',{nombre:'Caso ya atendido',archivado:true,fechaCierre:'2026-09-15'});
+   w.stageLabel=s=>s==='solicitud_realizada'?'Solicitud realizada':s;
+   w.store.clientes=[toClose,pendingClient,archivedClient];
+   for(const c of w.store.clientes)w.syncVersions.clients[c.id]='recent';
+   shell.innerHTML=api.controls();shell.querySelector('[data-hc-batch]').click();
+   const next=d.querySelector('.cya-hc-batch');
+   next.querySelector('[data-hc-select-visible]').click();
+   next.querySelector('form').dispatchEvent(new w.Event('submit',{cancelable:true}));
+   await new Promise(resolve=>w.setTimeout(resolve,0));
+   const details=next.querySelector('[data-hc-rows]').textContent;
+   assert.match(next.querySelector('[role=status]').textContent,/Contratos confirmados: 3 · Nuevos en Clientes atendidos: 1/);
+   assert.match(details,/Siguen activos \(1\)/);
+   assert.match(details,/Activo con pago pendiente · Etapa: Solicitud realizada · Pago: Pendiente/);
+   assert.match(details,/Ya estaban atendidos \(1\)/);
+   assert.match(details,/Caso ya atendido/);assert.doesNotMatch(details,/Caso recién cerrado/);
    api.clear();
    settings={enabled:false,batch:false};await api.load();assert.equal(api.controls(),'');
    assert.match(api.section({...c,contratoHistorico:{fuente:'manual',fechaGeneracion:null}}),/No disponible/);
