@@ -1,0 +1,21 @@
+.cya-qc-dialog{position:fixed;inset:0;margin:auto;width:min(860px,calc(100% - 24px));max-width:none;max-height:90dvh;color:var(--text-primary);background:var(--bg-card);border:1px solid var(--border);padding:0;overflow:auto}
+.cya-qc-dialog:not([open]){display:none}
+.cya-qc-dialog::backdrop{background:#050a13bd}
+.cya-qc-dialog .modal-footer{position:sticky;bottom:0;background:var(--bg-card)}
+#cya-qc-fieldset{border:0;margin:0;padding:0;min-width:0}
+.cya-qc-row{border:1px solid var(--border);border-radius:9px;padding:10px;margin:0 0 10px}
+.cya-qc-fields,.cya-qc-assignment{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr) minmax(0,.9fr);gap:8px}
+.cya-qc-fields .form-group,.cya-qc-assignment .form-group{margin:0;min-width:0}
+.cya-qc-fields .form-input,.cya-qc-fields .form-select{max-width:100%}
+.cya-qc-assignment{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));max-width:540px}
+.cya-qc-assignment small{display:block;color:var(--text-muted);margin-top:3px}
+.cya-qc-row details{margin:8px 0 0}
+.cya-qc-row details>.cya-qc-fields{padding-top:8px}
+.cya-qc-row>.btn{margin-top:8px}
+.cya-qc-error,#cya-qc-status{margin:7px 0 0}
+.cya-qc-error{color:var(--danger,#d85e59)}
+.cya-qc-row [aria-invalid=true]{outline:1px solid var(--danger,#d85e59)}
+.cya-qc-new-client #modal-tabs .tab:nth-child(2){display:none}
+.cya-qc-client-extra{margin:10px 0 15px;padding:8px;border:1px solid var(--border);border-radius:8px}
+.cya-qc-client-extra[open] #tab-datos-extra{display:block;padding-top:10px}
+@media(max-width:580px){.cya-qc-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.cya-qc-fields>label:has([data-field=curp]),.cya-qc-fields>label:has([data-field=domicilio]){grid-column:1/-1}.cya-qc-dialog .modal-body{padding:10px}}
