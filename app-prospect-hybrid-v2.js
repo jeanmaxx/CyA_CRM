@@ -70,6 +70,29 @@
   const values=fieldSnapshot();
   return Object.keys({...initialFields,...values}).some(k=>values[k]!==initialFields[k]);
  }
+ let quickCloseContext=null;
+ function endQuickClosePrompt(popup){
+  const context=quickCloseContext;if(!context)return null;
+  quickCloseContext=null;popup.hidden=true;
+  context.host.querySelectorAll(':scope > form,:scope > .modal-header').forEach(node=>{node.inert=false;});
+  document.body.appendChild(popup);
+  return context;
+ }
+ window.CyaProspectClosePrompt={
+  isOpen:host=>quickCloseContext?.host===host,
+  open(context){
+   if(!context?.host?.open||quickCloseContext)return false;
+   const popup=ensureClosePrompt();
+   if(!popup.hidden)return false;
+   quickCloseContext=context;context.host.appendChild(popup);
+   context.host.querySelectorAll(':scope > form,:scope > .modal-header').forEach(node=>{node.inert=true;});
+   popup.hidden=false;popup.querySelector('[data-unsaved-save]')?.focus();return true;
+  },
+  stay(host){
+   if(quickCloseContext?.host!==host)return false;
+   endQuickClosePrompt($('cya-prospect-unsaved-dialog'))?.stay?.();return true;
+  }
+ };
  function ensureClosePrompt(){
   let popup=$('cya-prospect-unsaved-dialog');
   if(popup)return popup;
@@ -82,13 +105,18 @@
     '<button type="button" class="btn" data-unsaved-discard>Descartar cambios</button>'+
     '<button type="button" class="btn btn-primary" data-unsaved-save>Guardar</button></div></div>';
   document.body.appendChild(popup);
-  popup.querySelector('[data-unsaved-stay]').addEventListener('click',()=>{popup.hidden=true;closeBusy=false;});
+  popup.querySelector('[data-unsaved-stay]').addEventListener('click',()=>{
+   if(quickCloseContext){endQuickClosePrompt(popup)?.stay?.();return;}
+   popup.hidden=true;closeBusy=false;
+  });
   popup.querySelector('[data-unsaved-discard]').addEventListener('click',()=>{
+   if(quickCloseContext){endQuickClosePrompt(popup)?.discard?.();return;}
    popup.hidden=true;closeBusy=false;dirty=false;initialFields=null;
    if(typeof window.closeModal==='function')window.closeModal('modal-lead');
    else modal()?.classList.remove('open');
   });
   popup.querySelector('[data-unsaved-save]').addEventListener('click',async()=>{
+   if(quickCloseContext){endQuickClosePrompt(popup)?.save?.();return;}
    if(closeBusy)return;
    closeBusy=true;
    const button=popup.querySelector('[data-unsaved-save]');
