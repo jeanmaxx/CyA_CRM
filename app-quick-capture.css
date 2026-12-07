@@ -15,7 +15,16 @@
 .cya-qc-error,#cya-qc-status{margin:7px 0 0}
 .cya-qc-error{color:var(--danger,#d85e59)}
 .cya-qc-row [aria-invalid=true]{outline:1px solid var(--danger,#d85e59)}
-.cya-qc-new-client #modal-tabs .tab:nth-child(2){display:none}
-.cya-qc-client-extra{margin:10px 0 15px;padding:8px;border:1px solid var(--border);border-radius:8px}
-.cya-qc-client-extra[open] #tab-datos-extra{display:block;padding-top:10px}
+.cya-qc-empty-row{display:none!important}
+.cya-qc-full{margin-right:auto}
+.cya-qc-client-card{border:1px solid var(--border-strong);border-radius:8px;padding:10px;margin-bottom:14px}
+.cya-qc-client-card .cya-qc-assignment{margin-top:9px}
+.cya-qc-client-card .cya-qc-assignment .form-group{min-width:0}
+.cya-qc-client-card .form-helper{margin-top:3px}
+.cya-qc-client-extra-fields #fc-domicilio{width:100%}
+.cya-qc-client-extra-fields>.form-group:has(#fc-domicilio){grid-column:1/-1}
+.cya-qc-client-extra{margin:11px 0 0;padding:8px 0 0;border-top:1px solid var(--border)}
+.cya-qc-client-extra[open] .cya-qc-client-extra-fields{padding-top:8px}
 @media(max-width:580px){.cya-qc-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.cya-qc-fields>label:has([data-field=curp]),.cya-qc-fields>label:has([data-field=domicilio]){grid-column:1/-1}.cya-qc-dialog .modal-body{padding:10px}}
+
+@media(max-width:580px){.cya-qc-client-basics>.form-group:has(#fc-curp){grid-column:1/-1}}
