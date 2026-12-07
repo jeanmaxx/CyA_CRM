@@ -33,45 +33,66 @@
     };
   }
 
-  async function copyText(text){
+  async function copyText(text,host=document.body){
     const value=String(text||'').trim();
     if(!value)return false;
     try{
       if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);return true;}
     }catch(_){ }
     const area=document.createElement('textarea');
-    area.value=value;area.setAttribute('readonly','');
+    const previous=document.activeElement;
+    area.value=value;area.setAttribute('readonly','');area.tabIndex=-1;
     area.style.cssText='position:fixed;left:-9999px;top:-9999px;opacity:0';
-    document.body.appendChild(area);area.select();area.setSelectionRange(0,value.length);
-    let ok=false;try{ok=document.execCommand('copy');}catch(_){ok=false;}area.remove();return ok;
+    host.appendChild(area);area.select();area.setSelectionRange(0,value.length);
+    let ok=false;try{ok=document.execCommand('copy');}catch(_){ok=false;}
+    area.remove();if(previous?.isConnected)previous.focus({preventScroll:true});return ok;
   }
 
-  window.cyaCopiarCurpProspecto=async function(){
-    const curp=String(document.getElementById('lead-curp')?.value||'').trim().toUpperCase();
-    if(!curp){if(typeof showToast==='function')showToast('Captura una CURP antes de copiar','warn');return;}
-    const ok=await copyText(curp);
-    if(typeof showToast==='function')showToast(ok?'CURP copiada al portapapeles':'No fue posible copiar automáticamente. Selecciona la CURP y cópiala manualmente.',ok?'success':'warn');
-  };
-
-  window.cyaVerificarCurpProspecto=function(){
-    const curp=String(document.getElementById('lead-curp')?.value||'').trim().toUpperCase();
-    if(!curp){if(typeof showToast==='function')showToast('Captura una CURP antes de verificar','warn');return;}
-    // Open synchronously from the user click so browsers do not treat it as a popup created after an async task.
+  const notifyToast=(message,kind)=>{if(typeof showToast==='function')showToast(message,kind);};
+  const valueOf=input=>String(input?.value||'').trim().toUpperCase();
+  const copyInput=(curp,input)=>copyText(curp,input?.closest('dialog[open]')||document.body);
+  async function copyCurp(input,notify=notifyToast){
+    const curp=valueOf(input);
+    if(!curp){notify('Captura una CURP antes de copiar','warn');return;}
+    const ok=await copyInput(curp,input);
+    notify(ok?'CURP copiada al portapapeles':'No fue posible copiar automáticamente. Selecciona la CURP y cópiala manualmente.',ok?'success':'warn');
+  }
+  function verifyCurp(input,notify=notifyToast){
+    const curp=valueOf(input);
+    if(!curp){notify('Captura una CURP antes de verificar','warn');return;}
+    // Open synchronously from the user click so browsers do not block the popup.
     const tab=window.open(RENAPO_CURP_URL,'_blank');
     if(tab)try{tab.opener=null;}catch(_){ }
-    copyText(curp).then(ok=>{
-      if(!tab){if(typeof showToast==='function')showToast(ok?'CURP copiada. El navegador bloqueó la pestaña de RENAPO; permite ventanas emergentes e inténtalo nuevamente.':'El navegador bloqueó RENAPO y no fue posible copiar la CURP.','warn');return;}
-      if(typeof showToast==='function')showToast(ok?'CURP copiada. Pégala en RENAPO y pulsa Buscar.':'RENAPO abierto. Copia la CURP manualmente y pulsa Buscar.',ok?'success':'warn');
+    return copyInput(curp,input).then(ok=>{
+      if(!tab){notify(ok?'CURP copiada. El navegador bloqueó la pestaña de RENAPO; permite ventanas emergentes e inténtalo nuevamente.':'El navegador bloqueó RENAPO y no fue posible copiar la CURP.','warn');return;}
+      notify(ok?'CURP copiada. Pégala en RENAPO y pulsa Buscar.':'RENAPO abierto. Copia la CURP manualmente y pulsa Buscar.',ok?'success':'warn');
     });
-  };
+  }
+
+  window.cyaCopiarCurpProspecto=()=>copyCurp(document.getElementById('lead-curp'));
+  window.cyaVerificarCurpProspecto=()=>verifyCurp(document.getElementById('lead-curp'));
+
+  function createActions(input,{notify=notifyToast,compact=false,legacy=false}={}){
+    const actions=document.createElement('div');
+    actions.className='cya-curp-actions';
+    const copy=document.createElement('button');copy.className='btn cya-curp-copy-icon';copy.type='button';
+    copy.title='Copiar CURP';copy.setAttribute('aria-label','Copiar CURP');copy.textContent='⧉';
+    const verify=document.createElement('button');verify.className='btn btn-primary';verify.type='button';
+    verify.setAttribute('aria-label','Verificar CURP en RENAPO');verify.textContent=compact?'RENAPO':'✓ Verificar en RENAPO';
+    copy.onclick=()=>legacy?window.cyaCopiarCurpProspecto():copyCurp(input,notify);
+    // Preserve the native application's existing override on the legacy editor.
+    verify.onclick=()=>legacy?window.cyaVerificarCurpProspecto():verifyCurp(input,notify);
+    actions.append(copy,verify);
+    return actions;
+  }
+  window.CyaProspectCurpActions={createActions};
 
   function ensureCurpButtons(){
     const input=document.getElementById('lead-curp');
     if(!input||document.getElementById('lead-curp-actions'))return;
     const warning=document.getElementById('lead-curp-warning');
-    const actions=document.createElement('div');
-    actions.id='lead-curp-actions';actions.className='cya-curp-actions';
-    actions.innerHTML='<button class="btn cya-curp-copy-icon" type="button" title="Copiar CURP" aria-label="Copiar CURP" onclick="cyaCopiarCurpProspecto()">⧉</button><button class="btn btn-primary" type="button" onclick="cyaVerificarCurpProspecto()">✓ Verificar en RENAPO</button>';
+    const actions=createActions(input,{legacy:true});
+    actions.id='lead-curp-actions';
     (warning||input).insertAdjacentElement('afterend',actions);
   }
 
@@ -183,5 +204,6 @@
   }
 
   installStyles();ensureCurpButtons();
-  new MutationObserver(()=>{ensureCurpButtons();if(document.getElementById('modal-cliente')?.classList.contains('open'))ensureClientEligibilityTab();}).observe(document.documentElement,{childList:true,subtree:true});
+  window.dispatchEvent(new Event('cya-prospect-curp-actions-ready'));
+  new MutationObserver(()=>{if(!window.document)return;ensureCurpButtons();if(document.getElementById('modal-cliente')?.classList.contains('open'))ensureClientEligibilityTab();}).observe(document.documentElement,{childList:true,subtree:true});
 })();
