@@ -233,6 +233,40 @@ async function run(){
    equal(normal.record_payload.nombreVerificado,undefined);
    equal(normal.record_payload.origenNombreVerificado,undefined);
   });
+  // Install the same transactional trigger as live leads. The previous
+  // routine wrote directly to leads and could not pass this table guard.
+  await db.exec(`create function auth.role() returns text language sql stable as
+    $$select current_setting('role',true)$$;`);
+  const transactionalGuard=read('20260909224224_require_transactional_saves.sql')
+    .match(/create function private\.require_transactional_save\(\)[\s\S]*?revoke all on function private\.require_transactional_save\(\) from public;/)?.[0];
+  assert(transactionalGuard);
+  await db.exec(transactionalGuard);
+  await db.exec('create trigger require_transactional_save before insert or update or delete on public.leads for each row execute function private.require_transactional_save()');
+  await as(admin,()=>deny(()=>batch(other,[sample(8)]),'55000'));
+  equal(await rows("select id from public.leads where curp='XAXX010108HNERXX09'"),[]);
+  await db.exec(read('20261207204500_quick_capture_transactional_writer.sql'));
+  await as(admin,async()=>{
+   await db.transaction(async tx=>{
+    const saveQuick=await tx.query('select * from public.crm_quick_capture_leads($1,$2::jsonb)',
+      [other,JSON.stringify([sample(8),sample(9,{colaboradorId:'col-other'})])]);
+    const stored=saveQuick.rows;
+    equal(stored.map(r=>r.record_payload.curp),[sample(8).curp,sample(9).curp]);
+    equal(stored.map(r=>r.record_payload.asesorId),[other,other]);
+    assert(stored.every(r=>r.record_updated_at));
+    equal((await tx.query("select coalesce(current_setting('crm.transactional_save',true),'') as marker")).rows[0].marker,'');
+   });
+   await deny(()=>rows("insert into public.leads(organization_id,id,advisor_id,name,status) values($1,'blocked-direct',$2,'Synthetic direct','new')",[A,advisor]),'55000');
+   await deny(()=>batch(other,[sample(0),sample(8)]),'PT409');
+   equal(await rows('select id from public.leads where curp=$1',[sample(0).curp]),[]);
+   const registered=(await rows('select id from public.leads where curp=$1',[sample(8).curp]))[0];
+   equal((await audit(registered.id))[0].actor_profile_id,admin);
+  });
+  await as(advisor,async()=>{
+   await deny(()=>batch(other,[sample(0)]),'42501');
+   const [record]=await batch(null,[sample(0,{nombre:'María Pérez',renapoManualConfirmado:true})]);
+   equal(record.record_payload.asesorId,advisor);
+   equal(record.record_payload.origenNombreVerificado,'RENAPO_MANUAL');
+  });
   console.log(`PASS: actual transactional CRM save, unlinked owner, actor audit, rollback and role isolation (${proofs} checks)`);
  }finally{await db.close();}
 }
