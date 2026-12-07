@@ -8,13 +8,13 @@ w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
 w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
 const profile='20000000-0000-4000-8000-000000000002';
 const id='20000000-0000-4000-8000-000000000003';
-let writes=[],ren=0,notify='',fault=false;
+let writes=[],ren=0,notify='',fault=false,readDir=0,full=0;
 Object.assign(w,{CA_ORG_ID:'test-org',cloudReady:true,sesionActiva:{id:'test-user',rol:'admin'},cloudHasModule:k=>k==='prospects',
  CyaCommercialDirectory:{enabled:()=>true},cloudKnownIds:{leads:new Set()},cloudCleanObject:x=>x,
  cloudLeadRows:()=>w.store.leads.map(r=>({id:r.id,payload:r})),syncBaseline:{},syncVersions:{},
- renderPage:()=>{ren++;},showToast:x=>{notify=x;},confirm:()=>true,
+ renderPage:()=>{ren++;},showToast:x=>{notify=x;},confirm:()=>true,openModalLead:()=>{full++;},
  store:{leads:[],colaboradores:[{id:'col1',asesorId:profile,nombre:'Colaborador de prueba'}]},
- supabaseClient:{from:()=>({select(){return this},eq(){return this},order(){return this},async limit(){return {count:1,data:[{id,profile_id:profile,full_name:'Asesor de prueba'}]}}}),
+ supabaseClient:{from:()=>({select(){return this},eq(){return this},order(){return this},async limit(){readDir++;return {count:1,data:[{id,profile_id:profile,full_name:'Asesor de prueba'}]}}}),
  async rpc(name,params){writes.push({name,params});if(fault)return {error:{code:'PT409',message:'Renglón 2: esta CURP ya está registrada.'}};
  return {data:params.p_rows.map((r,i)=>({record_id:'test-'+i,record_updated_at:'1',record_payload:{...r,estado:'reconsulta'}}))};}}
 });
@@ -24,7 +24,20 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 (async()=>{
  try{
   w.eval(fs.readFileSync('app-quick-capture.js','utf8'));
-  w.sesionActiva.rol='asesor';assert(!w.CyaQuickCapture.enabled());await w.CyaQuickCapture.open();assert(!q('.cya-qc-dialog'));
+  for(const file of ['app-core-06.js','app-prospect-workflow.js']){
+   const source=fs.readFileSync(file,'utf8');
+   assert.match(source,/data-cya-open-quick onclick="window\.CyaQuickCapture\?\.enabled\(\)\?window\.CyaQuickCapture\.open\(\):openModalLead\(\)">\+ Nuevo prospecto/);
+  }
+  w.sesionActiva={id:profile,rol:'asesor',nombre:'Asesor Prueba'};
+  assert(w.CyaQuickCapture.enabled());await w.CyaQuickCapture.open();
+  assert(q('.cya-qc-dialog').open);assert.equal(q('#cya-qc-title').textContent,'Nuevo prospecto');
+  assert.equal(q('#cya-qc-advisor').value,profile);assert(q('#cya-qc-advisor').disabled);
+  assert.equal(readDir,0);assert(q('#cya-qc-collab option[value=col1]'));
+  const ownRow=q('.cya-qc-row');set(ownRow,'curp','XEXX010101MNERXX08');set(ownRow,'nombre','Persona ficticia');set(ownRow,'telefono','4420000101');
+  q('#cya-qc-save').click();await tick();assert.equal(writes[0].params.p_advisor,null);
+  assert.equal(w.store.leads.length,1);w.store.leads=[];writes=[];ren=0;
+  await w.CyaQuickCapture.open();q('#cya-qc-full').click();assert.equal(full,1);
+  w.sesionActiva.rol='collaborator';assert(!w.CyaQuickCapture.enabled());await w.CyaQuickCapture.open();assert(!q('.cya-qc-dialog'));
   w.sesionActiva.rol='admin';await w.CyaQuickCapture.open();assert(q('.cya-qc-dialog').open);
   assert(q('.cya-qc-row .cya-qc-fields #cya-qc-advisor'));assert(!q('.cya-qc-row details').open);
   assert.equal(q('#cya-qc-save').textContent,'Guardar');
@@ -40,9 +53,15 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(w.store.leads.length,2);assert.equal(w.syncVersions.leads['test-1'],'1');assert.equal(ren,1);assert.match(notify,/2 prospectos guardados/);assert(!q('.cya-qc-dialog'));
   const panel=q('#tab-datos-extra'),parent=panel.parentNode;
   const group=d.createElement('div');group.className='form-group';group.innerHTML='<input id="fc-afore" value="Coppel">';parent.append(group);
-  w.CyaClientCaptureDetails.open();assert(q('#tab-contacto details.cya-qc-client-extra').open);
-  assert.equal(q('#tab-datos-extra'),panel);assert(q('#tab-contacto #fc-afore'));assert.equal(d.querySelectorAll('#fc-afore').length,1);
+  const ids=['fc-curp','fc-nombre','fc-telefono','fc-nss','fc-ciudad','fc-domicilio','fc-afore','fc-banco','fc-colaborador','fc-honorarios'];
+  const homes=new Map(ids.map(id=>[id,q('#'+id).closest('.form-group').parentNode]));
+  w.CyaClientCaptureDetails.open();const more=q('#tab-contacto details.cya-qc-client-extra');assert(more.open);
+  assert.deepEqual([...q('.cya-qc-client-basics').querySelectorAll('input')].map(e=>e.id),['fc-curp','fc-nombre','fc-telefono']);
+  for(const id of ['fc-nss','fc-ciudad','fc-domicilio','fc-afore','fc-banco'])assert(more.querySelector('#'+id));
+  assert(!more.querySelector('#fc-honorarios'));assert.equal(q('#fc-afore').value,'Coppel');
+  for(const id of ids)assert.equal(d.querySelectorAll('#'+id).length,1);
   w.CyaClientCaptureDetails.reset();assert.equal(panel.parentNode,parent);assert.equal(group.parentNode,parent);
+  for(const id of ids)assert.equal(q('#'+id).closest('.form-group').parentNode,homes.get(id));
   assert(!q('#tab-contacto details.cya-qc-client-extra'));assert.equal(q('#fc-afore').value,'Coppel');
   console.log('PASS quick capture: admin scope, duplicate and error recovery, direct save, CRM sync baseline and open client details.');
  }finally{w.close();}

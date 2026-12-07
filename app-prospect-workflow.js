@@ -36,7 +36,7 @@ function renderLeads(){
   <div class="leads-toolbar">
     <div><div class="section-title">Prospectos</div><div class="section-sub">Seguimiento y evaluación de prospectos</div></div>
     ${renderBuscadorProspectos()}
-    <div class="leads-toolbar-actions">${getSelectorVistaHTML(true)}${window.CyaQuickCapture?.enabled()?'<button type="button" class="btn" data-cya-open-quick onclick="CyaQuickCapture.open()">Captura rápida</button>':''}<button class="btn btn-primary" onclick="openModalLead()">+ Nuevo prospecto</button></div>
+    <div class="leads-toolbar-actions">${getSelectorVistaHTML(true)}<button type="button" class="btn btn-primary" data-cya-open-quick onclick="window.CyaQuickCapture?.enabled()?window.CyaQuickCapture.open():openModalLead()">+ Nuevo prospecto</button></div>
   </div>
   <div class="mobile-scroll-hint" aria-hidden="true">Desliza para recorrer las etapas →</div>
   <div class="leads-scroll-wrap" tabindex="0" aria-label="Etapas de prospectos. Desliza horizontalmente para recorrerlas.">

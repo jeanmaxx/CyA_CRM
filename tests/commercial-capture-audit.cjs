@@ -195,6 +195,26 @@ async function run(){
    await deny(()=>batch(advisor,[sample(3)]),'42501');
    await rows("select set_config('quick_test.modules','on',false)");
   });
+  await db.exec(read('20261207033000_crm_quick_capture_own_portfolio.sql'));
+  await as(advisor,async()=>{
+   await deny(()=>batch(other,[sample(3)]),'42501');
+   await deny(()=>batch(advisor,[sample(3)]),'42501');
+   await deny(()=>batch(null,[sample(3,{colaboradorId:'col-other'})]),'22023');
+   const [saved]=await batch(null,[sample(3,{colaboradorId:'col-advisor',asesorId:other})]);
+   equal(saved.record_payload.asesorId,advisor);
+   equal(saved.record_payload.colaboradorId,'col-advisor');
+   equal((await fetchRow('leads',saved.record_id)).advisor_id,advisor);
+  });
+  await as(other,async()=>{
+   equal((await rows("select id from public.leads where curp='XAXX010103HNERXX09'")).length,0);
+   await assert.rejects(()=>batch(null,[sample(3)]),{code:'PT409',message:/consulta con Administración/});
+  });
+  await as(admin,async()=>{
+   await deny(()=>batch(null,[sample(4)]),'22023');
+   const [saved]=await batch(other,[sample(4)]);
+   equal(saved.record_payload.asesorId,other);
+   equal((await audit(saved.record_id))[0].actor_profile_id,admin);
+  });
   console.log(`PASS: actual transactional CRM save, unlinked owner, actor audit, rollback and role isolation (${proofs} checks)`);
  }finally{await db.close();}
 }
