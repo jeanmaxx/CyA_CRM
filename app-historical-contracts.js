@@ -27,14 +27,118 @@
  }
  function section(c){
    if(!authorized(c))return '';
-   if(c.contratoHistorico?.fuente==='manual'){
-     const stamp=c.contratoHistorico;
+   const stamp=c.contratoHistorico;
+   if(['manual','crm'].includes(stamp?.fuente)){
      const when=stamp.fechaGeneracion?stamp.fechaGeneracion.split('-').reverse().join('/'):'No disponible';
-     return '<section class="profile-contract-status"><div><strong>Contrato histórico manual confirmado</strong><p>Fecha de generación: '+esc(when)+'</p><p>No se generó un PDF nuevo ni se confirmó la firma.</p></div></section>';
+     const label=stamp.fuente==='manual'?'Contrato generado manualmente':'Contrato generado en CRM';
+     return '<section class="cya-hc-stamped"><strong>✓ '+label+'</strong><small>Fecha de generación: '+esc(when)+'</small>'+
+       (stamp.nota?'<p>'+esc(stamp.nota)+'</p>':'')+'</section>';
    }
    if(!config()?.enabled||!eligible(c))return '';
-   return '<section class="profile-contract-status"><div><strong>Contrato generado fuera del CRM</strong><p>Confírmalo sin generar un documento nuevo ni registrar otro pago.</p></div>'+
-     '<button type="button" class="btn" data-hc-client="'+esc(c.id)+'">Confirmar contrato histórico</button></section>';
+   return individualFields(true,c.id,version(c.id));
+ }
+ const contractLabel={crm:'Contrato generado en CRM',manual:'Contrato generado manualmente'};
+ function individualFields(inline,id,expected,name){
+   const fields=(inline?['manual']:['crm','manual']).map(source=>
+     '<div class="cya-hc-option"><label><input type="checkbox" data-hc-source="'+source+'"> '+contractLabel[source]+'</label>'+
+     '<input class="form-input" type="text" data-hc-generation="'+source+'" placeholder="dd/mm/aaaa" inputmode="numeric" maxlength="10" disabled '+
+     'aria-label="Fecha opcional: '+contractLabel[source]+'" title="Fecha de generación (opcional)"'+(inline?' hidden':'')+'></div>').join('');
+   return '<form class="cya-hc-simple'+(inline?' is-inline':'')+'"'+' data-hc-version="'+esc(expected)+'"'+(inline?' data-hc-inline="'+esc(id)+'"':'')+'>'+
+     (inline?'':'<header><h2 id="hc-title" class="section-title">Confirmar contrato</h2><p>'+esc(name||'Expediente sin nombre')+' · Selecciona solo si el contrato ya existe.</p></header>')+fields+
+     '<div class="cya-hc-simple-details"'+(inline?' hidden':'')+'><label class="form-label">Notas (opcional)<textarea class="form-textarea" data-hc-note rows="2" maxlength="800"></textarea></label>'+
+     '<p role="status" class="cya-hc-simple-status"></p><div class="cya-hc-actions"><button class="btn btn-primary" type="submit" disabled>Guardar</button>'+
+     (inline?'':'<button class="btn" type="button" data-hc-simple-cancel>Cancelar</button>')+'</div></div></form>';
+ }
+ function parseDate(value,today){
+   const str=String(value||'').trim();
+   if(!str)return null;
+   const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(str);
+   if(!m)return false;
+   const iso=[m[3],m[2],m[1]].join('-'), parsed=new Date(iso+'T12:00:00Z');
+   return Number.isFinite(+parsed)&&parsed.toISOString().slice(0,10)===iso&&iso>='1900-01-01'&&iso<=today?iso:false;
+ }
+ function openActivity(c){
+   if(!config()?.enabled||!eligible(c)||!authorized(c))return false;
+   if(dialog||waiting)return true;
+   if(dirty()||!version(c.id)){toast('Guarda y sincroniza tus cambios antes de confirmar el contrato.');return true;}
+   const dlg=w.document.createElement('dialog');
+   if(typeof dlg.showModal!=='function'){toast('El navegador no admite esta ventana.');return true;}
+   dialog=dlg;dlg.className='card cya-hc-individual';
+   dlg.setAttribute('aria-labelledby','hc-title');
+   dlg.innerHTML=individualFields(false,c.id,version(c.id),c.nombre);
+   dlg.querySelector('[data-hc-simple-cancel]').onclick=()=>{if(!waiting)close();};
+   dlg.addEventListener('cancel',e=>{e.preventDefault();if(!waiting)close();});
+   dlg.querySelector('form').onsubmit=e=>{e.preventDefault();void saveIndividual(e.currentTarget,c.id);};
+   w.document.body.append(dlg);dlg.showModal();
+   return true;
+ }
+ function updateChoice(form,choice){
+   const inline=form.hasAttribute('data-hc-inline');
+   for(const box of form.querySelectorAll('[data-hc-source]')){
+     if(box!==choice&&choice.checked)box.checked=false;
+     const date=form.querySelector('[data-hc-generation="'+box.dataset.hcSource+'"]');
+     date.disabled=!box.checked;if(inline)date.hidden=!box.checked;
+   }
+   const checked=!!form.querySelector('[data-hc-source]:checked');
+   if(inline)form.querySelector('.cya-hc-simple-details').hidden=!checked;
+   form.querySelector('[type=submit]').disabled=!checked;
+   form.querySelector('[role=status]').textContent='';
+ }
+ function applyConfirmation(c,receipt,stamp){
+   if(typeof syncBaseline==='undefined'||!syncBaseline.clients?.[c.id]||typeof cloudClientRows!=='function')return false;
+   const entry=receipt.entry;
+   if(!entry||entry.tipo!=='contrato'||typeof entry.fecha!=='string'||typeof entry.texto!=='string')return false;
+   const closure=receipt.fechaCierre;
+   if(closure!=null&&typeof closure!=='string')return false;
+   const next={...c,contratoHistorico:stamp,historial:[...(Array.isArray(c.historial)?c.historial:[]),entry]};
+   if(closure!=null)next.fechaCierre=closure;
+   if(receipt.closed){next.archivado=true;next.etapa='honorarios_recibidos';}
+   const index=store.clientes.indexOf(c);
+   if(index<0)return false;
+   store.clientes[index]=next;
+   let row;
+   try{row=cloudClientRows().find(r=>r.id===c.id);}
+   catch(_){store.clientes[index]=c;return false;}
+   if(!row){store.clientes[index]=c;return false;}
+   syncBaseline.clients[c.id]=row;
+   syncVersions.clients[c.id]=receipt.updated_at;
+   return true;
+ }
+ async function saveIndividual(form,id){
+   if(waiting||!config()?.enabled||form.dataset.hcFinished)return;
+   const source=form.querySelector('[data-hc-source]:checked')?.dataset.hcSource;
+   const c=(store.clientes||[]).find(row=>String(row.id)===String(id));
+   const status=form.querySelector('[role=status]'),submit=form.querySelector('[type=submit]');
+   const expected=form.dataset.hcVersion,who=scope();
+   if(expected&&version(id)!==expected){status.textContent='El expediente cambió. Vuelve a abrir la confirmación.';return;}
+   if(!Object.hasOwn(contractLabel,source)||!eligible(c)||!authorized(c)||!expected||dirty()){
+     status.textContent='Guarda y sincroniza tus cambios antes de confirmar el contrato.';return;
+   }
+   const date=parseDate(form.querySelector('[data-hc-generation="'+source+'"]').value,todayInMexico());
+   if(date===false){status.textContent='Revisa la fecha: usa dd/mm/aaaa y no indiques una fecha futura.';return;}
+   const note=form.querySelector('[data-hc-note]').value.trim();
+   const controls=[...form.querySelectorAll('input,textarea,button')].filter(el=>!el.disabled);
+   waiting=true;controls.forEach(el=>el.disabled=true);status.textContent='Guardando…';
+   try{
+     const r=await supabaseClient.rpc('crm_confirm_historical_contracts',{p_batch:false,p_items:[{id:String(id),expected,date,source,note}]});
+     if(scope()!==who)return;
+     if(r.error)throw r.error;
+     const receipt=r.data?.[0],stamp=receipt?.confirmation;
+     if(r.data?.length!==1||receipt.id!==String(id)||!receipt.updated_at||typeof receipt.closed!=='boolean'||
+       stamp?.fuente!==source||stamp.fechaGeneracion!==date||(stamp.nota??'')!==note)throw Error('receipt');
+     if(dirty()||version(id)!==expected||!applyConfirmation(c,receipt,stamp)){
+       status.textContent='Contrato guardado. Recarga el CRM después de guardar cualquier otro cambio.';
+       form.dataset.hcFinished='1';submit.hidden=true;return;
+     }
+     if(form.hasAttribute('data-hc-inline'))form.outerHTML=section(store.clientes.find(row=>String(row.id)===String(id)));
+     else close();
+     if(typeof renderPage==='function'&&typeof currentPage!=='undefined'&&currentPage==='clientes')renderPage(currentPage);
+     toast(receipt.closed?'Contrato confirmado · cliente atendido':'Contrato confirmado','success');
+   }catch(err){
+     status.textContent=err?.code==='PT409'?'El expediente cambió. Recarga el CRM antes de intentar de nuevo.':
+       'No se pudo verificar el guardado. Recarga el CRM antes de repetirlo.';
+     form.dataset.hcFinished='1';submit.hidden=true;
+   }finally{if(scope()===who){waiting=false;controls.forEach(el=>el.disabled=false);}}
  }
  function controls(){
    if(!config()?.enabled||!technical())return '';
@@ -96,26 +200,25 @@
    group('Ya estaban atendidos',alreadyAttended,'Búscalos en Clientes atendidos. Se confirmó el contrato sin volver a cerrar el expediente.');
    area.hidden=!area.childElementCount;
  }
- function open(batch,id){
-   if(dialog||!config()?.enabled||batch&&(!technical()||!config().batch))return;
+ function openBatch(){
+   if(dialog||waiting||!config()?.enabled||!technical()||!config().batch)return;
    if(dirty()){toast('Guarda y sincroniza tus otros cambios antes de regularizar un contrato.');return;}
    const base=cyaRegistrosUnicos(store.clientes||[]);
-   const clients=base.filter(c=>eligible(c)&&authorized(c)&&version(c.id)&&(batch||String(c.id)===id));
-   if(!(batch?base.length:clients.length)){toast('No hay expedientes disponibles para esta confirmación.');return;}
+   const clients=base.filter(c=>eligible(c)&&authorized(c)&&version(c.id));
+   if(!base.length){toast('No hay expedientes disponibles para esta confirmación.');return;}
    const who=scope(), expected=new Map(clients.map(c=>[String(c.id),version(c.id)]));
    const dlg=w.document.createElement('dialog');if(typeof dlg.showModal!=='function'){toast('El navegador no admite esta ventana.');return;}
-   dialog=dlg;dlg.className=batch?'card cya-hc-batch':'card cya-hc-individual';
+   dialog=dlg;dlg.className='card cya-hc-batch';
    dlg.setAttribute('aria-labelledby','hc-title');
-   dlg.innerHTML='<form class="cya-hc-form"><header class="cya-hc-header"><h2 id="hc-title" class="section-title">'+(batch?'Clientes por mes · Contratos históricos':'Contrato histórico manual')+
-     '</h2><p>Confirma solo documentos que existen. No se marca firma ni se registra un pago. Si el expediente está completo, pasará a Atendidos con su fecha de conclusión. Si no tiene una, se usará la fecha de solicitud registrada, salvo que indiques otra.</p></header>'+
-     (batch?'<div class="filter-bar client-filter-bar cya-hc-filters"><label class="form-label">Mes <select class="form-input" data-hc-month></select></label>'+
+   dlg.innerHTML='<form class="cya-hc-form"><header class="cya-hc-header"><h2 id="hc-title" class="section-title">Clientes por mes · Contratos históricos</h2><p>Confirma solo documentos que existen. No se marca firma ni se registra un pago. Si el expediente está completo, pasará a Atendidos con su fecha de conclusión. Si no tiene una, se usará la fecha de solicitud registrada, salvo que indiques otra.</p></header>'+
+     '<div class="filter-bar client-filter-bar cya-hc-filters"><label class="form-label">Mes <select class="form-input" data-hc-month></select></label>'+
        '<label class="form-label">Buscar por nombre <input class="form-input" type="search" autocomplete="off" data-hc-search></label>'+
        '<div><label class="cya-hc-pending"><input type="checkbox" checked data-hc-pending> Solo pendientes</label>'+
        '<label class="cya-hc-pending"><input type="checkbox" data-hc-select-visible disabled> Seleccionar todos los visibles</label></div>'+
        '<label class="form-label cya-hc-close-period">Cambiar mes de conclusión del lote (opcional) <input class="form-input" type="month" min="1900-01" data-hc-close-month>'+
-       '<small>Si lo dejas vacío, se usará la fecha de solicitud registrada, no una estimación. No reemplaza conclusiones registradas ni una fecha exacta indicada por expediente.</small></label></div>':'')+
+       '<small>Si lo dejas vacío, se usará la fecha de solicitud registrada, no una estimación. No reemplaza conclusiones registradas ni una fecha exacta indicada por expediente.</small></label></div>'+
      '<div class="cya-hc-rows" data-hc-rows></div><footer class="cya-hc-footer"><div><p data-hc-count aria-live="polite"></p><p role="status"></p></div>'+
-     '<div class="cya-hc-actions">'+(batch?'<button class="btn" type="button" data-hc-clear hidden>Vaciar selección</button> ':'')+
+     '<div class="cya-hc-actions">'+'<button class="btn" type="button" data-hc-clear hidden>Vaciar selección</button> '+
      '<button class="btn" type="button" data-hc-cancel>Cancelar</button> <button class="btn btn-primary" type="submit" disabled>Confirmar selección</button></div></footer></form>';
    const form=dlg.querySelector('form'), area=dlg.querySelector('[data-hc-rows]'), count=dlg.querySelector('[data-hc-count]'),
      status=dlg.querySelector('[role=status]'), submit=form.querySelector('[type=submit]'), cancel=form.querySelector('[data-hc-cancel]'),
@@ -133,7 +236,7 @@
        master.indeterminate=chosen>0&&chosen<visible.length;
        master.disabled=waiting||!visible.length;
      }
-     count.textContent=selected.size+' seleccionado'+(selected.size===1?'':'s')+(batch?' · Máximo '+MAX_BATCH+' por tanda':'')+
+     count.textContent=selected.size+' seleccionado'+(selected.size===1?'':'s')+' · Máximo '+MAX_BATCH+' por tanda'+
        (outsideFilter?' · '+outsideFilter+' fuera del filtro':'');
      submit.disabled=waiting||!selected.size||selected.size>MAX_BATCH;
      if(month){
@@ -143,31 +246,13 @@
        clearSelection.disabled=waiting;
      }
    };
-   const mxDate=s=>{
-     if(!s)return null;
-     const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s.trim());
-     if(!m)return false;
-     const iso=[m[3],m[2],m[1]].join('-'), parsed=new Date(iso+'T12:00:00Z');
-     return !Number.isNaN(+parsed)&&parsed.toISOString().slice(0,10)===iso&&iso>= '1900-01-01'&&iso<=today?iso:false;
-   };
-   if(batch)monthlyReview(base,clients,{dlg,area,selected,dates,closing,refresh,status,today,master,visibleChoices,scopeKey:who});
-   else{
-     const c=clients[0],k=String(c.id);
-     area.innerHTML='<section class="card cya-hc-single-row"><label><input type="checkbox" data-hc-check> '+esc(c.nombre||'Expediente sin nombre')+
-       ' · '+esc(c.archivado?'Atendido':'Activo')+'</label>'+
-       '<label class="form-label">Fecha de generación (opcional) <input class="form-input" type="text" placeholder="dd/mm/aaaa" inputmode="numeric" maxlength="10" data-hc-date aria-label="Fecha de generación '+esc(c.nombre)+'"></label>'+
-       (cyaClientClosureMonth(c)?'<small>'+esc(cyaClientClosureLabel(c))+'</small>':'')+
-       '<label class="form-label">Cambiar fecha de conclusión (opcional) <input class="form-input" type="text" placeholder="'+esc(inferredClosureLabel(c,today)||'dd/mm/aaaa')+'" inputmode="numeric" maxlength="10" data-hc-close-date'+(cyaClientClosureMonth(c)?' disabled':'')+'></label></section>';
-     const check=area.querySelector('[data-hc-check]'),date=area.querySelector('[data-hc-date]');
-     check.onchange=()=>{if(check.checked)selected.add(k);else selected.delete(k);refresh();};
-     date.oninput=()=>dates.set(k,date.value);
-     const closure=area.querySelector('[data-hc-close-date]');closure.oninput=()=>closing.set(k,closure.value);
-   }
+   const mxDate=s=>parseDate(s,today);
+   monthlyReview(base,clients,{dlg,area,selected,dates,closing,refresh,status,today,master,visibleChoices,scopeKey:who});
    cancel.onclick=close;
    dlg.addEventListener('cancel',e=>{e.preventDefault();if(!waiting)close();});
    form.onsubmit=async e=>{
      e.preventDefault();
-     if(waiting||!selected.size||selected.size>MAX_BATCH||scope()!==who||!config()?.enabled||batch&&(!technical()||!config().batch))return;
+     if(waiting||!selected.size||selected.size>MAX_BATCH||scope()!==who||!config()?.enabled||!technical()||!config().batch)return;
      const ids=[...selected];
      if(dirty()||ids.some(k=>expected.get(k)!==version(k))){status.textContent='Hay cambios pendientes o una versión nueva. No se aplicó nada.';return;}
      const converted=ids.map(k=>mxDate(dates.get(k)));
@@ -181,7 +266,7 @@
        (outsideFilter?' La selección incluye '+outsideFilter+' fuera del filtro actual.':'')))return;
      waiting=true;refresh();area.inert=true;cancel.disabled=true;status.textContent='Guardando…';
      try{
-       const r=await supabaseClient.rpc('crm_confirm_historical_contracts',{p_batch:batch,p_items:ids.map((k,i)=>({id:k,expected:expected.get(k),date:converted[i],closedDate:closures[i],closedMonth:closures[i]?null:period}))});
+       const r=await supabaseClient.rpc('crm_confirm_historical_contracts',{p_batch:true,p_items:ids.map((k,i)=>({id:k,expected:expected.get(k),date:converted[i],closedDate:closures[i],closedMonth:closures[i]?null:period}))});
        if(scope()!==who)return;
        if(r.error)throw r.error;
        if(!Array.isArray(r.data)||r.data.length!==ids.length||new Set(r.data.map(x=>x.id)).size!==ids.length||
@@ -291,11 +376,18 @@
    });
    render();
  }
+ w.document.addEventListener('change',e=>{
+   const choice=e.target.closest?.('.cya-hc-simple [data-hc-source]');
+   if(choice&&!waiting)updateChoice(choice.form,choice);
+ });
+ w.document.addEventListener('submit',e=>{
+   if(!e.target.matches?.('[data-hc-inline]'))return;
+   e.preventDefault();void saveIndividual(e.target,e.target.dataset.hcInline);
+ });
  w.document.addEventListener('click',e=>{
-   const b=e.target.closest?.('[data-hc-client],[data-hc-batch],[data-hc-toggle]');if(!b)return;
-   if(b.hasAttribute('data-hc-client'))open(false,b.dataset.hcClient);
-   else if(b.hasAttribute('data-hc-batch'))open(true);
+   const b=e.target.closest?.('[data-hc-batch],[data-hc-toggle]');if(!b)return;
+   if(b.hasAttribute('data-hc-batch'))openBatch();
    else void toggle(b);
  });
- w.CyaHistoricalContracts={load,clear,section,controls};
+ w.CyaHistoricalContracts={load,clear,section,controls,openActivity};
 })(window);
