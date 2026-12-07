@@ -104,7 +104,7 @@ dialog.cya-hc-batch,dialog.cya-hc-individual{
  padding:0;overflow:hidden;max-height:calc(100dvh - 22px)
 }
 dialog.cya-hc-batch{width:min(1480px,calc(100% - 28px));max-width:none}
-dialog.cya-hc-individual{width:min(660px,calc(100% - 28px))}
+dialog.cya-hc-individual{width:min(480px,calc(100% - 28px));overflow:auto}
 dialog.cya-hc-batch::backdrop,dialog.cya-hc-individual::backdrop{background:rgba(3,8,19,.68)}
 .cya-hc-form{display:flex;flex-direction:column;max-height:calc(100dvh - 26px)}
 .cya-hc-header,.cya-hc-filters,.cya-hc-footer{padding:10px 16px;flex:none}
@@ -143,3 +143,17 @@ dialog.cya-hc-batch::backdrop,dialog.cya-hc-individual::backdrop{background:rgba
 .cya-hc-close-period small{color:var(--text-secondary,var(--text-muted));line-height:1.2}
 .cya-hc-review-cell [data-hc-close-date]{margin-top:3px}
 @media(max-width:760px){.cya-hc-filters .cya-hc-close-period{grid-template-columns:repeat(2,minmax(0,1fr))}.cya-hc-close-period small{grid-column:1/-1}}
+
+/* Same compact choices on the milestone dialog and client Contracts card. */
+.cya-hc-simple{display:grid;gap:8px;padding:14px 16px}
+.cya-hc-simple.is-inline,.cya-hc-stamped{padding:10px 12px;margin:8px 0;border:1px solid var(--border);border-radius:9px}
+.cya-hc-stamped small{display:block;color:var(--text-secondary,var(--text-muted))}
+.cya-hc-simple header p,.cya-hc-simple-status{font-size:12px;color:var(--text-secondary,var(--text-muted));margin:3px 0}
+.cya-hc-simple-status:empty{display:none}
+.cya-hc-option{display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,138px);align-items:center;gap:8px}
+.cya-hc-option label{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;cursor:pointer}
+.cya-hc-option input[type=checkbox]{appearance:auto;accent-color:#158451;width:16px;height:16px;margin:0;flex:none}
+.cya-hc-option .form-input{width:100%;min-width:0}
+.cya-hc-simple-details textarea{display:block;width:100%;margin:4px 0 8px}
+.cya-hc-simple-details .cya-hc-actions{justify-content:flex-end}
+.cya-hc-simple [hidden]{display:none!important}

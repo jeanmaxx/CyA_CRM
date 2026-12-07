@@ -45,7 +45,7 @@
  const allDocuments=c=>Object.values(documents(c)).every(Boolean);
  const flags=c=>{
   const done={
-   contrato:c?.contratoHistorico?.fuente==='manual'||flag(c,'contrato')||Boolean((c?.historialContratos||[]).length),
+   contrato:['manual','crm'].includes(c?.contratoHistorico?.fuente)||flag(c,'contrato')||Boolean((c?.historialContratos||[]).length),
    firmas:flag(c,'firmas')||Boolean(c?.contratoFirmado)||legacyAt(c,'contrato_firmado'),
    firmado:flag(c,'firmado')||Boolean(c?.contratoFirmado)||legacyAt(c,'contrato_firmado'),
    alta:flag(c,'alta')||Boolean(c?.fechaAltaAfore),
@@ -168,7 +168,9 @@
  function open(id,stepId){
   const c=getClient(id),status=statuses(c).find(x=>x.id===stepId);
   if(!c||!status)return false;
-  close();active={id:c.id,stepId};
+  close();
+  if(stepId==='contrato'&&!status.done&&window.CyaHistoricalContracts?.openActivity(c))return true;
+  active={id:c.id,stepId};
   const div=document.createElement('div');div.innerHTML=form(c,status);
   document.body.appendChild(div.firstChild);
   $('cya-operational-modal').addEventListener('click',e=>{if(e.target.id==='cya-operational-modal'||e.target.closest('[data-op-close]'))close();});

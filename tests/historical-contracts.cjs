@@ -80,6 +80,7 @@ async function run(){
   await db.exec(read('20261205220000_historical_contracts.sql'));
   await db.exec(read('20261205231200_historical_contract_closure_dates.sql'));
   await db.exec(read('20261205231900_historical_contract_default_request_date.sql'));
+  await db.exec(read('20261207181000_historical_contract_individual.sql'));
   await make('full');await make('unpaid',{estadoPago:'Pago parcial'});
   await make('incomplete',{etapasOperativasV2:{documentos:{checks:{csf:false}}}});
   await make('generated',{historialContratos:[{id:'existing'}]});
@@ -173,6 +174,28 @@ async function run(){
     equal(result.fechaSolicitudManual,data.fechaSolicitudManual);
     equal(result.fechaSolicitudRealizada,data.fechaSolicitudRealizada);
   }
+  await make('individual-crm',{fechaSolicitudManual:'2020-04-10'});
+  await make('individual-manual',{estadoPago:'Pendiente'});
+  const inCRM=await item('individual-crm'),manual=await item('individual-manual');
+  await as(other,()=>tune(true));
+  await as(other,()=>deny(()=>rpc([{...inCRM,source:'crm'}],true),'22023'));
+  await as(advisor,async()=>{
+    await deny(()=>rpc([{...inCRM,source:'other'}]),'22023');
+    await deny(()=>rpc([{...inCRM,note:'a'.repeat(801)}]),'22023');
+    await deny(()=>rpc([{...inCRM,note:{extra:true}}]),'22023');
+    const [confirmed]=await rpc([{...inCRM,source:'crm',note:' Solo se cotejó el documento. '}]);
+    equal(confirmed.confirmation.fuente,'crm');
+    equal(confirmed.confirmation.fechaGeneracion,null);
+    equal(confirmed.confirmation.nota,'Solo se cotejó el documento.');
+    equal(confirmed.confirmation.registradaPor,advisor);
+    equal(confirmed.closed,true);equal(confirmed.fechaCierre,'2020-04-10');
+    assert.match(confirmed.entry.texto,/Contrato generado en CRM confirmado.*cotejó/);
+    const result=(await fetchRow('individual-crm')).payload;
+    equal(result.historialContratos,undefined);equal(result.contratoFirmado,undefined);
+    equal(result.estadoPago,p.estadoPago);equal(result.historial.at(-1),confirmed.entry);
+    const [outside]=await rpc([{...manual,source:'manual',date:'2020-03-08',note:'Conservado en papel'}]);
+    equal(outside.confirmation.fechaGeneracion,'2020-03-08');equal(outside.closed,false);equal(outside.fechaCierre,null);
+  });
   const aprilBatch=read('20261205231901_repair_cya_april_historical_closures.sql');
   await db.exec(aprilBatch);
   await db.exec(`insert into public.clients(organization_id,id,advisor_id,name,service_id,stage,archived,payload)

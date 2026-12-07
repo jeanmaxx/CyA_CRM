@@ -4,12 +4,16 @@ async function run(){
  const dom=new JSDOM('<main></main>',{runScripts:'outside-only',url:'https://crm.example.test'});
  const w=dom.window,d=w.document,c={id:'s1',nombre:'Ficticia <1>',servicio:'retiro_desempleo',asesorId:'advisor'};
  let settings={enabled:true,batch:true};
- const calls=[], prompts=[];
+ const calls=[], prompts=[], toasts=[];
  Object.assign(w,{sesionActiva:{id:'advisor',rol:'advisor'},CA_ORG_ID:'cya',store:{clientes:[c]},
-  syncVersions:{clients:{s1:'version-original'}},syncDiff:()=>[],confirm:message=>{prompts.push(message);return true;},
+  isAdmin:()=>['admin','tech_admin'].includes(w.sesionActiva.rol),showToast:(message)=>toasts.push(message),
+  syncVersions:{clients:{s1:'version-original'}},syncBaseline:{clients:{s1:{id:'s1'}}},
+  cloudClientRows:()=>w.store.clientes.map(row=>({id:row.id,payload:row})),
+  syncDiff:()=>[],confirm:message=>{prompts.push(message);return true;},
   supabaseClient:{async rpc(name,args){
    calls.push([name,args]);if(name==='crm_historical_contract_settings')return {data:settings};
-   return {data:args.p_items.map(x=>({id:x.id,closed:x.id==='cierre-terminado',updated_at:'nueva-version'}))};
+   return {data:args.p_items.map(x=>({id:x.id,closed:x.id==='cierre-terminado',updated_at:'nueva-version',...(x.source?{
+    confirmation:{fuente:x.source,fechaGeneracion:x.date,nota:x.note},entry:{tipo:'contrato',texto:'Confirmado · '+x.note,fecha:'2026-12-06'},fechaCierre:null}:{} )}))};
   }}});
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
  const code=readFileSync('app-historical-contracts.js','utf8');
@@ -31,27 +35,57 @@ async function run(){
    const shell=d.querySelector('main');
    assert.equal(api.section({...c,asesorId:'someone-else'}),'');
    assert.equal(api.section({...c,historialContratos:[{id:'word'}]}),'');
-   shell.innerHTML=api.section(c);
-   shell.querySelector('button').click();
-   const dialog=d.querySelector('dialog'), form=dialog.querySelector('form'), submit=form.querySelector('[type=submit]');
-   assert.equal(submit.disabled,true);assert.match(dialog.textContent,/Ficticia <1>/);
-   dialog.querySelector('[data-hc-check]').click();
-   assert.equal(submit.disabled,false);
-   const date=dialog.querySelector('[data-hc-date]');
-   const closeDate=dialog.querySelector('[data-hc-close-date]');
-   date.value='30/02/2020';date.dispatchEvent(new w.Event('input'));
-   form.dispatchEvent(new w.Event('submit',{cancelable:true}));
+   delete w.__cyaClientActivitiesV2;
+   w.eval(readFileSync('app-client-activities-v2.js','utf8'));
+   c.contratoFirmado=true;
+   shell.innerHTML=w.cyaClientesEtapasCelda(c,['contrato','Contrato']);
+   const milestone=shell.querySelector('button');
+   assert.match(milestone.className,/is-skipped/);
+   milestone.click();
+   const dialog=d.querySelector('.cya-hc-individual'), form=dialog.querySelector('form'), submit=form.querySelector('[type=submit]');
+   assert.equal(submit.disabled,true);
+   assert.equal(form.querySelectorAll('[data-hc-source]').length,2);
+   assert.equal(form.querySelector('[data-hc-close-date]'),null);
+   const manualBox=form.querySelector('[data-hc-source="manual"]'), crm=form.querySelector('[data-hc-source="crm"]');
+   const date=form.querySelector('[data-hc-generation="crm"]');
+   manualBox.click();crm.click();
+   assert.equal(manualBox.checked,false);assert.equal(crm.checked,true);
+   assert.equal(submit.disabled,false);assert.equal(date.disabled,false);
+   date.value='30/02/2020';
+   submit.click();
    assert.match(form.textContent,/Revisa la fecha/);assert.equal(calls.length,1);
-   date.value='15/06/2020';date.dispatchEvent(new w.Event('input'));
-   closeDate.value='20/07/2020';closeDate.dispatchEvent(new w.Event('input'));
-   form.dispatchEvent(new w.Event('submit',{cancelable:true}));
+   date.value='15/06/2020';
+   form.querySelector('[data-hc-note]').value=' Revisión <documento> ';
+   w.syncVersions.clients.s1='changed';
+   submit.click();assert.match(form.textContent,/expediente cambió/);assert.equal(calls.length,1);
+   w.syncVersions.clients.s1='version-original';
+   submit.click();
    await new Promise(resolve=>w.setTimeout(resolve,0));
    assert.equal(calls[1][0],'crm_confirm_historical_contracts');assert.equal(calls[1][1].p_batch,false);
-   assert.equal(calls[1][1].p_items[0].date,'2020-06-15');assert.equal(calls[1][1].p_items[0].expected,'version-original');assert.equal(calls[1][1].p_items[0].closedDate,'2020-07-20');
-   assert.match(form.textContent,/Contratos confirmados: 1/);
-   assert.match(form.textContent,/Siguen activos/);
-   assert.match(form.textContent,/Pago: sin confirmar/);
+   const first=calls[1][1].p_items[0];
+   assert.equal(first.source,'crm');assert.equal(first.date,'2020-06-15');assert.equal(first.expected,'version-original');assert.equal(first.note,'Revisión <documento>');
+   assert.equal(first.closedDate,undefined);assert.equal(prompts.length,0);
+   assert.equal(d.querySelector('dialog'),null);
+   assert.equal(w.__cyaClientActivitiesV2.flags(w.store.clientes[0]).contrato,true);
+   assert.equal(w.syncVersions.clients.s1,'nueva-version');
+   assert.match(api.section(w.store.clientes[0]),/Contrato generado en CRM/);
+   assert.match(api.section(w.store.clientes[0]),/Revisión &lt;documento&gt;/);
+   const dossier={...c,id:'single-inline',contratoFirmado:false};
+   w.store.clientes.push(dossier);w.syncVersions.clients[dossier.id]='version-inline';w.syncBaseline.clients[dossier.id]={id:dossier.id};
+   shell.innerHTML=api.section(dossier);
+   const inline=shell.querySelector('[data-hc-inline]');
+   assert.equal(inline.querySelectorAll('input[type=checkbox]').length,1);
+   assert.equal(inline.querySelector('.cya-hc-simple-details').hidden,true);
+   inline.querySelector('[data-hc-source="manual"]').click();
+   assert.equal(inline.querySelector('.cya-hc-simple-details').hidden,false);
+   inline.querySelector('[type=submit]').click();
+   await new Promise(resolve=>w.setTimeout(resolve,0));
+   assert.equal(calls[2][1].p_items[0].source,'manual');assert.equal(calls[2][1].p_items[0].date,null);
+   assert.match(shell.textContent,/Contrato generado manualmente/);assert.match(shell.textContent,/No disponible/);
+   assert.equal(w.store.clientes.find(x=>x.id===dossier.id).contratoFirmado,false);
+   assert.equal(toasts.at(-1),'Contrato confirmado');
    api.clear();
+   w.__cyaClientActivitiesV2={statuses:()=>[{id:'contrato',state:'done'}]};
    w.sesionActiva={id:'op',rol:'admin'};await api.load();
    assert.equal(api.controls(),'','Ops admins must never see batch even with a stale flag');
    w.sesionActiva.rol='tech_admin';assert.match(api.controls(),/Ocultar herramienta/);
@@ -107,7 +141,7 @@ async function run(){
    assert.match(rows.textContent,/Marzo 2026 · día sin confirmar/);
    picker.value='unknown';picker.dispatchEvent(new w.Event('change'));
    assert.equal(desktop().length,1);assert.match(rows.textContent,/Sin solicitud/);assert.match(rows.textContent,/Sin solicitud registrada/);
-   assert.equal(calls.filter(([name])=>name==='crm_confirm_historical_contracts').length,1,'Opening, filtering and selecting alone never submits a batch');
+   assert.equal(calls.filter(([name])=>name==='crm_confirm_historical_contracts').length,2,'Opening, filtering and selecting alone never submits a batch');
    picker.value='2026-10';picker.dispatchEvent(new w.Event('change'));
    master.click();assert.equal(master.checked,true);assert.equal(master.indeterminate,false);
    desktop()[1].click();assert.equal(master.indeterminate,true);

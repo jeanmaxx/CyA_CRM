@@ -308,7 +308,7 @@ window.CA_TENANT_PUBLIC_BRAND=null;
 (function loadProfileVisualPolish(){
   if(document.querySelector('script[data-cya-profile-polish]'))return;
   const script=document.createElement('script');
-  script.src='/app-ui-profile-polish.js?v=20261207-cliente-igual-prospecto';
+  script.src='/app-ui-profile-polish.js?v=20261207-contrato-simple';
   script.async=false;
   script.dataset.cyaProfilePolish='1';
   document.head.appendChild(script);
