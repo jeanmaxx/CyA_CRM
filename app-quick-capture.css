@@ -40,3 +40,13 @@
  .cya-qc-prospect-basics{grid-template-columns:repeat(2,minmax(0,1fr))}
  .cya-qc-prospect-basics>.form-group:has([data-field=curp]){grid-column:1/-1}
 }
+.cya-qc-paste-input{position:relative;display:block;min-width:0}
+.cya-qc-curp-line .cya-qc-paste-input{flex:1 1 0}
+.cya-qc-paste-input .form-input{width:100%;padding-right:29px}
+.cya-qc-paste{position:absolute;right:2px;top:2px;bottom:2px;width:26px;display:grid;place-items:center;color:var(--text-secondary);background:transparent;border:0;border-radius:4px;cursor:pointer}
+.cya-qc-paste:hover,.cya-qc-paste:focus-visible{color:var(--accent-blue);background:var(--bg-hover)}
+.cya-qc-paste:focus-visible{outline:1px solid var(--accent-blue);outline-offset:-1px}
+@media(max-width:730px){
+ .cya-qc-prospect-basics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cya-qc-prospect-basics>.form-group:has([data-field=curp]){grid-column:1/-1}
+}

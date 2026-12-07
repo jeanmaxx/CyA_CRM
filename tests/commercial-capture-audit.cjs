@@ -215,6 +215,24 @@ async function run(){
    equal(saved.record_payload.asesorId,other);
    equal((await audit(saved.record_id))[0].actor_profile_id,admin);
   });
+  await db.exec(read('20261207040000_crm_manual_renapo_quick_capture.sql'));
+  await as(advisor,async()=>{
+   await deny(()=>batch(null,[sample(6,{renapoManualConfirmado:'true'})]),'22023');
+   await deny(()=>batch(null,[sample(6,{renapoManualConfirmado:true}),sample(7)]),'22023');
+   await deny(()=>batch(null,[sample(6,{telefono:'',renapoManualConfirmado:true})]),'22023');
+   await deny(()=>batch(other,[sample(6,{renapoManualConfirmado:true})]),'42501');
+   const [saved]=await batch(null,[sample(6,{nombre:'María Peña',renapoManualConfirmado:true,
+      fechaNombreVerificado:'2000-01-01',origenNombreVerificado:'RENAPO_AUTOMATICO',nombrePendienteValidacion:true})]);
+   equal(saved.record_payload.nombre,'María Peña');
+   equal(saved.record_payload.nombreVerificado,true);
+   equal(saved.record_payload.origenNombreVerificado,'RENAPO_MANUAL');
+   equal(saved.record_payload.nombrePendienteValidacion,false);
+   assert.notEqual(saved.record_payload.fechaNombreVerificado,'2000-01-01');
+   await deny(()=>batch(null,[sample(6,{nombre:'Otro Nombre',renapoManualConfirmado:true})]),'PT409');
+   const [normal]=await batch(null,[sample(7,{nombreVerificado:true,origenNombreVerificado:'RENAPO_MANUAL'})]);
+   equal(normal.record_payload.nombreVerificado,undefined);
+   equal(normal.record_payload.origenNombreVerificado,undefined);
+  });
   console.log(`PASS: actual transactional CRM save, unlinked owner, actor audit, rollback and role isolation (${proofs} checks)`);
  }finally{await db.close();}
 }
