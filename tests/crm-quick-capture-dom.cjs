@@ -24,6 +24,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 (async()=>{
  try{
   w.eval(fs.readFileSync('app-quick-capture.js','utf8'));
+  w.eval(fs.readFileSync('app-prospect-hybrid-v2.js','utf8'));
   for(const file of ['app-core-06.js','app-prospect-workflow.js']){
    const source=fs.readFileSync(file,'utf8');
    assert.match(source,/data-cya-open-quick onclick="window\.CyaQuickCapture\?\.enabled\(\)\?window\.CyaQuickCapture\.open\(\):openModalLead\(\)">\+ Nuevo prospecto/);
@@ -104,7 +105,39 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   w.navigator.clipboard.readText=async()=>{throw Error('Permission denied');};
   ctrl(second,'Pegar nombre de RENAPO').click();await tick();
   assert.equal(writes.length,1);assert.match(q('#cya-qc-status').textContent,/Ctrl\+V/);
-  q('#cya-qc-cancel').click();
+  function backdrop(x=30,y=30,startX=x,startY=y){
+   const popup=q('.cya-qc-dialog');
+   popup.getBoundingClientRect=()=>({left:100,right:600,top:100,bottom:480});
+   popup.dispatchEvent(new w.MouseEvent('pointerdown',{clientX:startX,clientY:startY,bubbles:true}));
+   popup.dispatchEvent(new w.MouseEvent('click',{clientX:x,clientY:y,bubbles:true}));
+  }
+  backdrop(30,30,130,150);
+  assert(!w.CyaProspectClosePrompt.isOpen(q('.cya-qc-dialog')),'Dragging out does not close');
+  backdrop(130,150);
+  assert(!w.CyaProspectClosePrompt.isOpen(q('.cya-qc-dialog')),'Clicks inside do not close');
+  backdrop();
+  const prompt=q('#cya-prospect-unsaved-dialog');
+  assert.equal(prompt.parentElement,q('.cya-qc-dialog'),'Same confirmation is mounted over capture');
+  assert.equal(prompt.hidden,false);
+  assert(q('#cya-qc-form').inert);
+  prompt.querySelector('[data-unsaved-stay]').click();
+  assert(prompt.hidden);assert.equal(second.querySelector('[data-field=nombre]').value,'Nombre por terminar');
+  assert(!q('#cya-qc-form').inert);
+  backdrop();prompt.querySelector('[data-unsaved-save]').click();await tick();
+  assert(q('.cya-qc-dialog').open,'Invalid draft stays open');
+  assert.equal(writes.length,1);
+  assert.match(second.textContent,/Revisa la CURP/);
+  set(second,'curp','XEXX010101MNERXX08');set(second,'telefono','4420000102');
+  backdrop();prompt.querySelector('[data-unsaved-save]').click();await tick();
+  assert(!q('.cya-qc-dialog'));assert.equal(writes.length,2);
+  assert(!Object.hasOwn(writes[1].params.p_rows[0],'renapoManualConfirmado'));
+  await w.CyaQuickCapture.open();backdrop();
+  assert(!q('.cya-qc-dialog'),'Clean capture closes without prompt');
+  assert(prompt.hidden);
+  await w.CyaQuickCapture.open();
+  set(q('.cya-qc-row'),'nombre','Sin guardar');backdrop();
+  prompt.querySelector('[data-unsaved-discard]').click();await tick();
+  assert(!q('.cya-qc-dialog'));assert.equal(writes.length,2);
   const panel=q('#tab-datos-extra'),parent=panel.parentNode;
   const group=d.createElement('div');group.className='form-group';group.innerHTML='<input id="fc-afore" value="Coppel">';parent.append(group);
   const ids=['fc-curp','fc-nombre','fc-telefono','fc-nss','fc-ciudad','fc-domicilio','fc-afore','fc-banco','fc-colaborador','fc-honorarios'];

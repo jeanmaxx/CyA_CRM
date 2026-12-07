@@ -11,7 +11,7 @@ const token=()=>actor()?.id;
 const keys={curp:['CURP',18],nombre:['Nombre completo',140],telefono:['Teléfono',20],
  nss:['NSS',11],ciudad:['Ciudad',100],domicilio:['Domicilio',220],afore:['AFORE',65],banco:['Banco',65]};
 const curpShape=/^[A-Z][AEIOUX][A-Z]{2}\d{6}[HM][A-Z]{5}[A-Z0-9]\d$/;
-let dlg=null, saving=false, readingClipboard=false, advisor=null, collaborator=null, entries=null, status=null, counter=0, list=[];
+let dlg=null, saving=false, readingClipboard=false, advisor=null, collaborator=null, entries=null, status=null, counter=0, list=[], assignmentBaseline=[];
 const option=(v,k)=>new w.Option(v,k);
 const pick=(target,items,chosen)=>{target.replaceChildren(...items.map(([k,v])=>option(v,k)));if(items.some(([k])=>k===chosen))target.value=chosen;};
 function teams(){
@@ -189,7 +189,7 @@ function removeSavedRow(card){
  el('cya-qc-add').disabled=entries.children.length>=50;
  return (next||entries.firstElementChild).querySelector('[data-field=curp]');
 }
-async function commit(prepared,only=null){
+async function commit(prepared,only=null,onClosed=null){
  const owner=token(),org=CA_ORG_ID,panel=dlg,saveBtn=el('cya-qc-save'), controls=el('cya-qc-fieldset');
  let focusInput=null;
  controls.disabled=true;saving=true;saveBtn.disabled=true;feedback('Guardando…','neutral');
@@ -209,13 +209,14 @@ async function commit(prepared,only=null){
   }
   const updated=accept(result.data),n=result.data.length;
   if(only){
-   focusInput=removeSavedRow(only);
+   focusInput=removeSavedRow(only);assignmentBaseline=[advisor.value,collaborator.value];
    const verified=result.data[0].record_payload.nombreVerificado===true&&result.data[0].record_payload.origenNombreVerificado==='RENAPO_MANUAL';
    feedback(verified?'Prospecto guardado en Nueva consulta. Nombre verificado por ti en RENAPO.':'Prospecto guardado en Nueva consulta, pero el servidor no confirmó la marca de RENAPO.',verified?'success':'warn');
   }else{
    dlg.close();showToast(n===1?'Prospecto guardado en Nueva consulta':n+' prospectos guardados en Nueva consulta','success');
   }
   if(updated)renderPage('leads');
+  if(!only)onClosed?.();
  }catch{
   if(dlg===panel&&owner===token())status.textContent='No se confirmó el guardado. Se conserva la captura. Revisa el CRM antes de reintentar.';
  }finally{
@@ -223,10 +224,38 @@ async function commit(prepared,only=null){
   focusInput?.focus();
  }
 }
-function closeAsk(){
- if(saving||readingClipboard)return false;
- return ![...entries.querySelectorAll('[data-field]')].some(f=>f.value.trim())||
-  w.confirm('¿Cerrar sin guardar la captura?');
+function hasChanges(){
+ return advisor.value!==assignmentBaseline[0]||collaborator.value!==assignmentBaseline[1]||
+  [...entries.querySelectorAll('[data-field],[data-colab]')].some(f=>f.value.trim());
+}
+function requestClose(panel,onClosed=null){
+ if(saving||readingClipboard||!panel.open||dlg!==panel)return;
+ if(w.CyaProspectClosePrompt?.isOpen(panel))return;
+ const close=()=>{panel.close();onClosed?.();};
+ if(!hasChanges()){close();return;}
+ const previous=d.activeElement;
+ if(!w.CyaProspectClosePrompt?.open({
+  host:panel,
+  stay:()=>{if(previous?.isConnected&&panel.contains(previous))previous.focus();else entries.querySelector('input')?.focus();},
+  discard:close,
+  save:()=>{const prepared=drafts();if(prepared)void commit(prepared,null,onClosed);}
+ })){
+  feedback('Los cambios siguen aquí. Usa Guardar o vuelve a intentar cerrar.');
+ }
+}
+function bindOutsideClose(panel){
+ const outside=event=>{
+  if(event.target!==panel)return false;
+  const rect=panel.getBoundingClientRect();
+  return event.clientX<rect.left||event.clientX>=rect.right||event.clientY<rect.top||event.clientY>=rect.bottom;
+ };
+ let pressedOutside=false;
+ panel.addEventListener('pointerdown',event=>{pressedOutside=outside(event);});
+ panel.addEventListener('pointercancel',()=>{pressedOutside=false;});
+ panel.addEventListener('click',event=>{
+  const close=pressedOutside&&outside(event);pressedOutside=false;
+  if(close)requestClose(panel);
+ });
 }
 async function open(){
  if(!enabled()||dlg)return;
@@ -243,15 +272,17 @@ async function open(){
   advisor.disabled=true;
   advisor.closest('label').querySelector('small').textContent='Tus prospectos se guardan en tu cartera.';
  }
+ assignmentBaseline=[advisor.value,collaborator.value];
  advisor.addEventListener('change',()=>populate(true));
  el('cya-qc-add').onclick=()=>row().querySelector('input')?.focus();
  el('cya-qc-form').onsubmit=save;
- for(const id of ['cya-qc-close','cya-qc-cancel'])el(id).onclick=()=>{if(closeAsk())panel.close();};
- el('cya-qc-full').onclick=()=>{if(!closeAsk())return;panel.close();w.openModalLead?.();};
- panel.addEventListener('cancel',e=>{if(!closeAsk())e.preventDefault();});
+ for(const id of ['cya-qc-close','cya-qc-cancel'])el(id).onclick=()=>requestClose(panel);
+ el('cya-qc-full').onclick=()=>requestClose(panel,()=>w.openModalLead?.());
+ bindOutsideClose(panel);
+ panel.addEventListener('cancel',e=>{e.preventDefault();if(!w.CyaProspectClosePrompt?.stay(panel))requestClose(panel);});
  const finishCurpMount=()=>mountCurpActions(panel);
  w.addEventListener('cya-prospect-curp-actions-ready',finishCurpMount,{once:true});
- panel.addEventListener('close',()=>{w.removeEventListener('cya-prospect-curp-actions-ready',finishCurpMount);panel.remove();if(dlg===panel)dlg=null;if(!el('modal-lead')?.classList.contains('open'))d.querySelector('[data-cya-open-quick]')?.focus();},{once:true});
+ panel.addEventListener('close',()=>{w.CyaProspectClosePrompt?.stay(panel);w.removeEventListener('cya-prospect-curp-actions-ready',finishCurpMount);panel.remove();if(dlg===panel)dlg=null;if(!el('modal-lead')?.classList.contains('open'))d.querySelector('[data-cya-open-quick]')?.focus();},{once:true});
  row();panel.showModal();entries.querySelector('input')?.focus();
  if(!administrative()){el('cya-qc-save').disabled=false;return;}
  try{
@@ -261,9 +292,10 @@ async function open(){
   if(res.error||!Array.isArray(res.data)||res.count!==res.data.length)throw Error();
   list=res.data.map(a=>({id:a.id,profileId:a.profile_id,name:a.full_name}));
   pick(advisor,[['','Selecciona un asesor'],...list.map(a=>[a.id,a.name])],'');
+  assignmentBaseline=[advisor.value,collaborator.value];
   el('cya-qc-save').disabled=!list.length;
   if(!list.length)status.textContent='No hay asesores activos disponibles.';
- }catch{if(panel===dlg){pick(advisor,[['','Directorio no disponible']],'');status.textContent='No se pudo consultar el directorio. Cierra y vuelve a abrir la captura.';}}
+ }catch{if(panel===dlg){pick(advisor,[['','Directorio no disponible']],'');assignmentBaseline=[advisor.value,collaborator.value];status.textContent='No se pudo consultar el directorio. Cierra y vuelve a abrir la captura.';}}
 }
 w.CyaQuickCapture={enabled,open};
 })(window);
