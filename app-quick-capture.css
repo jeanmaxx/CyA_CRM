@@ -28,3 +28,15 @@
 @media(max-width:580px){.cya-qc-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.cya-qc-fields>label:has([data-field=curp]),.cya-qc-fields>label:has([data-field=domicilio]){grid-column:1/-1}.cya-qc-dialog .modal-body{padding:10px}}
 
 @media(max-width:580px){.cya-qc-client-basics>.form-group:has(#fc-curp){grid-column:1/-1}}
+
+.cya-qc-prospect-basics{grid-template-columns:minmax(0,1.65fr) minmax(0,1.30fr) minmax(0,.9fr)}
+.cya-qc-curp-line{display:flex;align-items:stretch;gap:4px;min-width:0}
+.cya-qc-curp-line .form-input{min-width:0;flex:1 1 0;width:0;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;padding-inline:6px}
+.cya-qc-curp-line .cya-curp-actions{display:flex;flex:none;align-items:stretch;gap:4px;margin:0;flex-wrap:nowrap}
+.cya-qc-curp-line .cya-curp-actions .btn{display:flex;align-items:center;justify-content:center;width:auto;padding:4px 7px;white-space:nowrap;font-size:10px}
+.cya-qc-curp-line .cya-curp-actions .cya-curp-copy-icon{width:30px;padding:0}
+#cya-qc-status[data-kind="warn"]{color:var(--danger,#d85e59)}
+@media(max-width:680px){
+ .cya-qc-prospect-basics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cya-qc-prospect-basics>.form-group:has([data-field=curp]){grid-column:1/-1}
+}

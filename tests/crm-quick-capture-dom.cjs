@@ -43,6 +43,30 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(q('#cya-qc-save').textContent,'Guardar');
   change(q('#cya-qc-advisor'),id);change(q('#cya-qc-collab'),'col1');q('#cya-qc-add').click();
   const [a,b]=d.querySelectorAll('.cya-qc-row');
+  const copied=[],opened=[];
+  Object.defineProperty(w.navigator,'clipboard',{configurable:true,value:{async writeText(text){copied.push(text);}}});
+  w.open=(url,target)=>{opened.push([url,target]);return {};};
+  const legacy=q('#lead-curp');legacy.value='LEGACY-NOT-SELECTED';
+  assert(!a.querySelector('.cya-curp-actions'),'Controls wait for the existing module');
+  w.eval(fs.readFileSync('app-curp-client-eligibility.js','utf8'));
+  assert(q('#lead-curp-actions .cya-curp-copy-icon'),'Original editor still gets the same controls');
+  assert.equal(d.querySelectorAll('.cya-qc-curp-line .cya-curp-actions').length,2,'Late-loaded utility attaches once per row');
+  const ctrl=(row,label)=>row.querySelector('[aria-label="'+label+'"]');
+  set(a,'curp','XAXX010101HNERXX09');set(b,'curp','XEXX010101MNERXX08');
+  ctrl(a,'Copiar CURP').click();await tick();
+  assert.deepEqual(copied,['XAXX010101HNERXX09']);
+  ctrl(b,'Verificar CURP en RENAPO').click();await tick();
+  assert.deepEqual(copied,['XAXX010101HNERXX09','XEXX010101MNERXX08']);
+  assert.deepEqual(opened,[['https://www.gob.mx/curp/','_blank']]);
+  assert.match(q('#cya-qc-status').textContent,/Pégala en RENAPO/);
+  assert.equal(legacy.value,'LEGACY-NOT-SELECTED');assert.equal(writes.length,0);
+  w.navigator.clipboard.writeText=async()=>{throw new Error('unavailable');};
+  d.execCommand=command=>{assert.equal(command,'copy');
+   assert.equal(q('dialog[open] textarea').value,'XAXX010101HNERXX09');return true;};
+  ctrl(a,'Copiar CURP').click();await tick();assert.match(q('#cya-qc-status').textContent,/portapapeles/);
+  set(b,'curp','');ctrl(b,'Verificar CURP en RENAPO').click();await tick();
+  assert.equal(opened.length,1);assert.match(q('#cya-qc-status').textContent,/Captura una CURP/);
+
   for(const r of [a,b]){set(r,'curp','XAXX010101HNERXX09');set(r,'nombre','Persona ficticia');set(r,'telefono','+52 442 000 0101');}
   q('#cya-qc-save').click();await tick();assert.equal(writes.length,0);assert.match(b.textContent,/CURP repetida/);
   set(b,'curp','XEXX010101MNERXX08');set(b,'afore','Coppel');change(b.querySelector('[data-colab]'),'__none');
@@ -64,5 +88,5 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   for(const id of ids)assert.equal(q('#'+id).closest('.form-group').parentNode,homes.get(id));
   assert(!q('#tab-contacto details.cya-qc-client-extra'));assert.equal(q('#fc-afore').value,'Coppel');
   console.log('PASS quick capture: admin scope, duplicate and error recovery, direct save, CRM sync baseline and open client details.');
- }finally{w.close();}
+ }finally{await tick();w.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
