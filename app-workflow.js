@@ -94,7 +94,7 @@ function prepararFechasCliente(c){
   if(cita) cita.insertAdjacentHTML('beforebegin',html);else el.insertAdjacentHTML('beforeend',html);
 }
 const originalNewClient=openModalCliente;
-openModalCliente=function(id){originalNewClient(id);prepararFechasCliente(null);};
+openModalCliente=function(id){originalNewClient(id);prepararFechasCliente(null);if(!id)window.CyaClientCaptureDetails?.open();};
 const originalEditClient=editCliente;
 editCliente=function(id){originalEditClient(id);prepararFechasCliente(store.clientes.find(c=>c.id===id));};
 function prepararFechasProspecto(l){

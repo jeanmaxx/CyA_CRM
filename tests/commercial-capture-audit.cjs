@@ -166,6 +166,35 @@ async function run(){
    await reassign('leads',lead.id,noLogin.id,null,lead.updated_at);
    equal((await fetchRow('leads',lead.id)).commercial_advisor_id,noLogin.id);
   });
+  await db.exec("create function public.current_module_allowed(text) returns boolean language sql stable as $f$ select current_setting('quick_test.modules',true) is distinct from 'off' and $1='prospects' $f$;");
+  await db.exec(read('20261207020000_crm_quick_capture_leads.sql'));
+  const batch=(directory,items)=>rows('select * from public.crm_quick_capture_leads($1,$2::jsonb)',[directory,JSON.stringify(items)]);
+  const sample=(n,over={})=>({curp:'XAXX01010'+n+'HNERXX09',nombre:'Persona Ficticia '+n,telefono:'442000010'+n,...over});
+  await as(advisor,()=>deny(()=>batch(advisor,[sample(1)]),'42501'));
+  await as(foreign,()=>deny(()=>batch(advisor,[sample(1)]),'42501'));
+  await as(null,()=>deny(()=>batch(advisor,[sample(1)]),'42501'),'anon');
+  await as(admin,async()=>{
+   await deny(()=>batch(foreignDirectory.id,[sample(1)]),'22023');
+   await deny(()=>batch(advisor,Array.from({length:51},()=>sample(1))),'22023');
+   await deny(()=>batch(advisor,[sample(1),sample(2,{colaboradorId:'col-other'})]),'22023');
+   equal(await rows("select id from public.leads where curp in ('XAXX010101HNERXX09','XAXX010102HNERXX09')"),[],'Rollback even after first insert');
+   await deny(()=>batch(advisor,[sample(1),sample(1)]),'PT409');
+   await rows("insert into public.clients(organization_id,id,name,curp,stage) values($1,'old-curp','Ficticio','XAXX010105HNERXX09','inicio')",[A]);
+   await deny(()=>batch(advisor,[sample(5)]),'PT409');
+   const inserted=await batch(advisor,[sample(1,{colaboradorId:'col-advisor',afore:'Coppel',banco:'BANORTE',nss:'00000001001'}),
+      sample(2,{ciudad:'Querétaro',domicilio:'Av. Ficticia 10',estado:'aprobado',asesorId:other})]);
+   equal(inserted.length,2);
+   equal(inserted.map(r=>r.record_payload.asesorId),[advisor,advisor]);
+   equal(inserted.map(r=>r.record_payload.estado),['reconsulta','reconsulta']);
+   equal(inserted.map(r=>r.record_payload.colaboradorId),['col-advisor',null]);
+   equal(inserted[0].record_payload.afore,'Coppel');
+   equal(inserted[1].record_payload.domicilio,'Av. Ficticia 10');
+   equal((await audit(inserted[0].record_id))[0].actor_profile_id,admin);
+   await deny(()=>batch(advisor,[sample(1)]),'PT409');
+   await rows("select set_config('quick_test.modules','off',false)");
+   await deny(()=>batch(advisor,[sample(3)]),'42501');
+   await rows("select set_config('quick_test.modules','on',false)");
+  });
   console.log(`PASS: actual transactional CRM save, unlinked owner, actor audit, rollback and role isolation (${proofs} checks)`);
  }finally{await db.close();}
 }

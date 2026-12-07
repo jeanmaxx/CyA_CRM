@@ -296,6 +296,7 @@ function pTab(id, el){
 
 // ---- MODAL CLIENTE ----
 function openModalCliente(origenLeadId=null){
+  window.CyaClientCaptureDetails?.reset();
   leadConversionPendienteId=origenLeadId||null;
   editingId=null;
   extraDocsModal=[];
@@ -314,6 +315,7 @@ function openModalCliente(origenLeadId=null){
 }
 
 function editCliente(id){
+  window.CyaClientCaptureDetails?.reset();
   const c=store.clientes.find(x=>x.id===id);
   if(!c) return;
   leadConversionPendienteId=null;
