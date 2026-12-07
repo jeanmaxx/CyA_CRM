@@ -2,7 +2,7 @@
 (function loadCollaboratorDraftRecovery(){
   if(document.querySelector('script[data-cya-sync-recovery]'))return;
   const script=document.createElement('script');
-  script.src='/app-sync-recovery.js?v=20261207-cierre-captura';
+  script.src='/app-sync-recovery.js?v=20261207-meta-cliente-compacto';
   script.async=false;
   script.dataset.cyaSyncRecovery='1';
   document.head.appendChild(script);

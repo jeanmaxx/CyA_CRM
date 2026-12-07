@@ -185,7 +185,8 @@
     line=document.createElement('div');line.id='cya-hybrid-curp-line';
     input.insertAdjacentElement('beforebegin',line);
    }
-   if(input.parentElement!==line)line.appendChild(input);
+   const field=input.closest('.cya-meta-paste-input')||input;
+   if(field.parentElement!==line)line.appendChild(field);
    if(actions.parentElement!==line)line.appendChild(actions);
    const renapo=[...actions.querySelectorAll('button')].find(btn=>/renapo/i.test(btn.textContent||''));
    if(renapo){
@@ -538,6 +539,12 @@
   captureSnapshot();
   lastLeadKey=savedId||lastLeadKey;
   showSelected();
+ });
+ document.addEventListener('cya:prospect-name-verified',event=>{
+  if(!modal()?.classList.contains('open')||!initialFields||String(event.detail?.id)!==String(currentLead()?.id))return;
+  if($('lead-nombre')?.value!==event.detail.value)return;
+  initialFields['lead-nombre']=event.detail.value;
+  dirty=hasUnsavedChanges();showSelected();
  });
  document.addEventListener('cya:prospect-stage-saved',event=>{
   if(!modal()?.classList.contains('open'))return;
