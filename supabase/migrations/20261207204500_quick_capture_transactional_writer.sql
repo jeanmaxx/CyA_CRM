@@ -1,9 +1,7 @@
 -- Keep quick captures on the CRM transactional save path, including RENAPO.
 create or replace function public.crm_quick_capture_leads(p_advisor uuid, p_rows jsonb)
 returns table(record_id text, record_payload jsonb, record_updated_at timestamptz)
-language plpgsql security definer set search_path=''
--- Keep the canonical writer's transaction context local to this RPC.
-set crm.transactional_save='' as $fn$
+language plpgsql security definer set search_path='' as $fn$
 declare
   org uuid := public.current_org_id();
   actor_id uuid := auth.uid();
@@ -22,6 +20,7 @@ declare
   receipt jsonb;
   created_ids text[] := '{}';
   lead_payload jsonb;
+  previous_context text;
 begin
   if actor_id is null or org is null
     or not coalesce(actor_role in ('admin','tech_admin','advisor'),false)
@@ -105,7 +104,9 @@ begin
 
   -- Use the same transactional writer as the complete form. The live table
   -- rejects direct inserts; its guards, audit and notification triggers stay enabled.
+  previous_context := current_setting('crm.transactional_save',true);
   receipt := public.crm_save_changes(operations);
+  perform set_config('crm.transactional_save',coalesce(previous_context,''),true);
   if jsonb_array_length(receipt) is distinct from row_idx then
     raise exception 'No se confirmó la captura completa.' using errcode='55000';
   end if;
