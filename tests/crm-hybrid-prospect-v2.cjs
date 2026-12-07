@@ -6,7 +6,7 @@ const curp=fs.readFileSync('app-curp-client-eligibility.js','utf8');
 const html=fs.readFileSync('app/index.html','utf8');
 const loader=fs.readFileSync('app-prospect-manual-fields-fix.js','utf8');
 assert.match(html,/app-prospect-hybrid-v2\.css\?v=20261206-desglose-aforemovil/);
-assert.match(loader,/app-prospect-hybrid-v2\.js\?v=20261207-meta-cliente-compacto/);
+assert.match(loader,/app-prospect-hybrid-v2\.js\?v=20261207-cliente-igual-prospecto/);
 assert.match(styles,/cya-hybrid-lead-cards/);
 assert.ok(!meta.includes('cya-copy-review-request'));
 assert.ok(!meta.includes('cya-open-whatsapp-review'));

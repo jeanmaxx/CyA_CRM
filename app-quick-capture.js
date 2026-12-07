@@ -95,12 +95,12 @@ function parsePaste(k,text){
  }
  return {ok:true,value:name};
 }
-function pasteControl(input,{kind=input.dataset.field,onPaste=()=>pasteField(input)}={}){
+function pasteControl(input,{kind=input.dataset.field,onPaste=()=>pasteField(input),plainName=false}={}){
  const curp=kind==='curp';
  const wrap=d.createElement('span');wrap.className='cya-qc-paste-input';
  const button=d.createElement('button');button.type='button';button.className='cya-qc-paste';
- button.setAttribute('aria-label',curp?'Pegar CURP':'Pegar nombre de RENAPO');
- button.title=curp?'Pegar CURP':'Pegar nombre de RENAPO y guardar este prospecto como verificado por ti';
+ button.setAttribute('aria-label',curp?'Pegar CURP':plainName?'Pegar nombre':'Pegar nombre de RENAPO');
+ button.title=curp?'Pegar CURP':plainName?'Pegar nombre':'Pegar nombre de RENAPO y guardar este prospecto como verificado por ti';
  button.innerHTML='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H5v16h14V5h-3M8 12h8m-8 4h6"/></svg>';
  button.onclick=()=>void onPaste();wrap.append(input,button);return wrap;
 }
@@ -313,9 +313,20 @@ w.CyaQuickCapture={enabled,open};
 (function(w){
  'use strict';
  const d=w.document, by=id=>d.getElementById(id);
- let card=null, moved=[], rows=[], fullButton=null;
- function reset(){
+ let card=null,moved=[],rows=[],fullButton=null,baseline=null,hooks=[],closeSaving=false,pasting=false;
+ const overlay=()=>by('modal-cliente');
+ function clearGuard(){
+  const host=overlay();if(host)w.CyaProspectClosePrompt?.stay(host);
+  baseline=null;hooks.splice(0).forEach(stop=>stop());
+ }
+ function reset(keepGuard=false){
+  if(!keepGuard)clearGuard();
   if(!card)return;
+  for(const wrap of card.querySelectorAll('.cya-client-paste-input')){
+   const input=wrap.querySelector('input');if(!input)continue;
+   const line=wrap.closest('.cya-qc-curp-line');
+   (line||wrap).replaceWith(input);
+  }
   for(const {field,home} of moved){
    if(home.parentNode&&field.isConnected)home.replaceWith(field);
    else home.remove();
@@ -323,7 +334,7 @@ w.CyaQuickCapture={enabled,open};
   for(const row of rows)row.classList.remove('cya-qc-empty-row');
   card.remove();card=null;moved=[];rows=[];
   fullButton?.remove();fullButton=null;
-  by('modal-cliente')?.classList.remove('cya-qc-new-client');
+  overlay()?.classList.remove('cya-qc-new-client');
  }
  function move(field,target){
   if(!field?.parentElement)return;
@@ -335,42 +346,146 @@ w.CyaQuickCapture={enabled,open};
   }
   moved.push({field,home});
  }
+ function snapshot(host){
+  const values=new Map();
+  for(const node of host.querySelectorAll('input[id],select[id],textarea[id]')){
+   if(node.disabled||node.readOnly)continue;
+   values.set(node.id,node.type==='checkbox'||node.type==='radio'?node.checked:node.value);
+  }
+  values.set('$docs',[...host.querySelectorAll('.doc-check.checked[data-doc]')].map(el=>el.dataset.doc).sort().join('|'));
+  values.set('$extra',typeof extraDocsModal!=='undefined'?JSON.stringify(extraDocsModal):'');
+  return values;
+ }
+ function bindClose(host){
+  baseline=snapshot(host);
+  const lateFields=new Set();
+  const active=()=>Boolean(baseline&&host.classList.contains('open'));
+  const dirty=()=>[...snapshot(host)].some(([key,value])=>baseline.has(key)?baseline.get(key)!==value:lateFields.has(key)&&Boolean(value));
+  const mark=e=>{if(active()&&e.target?.id&&!baseline.has(e.target.id))lateFields.add(e.target.id);};
+  function close(){
+   if(typeof clienteFormDirty!=='undefined')clienteFormDirty=false;
+   if(typeof w.closeModal==='function')w.closeModal('modal-cliente');else host.classList.remove('open');
+   reset();
+  }
+  function request(){
+   if(!active()||closeSaving||pasting||w.CyaProspectClosePrompt?.isOpen(host))return;
+   if(!dirty()){close();return;}
+   const previous=d.activeElement;
+   const prompt=w.CyaProspectClosePrompt?.open({
+    host,inertSelector:':scope > .client-edit-modal',
+    stay:()=>{if(previous?.isConnected&&host.contains(previous))previous.focus();},
+    discard:close,
+    save:async()=>{
+     if(closeSaving||!active())return;
+     closeSaving=true;
+     try{
+      const fn=w.cyaGuardarClienteYContinuar||w.guardarCliente;
+      await fn?.();
+      if(!host.classList.contains('open'))reset();
+     }catch{
+      if(typeof w.showToast==='function')w.showToast('No se pudo guardar. El formulario sigue abierto.','warn');
+     }finally{closeSaving=false;}
+    }
+   });
+   if(!prompt&&typeof w.showToast==='function')w.showToast('Tus cambios siguen aquí. Vuelve a intentar cerrar o pulsa Guardar.','warn');
+  }
+  let downOnBackdrop=false;
+  const down=e=>{downOnBackdrop=e.target===host;};
+  const cancelPointer=()=>{downOnBackdrop=false;};
+  const click=e=>{
+   if(!active())return;
+   const outside=downOnBackdrop&&e.target===host;
+   downOnBackdrop=false;
+   const closeButton=e.target?.closest?.('.client-edit-modal .modal-header button[onclick*="closeModal"],.client-edit-modal .modal-footer button[onclick*="closeModal"]');
+   if(!outside&&!closeButton)return;
+   e.preventDefault();e.stopImmediatePropagation();request();
+  };
+  const key=e=>{
+   if(e.key!=='Escape'||!active()||!host.contains(d.activeElement))return;
+   e.preventDefault();e.stopImmediatePropagation();
+   if(!w.CyaProspectClosePrompt?.stay(host))request();
+  };
+  for(const [node,type,fn,capture] of [[host,'pointerdown',down,true],[host,'pointercancel',cancelPointer,true],[host,'click',click,true],[host,'input',mark,true],[host,'change',mark,true],[d,'keydown',key,true]]){
+   node.addEventListener(type,fn,capture);hooks.push(()=>node.removeEventListener(type,fn,capture));
+  }
+  const observer=new MutationObserver(()=>{
+   if(!host.classList.contains('open'))reset();
+  });
+  observer.observe(host,{attributes:true,attributeFilter:['class']});hooks.push(()=>observer.disconnect());
+ }
+ async function pasteClient(input,kind){
+  if(pasting||closeSaving||!input.isConnected)return;
+  const session=card,previous=input.value;
+  const valid=()=>Boolean(session&&session===card&&input.isConnected&&overlay()?.classList.contains('open')&&input.value===previous);
+  pasting=true;
+  try{
+   const text=await w.navigator.clipboard.readText();
+   if(!valid())return;
+   const parsed=w.CyaCapturePaste.parse(kind,text);
+   if(!parsed.ok){w.showToast?.(parsed.message,'warn');return;}
+   input.value=parsed.value;input.dispatchEvent(new w.Event('input',{bubbles:true}));input.focus();
+  }catch{
+   if(valid()){w.showToast?.('No se pudo leer el portapapeles. Usa Ctrl+V o el menú del teléfono.','warn');input.focus();input.select();}
+  }finally{pasting=false;}
+ }
+ function installIdentityTools(container){
+  const put=()=>{
+   if(!container.isConnected)return;
+   for(const [id,kind] of [['fc-curp','curp'],['fc-nombre','nombre']]){
+    const input=by(id);if(!input||!container.contains(input))continue;
+    let wrap=input.closest('.cya-client-paste-input');
+    if(!wrap){
+     const anchor=d.createComment('client paste input');input.before(anchor);
+     wrap=w.CyaCapturePaste.wrap(input,{kind,plainName:true,onPaste:()=>pasteClient(input,kind)});
+     wrap.classList.add('cya-client-paste-input');anchor.replaceWith(wrap);
+     if(kind==='curp'){
+      const line=d.createElement('span');line.className='cya-qc-curp-line';wrap.before(line);line.append(wrap);
+     }
+    }
+    if(kind==='curp'&&w.CyaProspectCurpActions&&!wrap.parentElement.querySelector('.cya-curp-actions')){
+      wrap.parentElement.append(w.CyaProspectCurpActions.createActions(input,{compact:true}));
+    }
+   }
+  };
+  put();
+  w.addEventListener('cya-prospect-curp-actions-ready',put,{once:true});hooks.push(()=>w.removeEventListener('cya-prospect-curp-actions-ready',put));
+ }
  function open(){
   reset();
   if(!w.CyaCommercialDirectory?.enabled())return;
   const contact=by('tab-contacto'), first=by('fc-telefono')?.closest('.form-row');
   if(!contact||!first)return;
-  card=d.createElement('section');card.className='cya-qc-client-card';
-  const basics=d.createElement('div'), assignment=d.createElement('div'), extras=d.createElement('details'), service=d.createElement('div');
-  service.className='cya-qc-client-service';
-  basics.className='cya-qc-fields cya-qc-client-basics';assignment.className='cya-qc-assignment';
+  card=d.createElement('section');card.className='cya-qc-row cya-qc-client-card';
+  const basics=d.createElement('div'), assignment=d.createElement('div'), extras=d.createElement('details');
+  basics.className='cya-qc-fields cya-qc-prospect-basics cya-qc-client-basics';assignment.className='cya-qc-assignment cya-qc-client-assignment';
   extras.className='optional-data cya-qc-client-extra';extras.open=true;
-  const summary=Object.assign(d.createElement('summary'),{textContent:'− Datos adicionales'});
+  const summary=Object.assign(d.createElement('summary'),{textContent:'− Datos'});
   const extraFields=Object.assign(d.createElement('div'),{className:'cya-qc-fields cya-qc-client-extra-fields'});
   extras.append(summary,extraFields);
-  extras.addEventListener('toggle',()=>{summary.textContent=(extras.open?'−':'+')+' Datos adicionales';});
-  card.append(basics,assignment,service,extras);first.before(card);
+  extras.addEventListener('toggle',()=>{summary.textContent=(extras.open?'−':'+')+' Datos';});
+  card.append(basics,assignment,extras);first.before(card);
   for(const id of ['fc-curp','fc-nombre','fc-telefono'])move(by(id)?.closest('.form-group'),basics);
-  const host=by('commercial-client-assignment');
-  if(host&&by('fc-asesor'))move(host,assignment);
+  const directory=by('commercial-client-assignment');
+  if(directory&&by('fc-asesor'))move(directory,assignment);
   else{
    const label=d.createElement('label');label.className='form-group';
-   label.innerHTML='<span class="form-label">Asesor</span><input class="form-input" readonly>';
-   label.querySelector('input').value=(typeof sesionActiva!=='undefined'&&sesionActiva?.nombre)||'Mi cuenta';
+   label.innerHTML='<span class="form-label">Asesor</span><select class="form-select" disabled></select>';
+   label.querySelector('select').append(new w.Option((typeof sesionActiva!=='undefined'&&sesionActiva?.nombre)||'Mi cuenta'));
    assignment.append(label);
-   if(host)move(host,card.appendChild(Object.assign(d.createElement('div'),{hidden:true})));
+   if(directory)move(directory,card.appendChild(Object.assign(d.createElement('div'),{hidden:true})));
   }
   move(by('fc-colaborador')?.closest('.form-group'),assignment);
-  move(by('fc-servicio')?.closest('.form-group'),service);
+  move(by('fc-servicio')?.closest('.form-group'),assignment);
   for(const id of ['fc-nss','fc-ciudad','fc-domicilio','fc-afore','fc-banco','bbva-level-wrap'])
    move(by(id)?.closest('.form-group'),extraFields);
-  const overlay=by('modal-cliente'),footer=overlay?.querySelector('.modal-footer');
+  const host=overlay(),footer=host?.querySelector('.modal-footer');
   if(footer){
    fullButton=Object.assign(d.createElement('button'),{type:'button',className:'btn cya-qc-full',textContent:'Formulario completo'});
-   fullButton.onclick=()=>{reset();by('modal-tabs')?.querySelector('.active')?.focus?.();};
+   fullButton.onclick=()=>{reset(true);by('modal-tabs')?.querySelector('.active')?.focus?.();};
    footer.prepend(fullButton);
   }
-  overlay?.classList.add('cya-qc-new-client');
+  host?.classList.add('cya-qc-new-client');
+  if(host){bindClose(host);installIdentityTools(basics);}
  }
  w.CyaClientCaptureDetails={open,reset};
 })(window);

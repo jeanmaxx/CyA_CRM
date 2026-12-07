@@ -74,18 +74,19 @@
  function endQuickClosePrompt(popup){
   const context=quickCloseContext;if(!context)return null;
   quickCloseContext=null;popup.hidden=true;
-  context.host.querySelectorAll(':scope > form,:scope > .modal-header').forEach(node=>{node.inert=false;});
+  for(const [node,wasInert] of context.inertNodes||[])node.inert=wasInert;
   document.body.appendChild(popup);
   return context;
  }
  window.CyaProspectClosePrompt={
   isOpen:host=>quickCloseContext?.host===host,
   open(context){
-   if(!context?.host?.open||quickCloseContext)return false;
+   if(!(context?.host?.open||context?.host?.classList.contains('open'))||quickCloseContext)return false;
    const popup=ensureClosePrompt();
    if(!popup.hidden)return false;
    quickCloseContext=context;context.host.appendChild(popup);
-   context.host.querySelectorAll(':scope > form,:scope > .modal-header').forEach(node=>{node.inert=true;});
+   context.inertNodes=[...(context.host.querySelectorAll(context.inertSelector||':scope > form,:scope > .modal-header'))].map(node=>[node,Boolean(node.inert)]);
+   for(const [node] of context.inertNodes)node.inert=true;
    popup.hidden=false;popup.querySelector('[data-unsaved-save]')?.focus();return true;
   },
   stay(host){
