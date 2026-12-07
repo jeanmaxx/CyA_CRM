@@ -515,11 +515,60 @@
     col.addEventListener('change',()=>syncProspectSource(true));
   }
 
+  let metaPastePending=false;
+  function ensureMetaPaste(lead){
+    const shared=window.CyaCapturePaste;
+    if(!shared)return;
+    for(const [id,kind] of [['lead-curp','curp'],['lead-nombre','nombre']]){
+      const input=document.getElementById(id);if(!input)continue;
+      const existing=input.closest('.cya-meta-paste-input');
+      if(!lead||!isMetaNewLead(lead)){
+        if(existing)existing.replaceWith(input);
+        continue;
+      }
+      if(existing)continue;
+      const anchor=document.createComment('Meta paste input');input.before(anchor);
+      const wrap=shared.wrap(input,{kind,onPaste:async()=>{
+        if(metaPastePending)return;
+        const original=currentLead(),curpField=document.getElementById('lead-curp'),curpBefore=String(curpField?.value||'').trim().toUpperCase();
+        const inputBefore=input.value;
+        const visible=()=>document.getElementById('modal-lead')?.classList.contains('open')&&input.isConnected&&currentLead()===original&&isMetaNewLead(original);
+        if(!visible())return;
+        metaPastePending=true;
+        try{
+          let clip;
+          try{clip=await navigator.clipboard.readText();}
+          catch{if(visible()){showToast?.('No se pudo leer el portapapeles. Usa Ctrl+V para pegar.','warn');input.focus();input.select();}return;}
+          if(!visible()||input.value!==inputBefore||String(curpField?.value||'').trim().toUpperCase()!==curpBefore)return;
+          const parsed=shared.parse(kind,clip);
+          if(!parsed.ok){showToast?.(parsed.message,'warn');return;}
+          input.value=parsed.value;input.dispatchEvent(new Event('input',{bubbles:true}));
+          if(kind==='curp'){input.focus();return;}
+          if(!curpBefore||!shared.parse('curp',curpBefore).ok||curpBefore!==String(original.curp||'').trim().toUpperCase()){
+            showToast?.('Nombre pegado. Guarda primero la CURP correcta del prospecto antes de marcarlo como verificado.','warn');return;
+          }
+          if(typeof window.cyaConfirmarNombreRenapoWeb!=='function'){
+            showToast?.('Nombre pegado. Usa Confirmar nombre verificado para guardar la marca.','warn');return;
+          }
+          const before=original.fechaNombreVerificado;
+          await window.cyaConfirmarNombreRenapoWeb();
+          if(visible()&&original.origenNombreVerificado==='RENAPO_MANUAL'&&original.nombreVerificado===true&&
+              original.fechaNombreVerificado!==before&&original.nombre===parsed.value.toUpperCase()&&input.value.trim().toUpperCase()===parsed.value.toUpperCase()){
+            input.value=original.nombre;
+            document.dispatchEvent(new CustomEvent('cya:prospect-name-verified',{detail:{id:original.id,value:original.nombre}}));
+          }
+        }finally{metaPastePending=false;}
+      }});
+      wrap.classList.add('cya-meta-paste-input');anchor.replaceWith(wrap);
+    }
+  }
+
   function fillExtraFields(){
     ensureExtraFields();ensureReviewButtons();ensureClientMessageButtons();ensureMetaNameHelper();
     window.CyaInstitutionCatalogs?.bind(document.getElementById('lead-afore'),'afore');
     window.CyaInstitutionCatalogs?.bind(document.getElementById('lead-banco'),'banco');
     const l=currentLead();
+    ensureMetaPaste(l);
     ensureReconsultaOption();
     if(l?.estado==='reconsulta')document.getElementById('lead-estado').value='reconsulta';
     fillQuestionnaireTab(l);

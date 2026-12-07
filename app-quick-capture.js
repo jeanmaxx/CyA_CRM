@@ -67,34 +67,42 @@ async function pasteField(input){
   feedback('El renglón cambió mientras se abría el portapapeles. Vuelve a pulsar el botón.');return;
  }
  if(!text?.trim()){feedback('No hay texto en el portapapeles.');returnToInput(input);return;}
+ const parsed=parsePaste(k,text);
+ if(!parsed.ok){feedback(parsed.message);returnToInput(input);return;}
  if(k==='curp'){
-  const upper=text.toUpperCase();
-  const compact=upper.replace(/\s/g,'');
-  const hits=curpShape.test(compact)?[compact]:
-    [...new Set([...upper.matchAll(/(?:^|[^A-Z0-9Ñ])([A-Z][AEIOUX][A-Z]{2}\d{6}[HM][A-Z]{5}[A-Z0-9]\d)(?![A-Z0-9Ñ])/g)].map(m=>m[1]))];
-  if(hits.length!==1){feedback(hits.length?'Hay más de una CURP. Copia solo la de este prospecto.':'No encontré una CURP completa en el texto copiado.');returnToInput(input);return;}
-  input.value=hits[0];input.dispatchEvent(new w.Event('input',{bubbles:true}));issue(card,'');
+  input.value=parsed.value;input.dispatchEvent(new w.Event('input',{bubbles:true}));issue(card,'');
   input.removeAttribute('aria-invalid');feedback('CURP pegada.','success');input.focus();
   return;
  }
- const name=text.normalize('NFC').trim().replace(/\s+/g,' ');
- if(name.length<3||name.length>keys.nombre[1]||!/^[\p{L}][\p{L}\p{M} .'’\-]*$/u.test(name)||!/\p{L}+ +\p{L}+/u.test(name)||/^nombre pendiente de validar$/i.test(name)){
-  feedback('Copia solo el nombre completo tal como aparece en RENAPO.');returnToInput(input);return;
- }
+ const name=parsed.value;
  input.value=name;input.dispatchEvent(new w.Event('input',{bubbles:true}));
  const prepared=drafts(card);
  if(!prepared)return;
  prepared.data[0].renapoManualConfirmado=true;
  await commit(prepared,card);
 }
-function pasteControl(input){
- const curp=input.dataset.field==='curp';
+function parsePaste(k,text){
+ if(!text?.trim())return {ok:false,message:'No hay texto en el portapapeles.'};
+ if(k==='curp'){
+  const upper=text.toUpperCase(),compact=upper.replace(/\s/g,'');
+  const matches=curpShape.test(compact)?[compact]:
+    [...new Set([...upper.matchAll(/(?:^|[^A-Z0-9Ñ])([A-Z][AEIOUX][A-Z]{2}\d{6}[HM][A-Z]{5}[A-Z0-9]\d)(?![A-Z0-9Ñ])/g)].map(m=>m[1]))];
+  return matches.length===1?{ok:true,value:matches[0]}:{ok:false,message:matches.length?'Hay más de una CURP. Copia solo la de este prospecto.':'No encontré una CURP completa en el texto copiado.'};
+ }
+ const name=text.normalize('NFC').trim().replace(/\s+/g,' ');
+ if(name.length<3||name.length>keys.nombre[1]||!/^[\p{L}][\p{L}\p{M} .'’\-]*$/u.test(name)||!/\p{L}+ +\p{L}+/u.test(name)||/^nombre pendiente de validar$/i.test(name)){
+  return {ok:false,message:'Copia solo el nombre completo tal como aparece en RENAPO.'};
+ }
+ return {ok:true,value:name};
+}
+function pasteControl(input,{kind=input.dataset.field,onPaste=()=>pasteField(input)}={}){
+ const curp=kind==='curp';
  const wrap=d.createElement('span');wrap.className='cya-qc-paste-input';
  const button=d.createElement('button');button.type='button';button.className='cya-qc-paste';
  button.setAttribute('aria-label',curp?'Pegar CURP':'Pegar nombre de RENAPO');
  button.title=curp?'Pegar CURP':'Pegar nombre de RENAPO y guardar este prospecto como verificado por ti';
  button.innerHTML='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H5v16h14V5h-3M8 12h8m-8 4h6"/></svg>';
- button.onclick=()=>void pasteField(input);wrap.append(input,button);return wrap;
+ button.onclick=()=>void onPaste();wrap.append(input,button);return wrap;
 }
 function field(k){
  const [label,max]=keys[k], node=d.createElement(k==='curp'||k==='nombre'?'div':'label'),input=d.createElement('input');
@@ -297,6 +305,7 @@ async function open(){
   if(!list.length)status.textContent='No hay asesores activos disponibles.';
  }catch{if(panel===dlg){pick(advisor,[['','Directorio no disponible']],'');assignmentBaseline=[advisor.value,collaborator.value];status.textContent='No se pudo consultar el directorio. Cierra y vuelve a abrir la captura.';}}
 }
+w.CyaCapturePaste={parse:parsePaste,wrap:pasteControl};
 w.CyaQuickCapture={enabled,open};
 })(window);
 
@@ -304,7 +313,7 @@ w.CyaQuickCapture={enabled,open};
 (function(w){
  'use strict';
  const d=w.document, by=id=>d.getElementById(id);
- let card=null, moved=[], rows=[];
+ let card=null, moved=[], rows=[], fullButton=null;
  function reset(){
   if(!card)return;
   for(const {field,home} of moved){
@@ -313,6 +322,8 @@ w.CyaQuickCapture={enabled,open};
   }
   for(const row of rows)row.classList.remove('cya-qc-empty-row');
   card.remove();card=null;moved=[];rows=[];
+  fullButton?.remove();fullButton=null;
+  by('modal-cliente')?.classList.remove('cya-qc-new-client');
  }
  function move(field,target){
   if(!field?.parentElement)return;
@@ -326,17 +337,19 @@ w.CyaQuickCapture={enabled,open};
  }
  function open(){
   reset();
+  if(!w.CyaCommercialDirectory?.enabled())return;
   const contact=by('tab-contacto'), first=by('fc-telefono')?.closest('.form-row');
   if(!contact||!first)return;
   card=d.createElement('section');card.className='cya-qc-client-card';
-  const basics=d.createElement('div'), assignment=d.createElement('div'), extras=d.createElement('details');
+  const basics=d.createElement('div'), assignment=d.createElement('div'), extras=d.createElement('details'), service=d.createElement('div');
+  service.className='cya-qc-client-service';
   basics.className='cya-qc-fields cya-qc-client-basics';assignment.className='cya-qc-assignment';
   extras.className='optional-data cya-qc-client-extra';extras.open=true;
   const summary=Object.assign(d.createElement('summary'),{textContent:'− Datos adicionales'});
   const extraFields=Object.assign(d.createElement('div'),{className:'cya-qc-fields cya-qc-client-extra-fields'});
   extras.append(summary,extraFields);
   extras.addEventListener('toggle',()=>{summary.textContent=(extras.open?'−':'+')+' Datos adicionales';});
-  card.append(basics,assignment,extras);first.before(card);
+  card.append(basics,assignment,service,extras);first.before(card);
   for(const id of ['fc-curp','fc-nombre','fc-telefono'])move(by(id)?.closest('.form-group'),basics);
   const host=by('commercial-client-assignment');
   if(host&&by('fc-asesor'))move(host,assignment);
@@ -348,8 +361,16 @@ w.CyaQuickCapture={enabled,open};
    if(host)move(host,card.appendChild(Object.assign(d.createElement('div'),{hidden:true})));
   }
   move(by('fc-colaborador')?.closest('.form-group'),assignment);
+  move(by('fc-servicio')?.closest('.form-group'),service);
   for(const id of ['fc-nss','fc-ciudad','fc-domicilio','fc-afore','fc-banco','bbva-level-wrap'])
    move(by(id)?.closest('.form-group'),extraFields);
+  const overlay=by('modal-cliente'),footer=overlay?.querySelector('.modal-footer');
+  if(footer){
+   fullButton=Object.assign(d.createElement('button'),{type:'button',className:'btn cya-qc-full',textContent:'Formulario completo'});
+   fullButton.onclick=()=>{reset();by('modal-tabs')?.querySelector('.active')?.focus?.();};
+   footer.prepend(fullButton);
+  }
+  overlay?.classList.add('cya-qc-new-client');
  }
  w.CyaClientCaptureDetails={open,reset};
 })(window);
