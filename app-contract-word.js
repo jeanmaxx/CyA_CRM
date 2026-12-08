@@ -26,7 +26,9 @@ function cyaContractSync(source){
     const rate=document.getElementById('ct-honorarios-porcentaje');
     const honor=document.getElementById('ct-honorarios');
     if(rate)rate.disabled=mode!=='porcentaje';
-    if(honor)honor.readOnly=mode==='porcentaje';
+    const client=store.clientes.find(c=>c.id===selectedClienteId),shared=window.CyaClientFinancialRecord;
+    if(honor)honor.readOnly=shared?.enabled()&&client?
+      !shared.allowed(client)||shared.blocked(client):mode==='porcentaje';
     if(mode==='porcentaje'&&honor&&rate){
       const amount=cyaContractAmountNumber('ct-monto'),percent=Number(rate.value);
       if(Number.isFinite(amount)&&amount>=0&&Number.isFinite(percent)&&percent>=0&&percent<=100)honor.value=(Math.round(amount*percent)/100).toFixed(2);
@@ -51,7 +53,59 @@ function cyaContractInitAmounts(cliente){
   cyaContractSync('monto');
 }
 
-onContratoServicioChange=function(){invalidarContratoActual();return onContratoServicioAnterior();};
+function cyaContractFinancialDraft(){
+  const shared=window.CyaClientFinancialRecord,c=store.clientes.find(item=>item.id===selectedClienteId);
+  if(!c||!shared?.enabled())return null;
+  const f=shared.read(c),draft={};
+  for(const [key,id] of [['montoRetiro','ct-monto'],['honorarios','ct-honorarios']]){
+    const field=document.getElementById(id);
+    if(!field||field.validity?.badInput)throw Error('Revisa el retiro y los honorarios.');
+    const raw=field.value.trim();
+    if(raw===''&&f[key]===null)continue;
+    const value=shared.parseChange(key,raw);
+    if(value!==f[key])draft[key]=value;
+  }
+  return {c,draft};
+}
+function cyaContractSaveAmounts(){
+  try{
+    const pending=cyaContractFinancialDraft();
+    if(!pending||!Object.keys(pending.draft).length){showToast('No hay cambios de importe que guardar','info');return;}
+    const {c,draft}=pending, target=document.getElementById('ct-monto');
+    window.CyaClientFinancialRecord.open(c.id,{draft,onApplied:(next)=>{
+      if(selectedClienteId!==next.id||!target?.isConnected)return;
+      const f=window.CyaClientFinancialRecord.read(next);
+      setVal('ct-monto',f.montoRetiro??'');setVal('ct-honorarios',f.honorarios??'');
+      cyaContractSync('monto');
+    }});
+  }catch(err){showToast(err.message,'warn');}
+}
+function cyaContractFinancialControls(c){
+  const shared=window.CyaClientFinancialRecord;
+  const target=document.getElementById('ct-contract-financial');
+  if(!target||!c||!shared?.enabled())return;
+  const editable=shared.allowed(c)&&!shared.blocked(c);
+  const mode=document.getElementById('ct-honorarios-modo');
+  if(mode){mode.value='fijo';mode.disabled=true;}
+  for(const [id,kind] of [['ct-monto','monto'],['ct-word-saldo','saldo'],['ct-honorarios','honorarios']]){
+    const el=document.getElementById(id);
+    if(!el)continue;
+    el.readOnly=!editable;el.min='0';el.step='.01';el.max='999999999.99';
+    el.oninput=()=>cyaContractSync(kind);
+  }
+  target.innerHTML=editable?
+    '<p class="form-helper">Edita aquí el retiro y los honorarios. Guarda los cambios antes de generar el contrato.</p><button type="button" class="btn">Guardar importes</button>':
+    '<p class="form-helper">Importes del expediente en solo lectura.</p>';
+  const button=target.querySelector('button');if(button)button.onclick=cyaContractSaveAmounts;
+  cyaContractSync('monto');
+}
+onContratoServicioChange=function(){
+  const c=store.clientes.find(item=>item.id===selectedClienteId),shared=window.CyaClientFinancialRecord;
+  const fee=c&&shared?.enabled()?getVal('ct-honorarios'):null;
+  const result=onContratoServicioAnterior();
+  if(fee!==null)setVal('ct-honorarios',fee);
+  invalidarContratoActual();return result;
+};
 renderContratos=function(){
   wordContractCurrent=null;
   let html=renderContratosAnterior();
@@ -69,7 +123,10 @@ renderContratos=function(){
 function contractTextField(id,label,value,wide=false){return `<div class="form-group ${wide?'wide':''}"><label class="form-label" for="${id}">${label}</label><input class="form-input" id="${id}" value="${esc(value)}"></div>`;}
 onContratoClienteChange=function(){
   onContratoClienteAnterior();
-  if(!privateContractTemplate?.content_base64)return;
+  if(!privateContractTemplate?.content_base64){
+    cyaContractFinancialControls(store.clientes.find(c=>c.id===selectedClienteId));
+    return;
+  }
   const redundantPreview=document.getElementById('ct-datos-preview');if(redundantPreview)redundantPreview.style.display='none';
   const c=store.clientes.find(c=>c.id===selectedClienteId);if(!c)return;
   const cfg={...(privateContractTemplate?.defaults||{}),...store.configuracion};
@@ -78,15 +135,8 @@ onContratoClienteChange=function(){
   if(tieneMontoFinanciero(c.honorarios)){setVal('ct-honorarios',c.honorarios);setVal('ct-pagare-monto',Number(c.honorarios)+5000);}
   setVal('ct-fecha',fechaISOaMX(c.fechaFirmaContrato||fechaISOLocal(new Date())));
   actualizarFechaPagare();
-  const shared=window.CyaClientFinancialRecord;
-  if(shared?.enabled()){
-    const record=shared.read(c), mode=document.getElementById('ct-honorarios-modo');
-    if(mode)mode.value='fijo';
-    if(record.honorarios!==null){setVal('ct-honorarios',record.honorarios);cyaContractSync('honorarios');}
-    for(const id of ['ct-monto','ct-word-saldo','ct-honorarios'])if(document.getElementById(id))document.getElementById(id).readOnly=true;
-    if(mode)mode.disabled=true;
-    el?.insertAdjacentHTML('beforeend','<p class="form-helper">Retiro e importes del expediente financiero.</p>'+shared.launcher(c));
-  }else cyaContractInitAmounts(c);
+  if(window.CyaClientFinancialRecord?.enabled())cyaContractFinancialControls(c);
+  else cyaContractInitAmounts(c);
   invalidarContratoActual();
 };
 actualizarFechaPagare=function(){const fecha=fechaMXaISO(getVal('ct-fecha'));if(fecha)setVal('ct-pagare-fecha',fechaISOaMX(sumarDiasISO(fecha,60)));};
@@ -215,8 +265,12 @@ async function renderWordBytes(bytes,el){
   await docx.renderAsync(bytes,el,el,{className:'docx',inWrapper:true,breakPages:true,ignoreLastRenderedPageBreak:true,useBase64URL:true,renderHeaders:true,renderFooters:true,renderFootnotes:true});
 }
 generarContrato=async function(){
-  if(getVal('ct-servicio')!=='retiro_desempleo'||!privateContractTemplate?.content_base64){return generarContratoAnterior();}
   if(wordGenerationBusy)return;
+  try{
+    const pending=cyaContractFinancialDraft();
+    if(pending&&Object.keys(pending.draft).length){cyaContractSaveAmounts();return;}
+  }catch(err){showToast(err.message,'warn');return;}
+  if(getVal('ct-servicio')!=='retiro_desempleo'||!privateContractTemplate?.content_base64){return generarContratoAnterior();}
   const clienteId=selectedClienteId;const c=store.clientes.find(c=>c.id===clienteId);if(!c)return showToast('Selecciona un cliente','warn');
   wordGenerationBusy=true;
   const fields=[...document.querySelectorAll('input[id^="ct-"],select[id^="ct-"],textarea[id^="ct-"]')].map(el=>({el,disabled:el.disabled}));

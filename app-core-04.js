@@ -42,6 +42,7 @@ function renderContratos(){
             <label class="form-label">Honorarios</label>
             <input class="form-input" id="ct-honorarios" type="number" placeholder="$8,000.00" style="font-size:13px;">
           </div>
+          <div id="ct-contract-financial" class="form-group"></div>
           <hr class="divider">
           <div style="font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">Pagaré</div>
           <div class="form-group">

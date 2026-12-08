@@ -116,14 +116,35 @@
    return typeof syncDiff!=='function'||typeof syncFlight==='undefined'||Boolean(syncFlight)||syncDiff().length>0||
      Boolean(w.cyaClientHistoricalHasDraft?.());
  }
- function open(id){
+ function adoptContractReceipt(c,receipt,expected,changes){
+   if(typeof syncBaseline==='undefined'||!syncBaseline.clients?.[c.id]||
+      typeof cloudClientRows!=='function'||dirty()||syncVersions.clients?.[c.id]!==expected||
+      !store.clientes.includes(c))return false;
+   const p=receipt.payload;
+   if(receipt.changed!==true)return false;
+   if(!p||!Array.isArray(p.historial)||p.historial.at(-1)?.origen!=='registro_financiero'||
+      Object.entries(changes).some(([k,v])=>value(p[k])!==v)||
+      (Object.hasOwn(changes,'montoRetiro')&&value(p.montoAfore)!==changes.montoRetiro))return false;
+   const next={...c,historial:p.historial};
+   preserve(p,next);
+   const index=store.clientes.indexOf(c);
+   store.clientes[index]=next;
+   let row;
+   try{row=cloudClientRows().find(r=>r.id===c.id);}
+   catch(_){store.clientes[index]=c;return false;}
+   if(!row){store.clientes[index]=c;return false;}
+   syncBaseline.clients[c.id]=cloudCleanObject(row);
+   syncVersions.clients[c.id]=receipt.updated_at;
+   return next;
+ }
+ function open(id,contract=null){
    if(modal)return;
    const c=store.clientes.find(item=>String(item.id)===String(id));
    if(!allowed(c)||blocked(c))return;
    if(dirty()){showToast('Guarda tus otros cambios antes de actualizar importes.','warn');return;}
    const expected=syncVersions.clients?.[id],who=scope();
    if(!expected){showToast('Recarga el expediente antes de editar sus importes.','warn');return;}
-   const f=read(c),keys=Object.keys(fields).filter(k=>k!=='colPct'||c.colaboradorId);
+   const f=read(c),keys=contract?['montoRetiro','honorarios']:Object.keys(fields).filter(k=>k!=='colPct'||c.colaboradorId);
    const dlg=w.document.createElement('dialog');if(typeof dlg.showModal!=='function')return;
    modal=dlg;dlg.className='card';
    dlg.style.cssText='width:min(690px,calc(100% - 24px));padding:18px;max-height:90vh;overflow:auto;background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border)';
@@ -132,7 +153,7 @@
      '<p class="section-sub">Un cambio actualizará el expediente, la comparación, Finanzas, comisiones y los importes de documentos nuevos. No se modifica el historial de contratos ni se registra un pago.</p>'+
      '<div class="form-row" style="flex-wrap:wrap">'+keys.map(k=>'<label class="form-group"><span class="form-label">'+esc(fields[k].label)+
        ((k==='honorarios'&&f.honorariosReferencia)||(k==='comision'&&f.comisionReferencia)?' (referencia)':'')+
-       '</span><input class="form-input" type="number" step="0.01" min="0" max="'+fields[k].max+'" data-financial-key="'+k+'" value="'+esc(f[k])+'"></label>').join('')+'</div>'+
+       '</span><input class="form-input" type="number" step="0.01" min="0" max="'+fields[k].max+'" data-financial-key="'+k+'" value="'+esc(contract?.draft?.[k]??f[k])+'"></label>').join('')+'</div>'+
      '<label class="form-group"><span class="form-label">Motivo de la modificación</span><input class="form-input" data-reason minlength="5" maxlength="300" required></label>'+
      '<p role="status"></p><div class="btn-row"><button class="btn" type="button" data-cancel>Cancelar</button> <button class="btn btn-primary" type="submit">Revisar cambios</button></div></form>';
    const form=dlg.querySelector('form'),status=dlg.querySelector('[role=status]'),
@@ -159,6 +180,14 @@
        const r=await supabaseClient.rpc('crm_update_client_financial_record',{p_id:id,p_expected:expected,p_changes:changes,p_reason:reason});
        if(scope()!==who)return;
        if(r.error||r.data?.id!==id||!r.data.updated_at)throw Error(r.error?.message||'No se pudo verificar el cambio.');
+       if(contract){
+         const next=adoptContractReceipt(c,r.data,expected,changes);
+         if(next){
+           saving=false;close();contract.onApplied(next);
+           showToast('Importes guardados. Puedes generar el contrato.','success');
+           return;
+         }
+       }
        status.textContent='Guardado. Recarga el CRM para ver los importes actualizados en todas las vistas.';
        submit.hidden=true;cancel.textContent='Recargar CRM';cancel.onclick=()=>w.location.reload();
      }catch(err){status.textContent=err.message;}
