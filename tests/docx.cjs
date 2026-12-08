@@ -85,5 +85,37 @@ const downloadInProgress=run('descargarContratoPDF()');
 run("preseleccionarCliente('blank-case')");
 release({blob:new Blob(['mock'])});await downloadInProgress;
 assert.equal(savedFile,null,'Do not download a previous client’s document after switching');
+// The original entry (not the currently selected form or a renamed profile)
+// determines both the bytes and the PDF filename.
+nextRender=null;savedFile=null;let exactBytes;
+w.CyaContractDownload.render=bytes=>{exactBytes=Buffer.from(bytes);return nextRender??Promise.resolve({blob:new w.Blob(['pdf'],{type:'application/pdf'})});};
+w.storedHistoryBytes=firstBytes.buffer.slice(firstBytes.byteOffset,firstBytes.byteOffset+firstBytes.byteLength);
+run("store.clientes[0].nombre='NOMBRE EDITADO POSTERIOR'; cloudFiles.set(store.clientes[0].historialContratos[0].docxPath,{arrayBuffer:async()=>window.storedHistoryBytes});");
+await run('verVersionContrato("test-client",'+JSON.stringify(version)+')');
+assert.equal(d.querySelector('#history-word-preview section.docx')!==null,true);
+assert.equal(d.querySelector('#cya-history-word-download').textContent,'Descargar Word');
+await d.querySelector('#cya-history-pdf-download').onclick();
+assert.equal(savedFile,'CONTRATO Y PAGARE DE CLIENTE DE PRUEBA.pdf');
+assert.deepEqual(exactBytes,firstBytes);
+assert.equal(run('store.clientes[0].historialContratos.length'),writes);
+nextRender=new Promise(resolve=>{release=resolve;});savedFile=null;
+const historyInProgress=d.querySelector('#cya-history-pdf-download').onclick();
+run("closeModal('modal-visor')");
+release({blob:new w.Blob(['pdf'])});await historyInProgress;
+assert.equal(savedFile,null,'A PDF in progress is not downloaded after closing the historical document');
+nextRender=null;
+let mobileFilename;
+w.Capacitor={isNativePlatform:()=>true,registerPlugin:()=>({saveBase64File:async({dataUrl,fileName})=>{
+ assert.match(dataUrl,/^data:application\/pdf;base64,/);mobileFilename=fileName;return {saved:true};
+}})};
+await run('verVersionContrato("test-client",'+JSON.stringify(version)+')');
+await d.querySelector('#cya-history-pdf-download').onclick();
+assert.equal(mobileFilename,'CONTRATO Y PAGARE DE CLIENTE DE PRUEBA.pdf');
+assert.equal(savedFile,null,'Native success does not download a second copy');
+delete w.Capacitor;
+run("store.clientes[0].historialContratos.push({id:'legacy-html',htmlSnapshot:'<p>Instantánea previa</p>',servicio:'Prueba',fecha:'2026-01-01'});");
+await run('verVersionContrato("test-client","legacy-html")');
+assert.match(d.querySelector('#visor-contrato-body').textContent,/Instantánea previa/);
+assert.equal(d.querySelector('#cya-history-pdf-download'),null,'Do not recreate legacy HTML with the new template');
 assert.deepEqual(errors,[]);console.log('PASS: Standard fallback without private DOCX, Word v3 rendering with private template, header/footer, immutable history and invalidation after editing.');clearTimeout(deadline);dom.window.close();
 })().catch(e=>{clearTimeout(deadline);console.error(e);console.log(d.querySelector('#toast')?.textContent);dom.window.close();process.exitCode=1;});

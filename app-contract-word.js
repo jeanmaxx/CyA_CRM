@@ -457,15 +457,71 @@ async function descargarVersionWord(clienteId,id){
   const {data,error}=await supabaseClient.storage.from('crm-contracts').download(entry.docxPath);if(error)return showToast('No se pudo descargar esta versión: '+error.message,'warn');
   descargarBytesWord(new Uint8Array(await data.arrayBuffer()),'Contrato-y-pagare-'+id.slice(0,8)+'.docx');
 }
+// The exact saved Word bytes back the preview and both downloads.
+let cyaHistoryViewSequence=0;
+async function cyaGuardarPdfHistorico(api,blob,name,stillOpen){
+  const cap=window.Capacitor;
+  if(cap?.registerPlugin&&(cap.isNativePlatform?.()||cap.getPlatform?.()==='android')){
+    try{
+      const dataUrl=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;
+        reader.readAsDataURL(blob);
+      });
+      if(!stillOpen())return false;
+      const mobile=cap.registerPlugin('CyaMobile');
+      const result=await mobile.saveBase64File({dataUrl,fileName:name,mimeType:'application/pdf'});
+      if(result?.saved)return true;
+    }catch(_){/* Preserve the browser download fallback. */}
+  }
+  if(!stillOpen())return false;
+  api.save(blob,name);
+  return true;
+}
 verVersionContrato=async function(clienteId,id){
-  const entry=store.clientes.find(c=>c.id===clienteId)?.historialContratos?.find(h=>h.id===id);
+  const request=++cyaHistoryViewSequence;
+  const c=store.clientes.find(c=>c.id===clienteId);
+  const entry=c?.historialContratos?.find(h=>h.id===id);
   if(!entry?.docxPath)return verVersionContratoAnterior(clienteId,id);
+  const owner=sesionActiva?.id,org=typeof CA_ORG_ID!=='undefined'?CA_ORG_ID:null;
+  if(!owner||!org)return;
+  const current=()=>request===cyaHistoryViewSequence&&sesionActiva?.id===owner&&CA_ORG_ID===org;
+  const modal=document.getElementById('modal-visor'),body=document.getElementById('visor-contrato-body');
+  if(!modal||!body)return;
+  document.getElementById('visor-contrato-titulo').textContent='Contrato y pagaré — '+fmtDateTime(entry.fecha);
+  body.textContent='Cargando la versión guardada…';
+  modal.classList.add('open');
+  const visible=()=>current()&&modal.classList.contains('open');
   try{
-    const {data,error}=await supabaseClient.storage.from('crm-contracts').download(entry.docxPath);if(error)throw error;
-    const body=document.getElementById('visor-contrato-body');document.getElementById('visor-contrato-titulo').textContent='Contrato y pagaré — '+fmtDateTime(entry.fecha);
-    body.innerHTML=`<button class="btn" onclick="descargarVersionWord('${clienteId}','${id}')">↓ Descargar esta versión en Word</button><div id="history-word-preview"></div>`;
-    document.getElementById('modal-visor').classList.add('open');await renderWordBytes(await data.arrayBuffer(),document.getElementById('history-word-preview'));
-  }catch(e){showToast('No se pudo abrir la versión: '+e.message,'warn');}
+    const {data,error}=await supabaseClient.storage.from('crm-contracts').download(entry.docxPath);
+    if(error)throw error;
+    const bytes=new Uint8Array(await data.arrayBuffer());
+    if(!visible())return;
+    body.innerHTML='<div class="contract-word-actions"><button type="button" class="btn btn-primary" id="cya-history-pdf-download">Descargar PDF</button><button type="button" class="btn" id="cya-history-word-download">Descargar Word</button></div><div id="history-word-preview"></div>';
+    const pdf=body.querySelector('#cya-history-pdf-download'),word=body.querySelector('#cya-history-word-download'),preview=body.querySelector('#history-word-preview');
+    const stillOpen=()=>visible()&&pdf.isConnected;
+    word.onclick=()=>{if(stillOpen())descargarBytesWord(bytes,'Contrato-y-pagare-'+String(id).slice(0,8)+'.docx');};
+    const clientName=String(entry.campos?.CLIENTE_NOMBRE||'').trim()||c.nombre;
+    pdf.onclick=async()=>{
+      if(pdf.disabled||!stillOpen())return;
+      const api=window.CyaContractDownload;
+      if(!api)return showToast('Recarga el CRM para descargar el PDF. También puedes descargar el Word original.','warn');
+      pdf.disabled=true;pdf.textContent='Preparando PDF…';
+      try{
+        const name=api.fileName(clientName);
+        const result=await api.render(bytes);
+        if(await cyaGuardarPdfHistorico(api,result.blob,name,stillOpen))
+          if(stillOpen())showToast('PDF listo para descargar.','success');
+      }catch(e){
+        if(stillOpen())showToast('No se pudo convertir esta versión a PDF. El Word original sigue disponible.','warn');
+      }finally{
+        if(pdf.isConnected){pdf.disabled=false;pdf.textContent='Descargar PDF';}
+      }
+    };
+    try{await renderWordBytes(bytes,preview);}
+    catch(_){if(stillOpen())preview.textContent='La vista previa no está disponible. Puedes descargar la versión guardada.';}
+  }catch(e){
+    if(visible()){body.textContent='No se pudo abrir el documento guardado.';showToast('No se pudo abrir la versión: '+e.message,'warn');}
+  }
 };
 // DOCX sections use min-height, so text + signatures + bottom padding can
 // exceed Letter and spill a visually empty fragment onto another physical page.
