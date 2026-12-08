@@ -1,0 +1,31 @@
+/* Serves the Word contract workspace only. The legacy generator keeps its layout. */
+.cya-contract-workspace{container-type:inline-size;min-width:0}
+.cya-contract-title{margin-bottom:12px}
+.cya-contract-title .section-sub{margin:4px 0 0}
+.cya-contract-top{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.cya-contract-card,.cya-contract-preview{min-width:0}
+.cya-contract-workspace .card-header{min-height:0;padding:10px 14px}
+.cya-contract-workspace .card-title{margin:0}
+.cya-contract-document,.cya-contract-data{display:grid;gap:10px 8px;align-content:start;padding:12px 14px}
+.cya-contract-document{grid-template-columns:minmax(0,1.22fr) minmax(0,.9fr) minmax(0,.83fr) minmax(0,1.15fr)}
+.cya-contract-data{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cya-contract-span{grid-column:1/-1}
+.cya-contract-workspace .form-group{margin:0;min-width:0}
+.cya-contract-workspace .form-label{line-height:1.2;font-size:11px;margin:0 0 5px}
+.cya-contract-workspace .form-input,.cya-contract-workspace .form-select{width:100%;min-width:0;min-height:32px;font-size:12px;padding:6px 8px}
+.cya-contract-workspace .contract-subsection{margin:0;border:0;padding:0;font-size:9px;letter-spacing:.09em}
+.cya-contract-workspace .form-helper{margin:0;font-size:11px}
+.cya-contract-workspace #ct-contract-financial{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap}
+.cya-contract-workspace #ct-contract-financial:empty{display:none}
+.cya-contract-workspace .autocomplete-item{display:block;width:100%;text-align:left;color:var(--text-primary);font:inherit;background:transparent;border:0}
+.cya-contract-workspace .autocomplete-item:hover,.cya-contract-workspace .autocomplete-item:focus-visible{background:var(--bg-hover)}
+.cya-contract-workspace .autocomplete-item small{display:block}
+.cya-contract-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.cya-contract-data .cya-contract-actions{justify-content:center}
+.cya-contract-data #ct-generate{min-width:min(100%,210px)}
+.cya-contract-preview #ct-visor{min-height:300px;padding:14px;overflow:auto;max-height:78vh}
+.cya-contract-preview #ct-visor:not(.contract-word-host){background:var(--bg-card)}
+@container (max-width:1080px){.cya-contract-document{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container (max-width:890px){.cya-contract-top{grid-template-columns:minmax(0,1fr)}}
+@container (max-width:590px){.cya-contract-document{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:360px){.cya-contract-data{grid-template-columns:minmax(0,1fr)}}
