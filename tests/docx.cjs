@@ -50,5 +50,40 @@ assert.equal(d.querySelector('#ct-word-nombre'),null);assert.equal(d.querySelect
 run("store.clientes.push({id:'blank-case',servicio:'retiro_desempleo',nombre:'Persona sin importes'}); preseleccionarCliente('blank-case')");
 assert.equal(d.querySelector('#ct-monto').value,'35193');assert.equal(d.querySelector('#ct-honorarios').value,'10000');
 assert.equal(d.querySelector('#ct-pagare-monto').value,'15000.00');
+const localPdf=require('../app-contract-download.js');
+assert.equal(localPdf.fileName('Amelia Muñoz García'),'CONTRATO Y PAGARE DE AMELIA MUÑOZ GARCÍA.pdf');
+assert.equal(localPdf.fileName(' Amelia / Muñoz*  García. '),'CONTRATO Y PAGARE DE AMELIA MUÑOZ GARCÍA.pdf');
+assert.throws(()=>localPdf.fileName('///'));
+assert.equal(localPdf.normalizeDocxImage('data:application/octet-stream;base64,/9j/test'),'data:image/jpeg;base64,/9j/test');
+assert.throws(()=>localPdf.normalizeDocxImage('data:application/octet-stream;base64,x'));
+assert.throws(()=>localPdf.pagesToPdf([]));
+const jpeg=new Uint8Array([255,216,255,217]);
+const encoded=Buffer.from(await localPdf.pagesToPdf([{width:1632,height:2112,bytes:jpeg},{width:1632,height:2112,bytes:jpeg}]).arrayBuffer());
+assert.match(encoded.toString('latin1'),/Count 2/);
+const xref=Number(encoded.toString('latin1').match(/startxref\n(\d+)/)[1]);
+assert.equal(encoded.subarray(xref,xref+4).toString(),'xref');
+for(const [i,row] of encoded.subarray(xref).toString('latin1').split('\n').slice(3,11).entries()){
+ const byte=Number(row.split(' ')[0]);assert.equal(encoded.subarray(byte,byte+8).toString().trim(),(i+1)+' 0 obj');
+}
+run("preseleccionarCliente('test-client')");
+assert.equal(d.querySelector('#btn-contract-download').style.display,'none');
+let renderCount=0,savedFile,nextRender;
+w.CyaContractDownload={fileName:localPdf.fileName,render:bytes=>{
+ assert(bytes.byteLength);renderCount++;return nextRender??Promise.resolve({blob:new Blob(['mock'])});
+},save:(blob,name)=>{savedFile=name;}};
+await run('descargarContratoPDF()');assert.equal(renderCount,0);
+await run('generarContrato()');
+assert.notEqual(d.querySelector('#btn-contract-download').style.display,'none');
+await run('descargarContratoPDF()');
+assert.equal(savedFile,'CONTRATO Y PAGARE DE CLIENTE DE PRUEBA.pdf');
+const writes=run('store.clientes[0].historialContratos.length');
+await run('descargarContratoPDF()');
+assert.equal(run('store.clientes[0].historialContratos.length'),writes,'Downloading never saves a new contract version');
+let release;
+nextRender=new Promise(resolve=>{release=resolve;});savedFile=null;
+const downloadInProgress=run('descargarContratoPDF()');
+run("preseleccionarCliente('blank-case')");
+release({blob:new Blob(['mock'])});await downloadInProgress;
+assert.equal(savedFile,null,'Do not download a previous client’s document after switching');
 assert.deepEqual(errors,[]);console.log('PASS: Standard fallback without private DOCX, Word v3 rendering with private template, header/footer, immutable history and invalidation after editing.');clearTimeout(deadline);dom.window.close();
 })().catch(e=>{clearTimeout(deadline);console.error(e);console.log(d.querySelector('#toast')?.textContent);dom.window.close();process.exitCode=1;});

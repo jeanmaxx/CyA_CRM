@@ -181,6 +181,7 @@ renderContratos=function(){
       <div class="card-header"><h3 class="card-title" id="ct-visor-title">Vista previa</h3><div id="ct-acciones-bar" class="cya-contract-actions" style="display:none">
         <span id="ct-guardado-badge" class="form-helper" style="display:none">Guardado en historial</span>
         <button type="button" class="btn" id="btn-word" onclick="descargarContratoWord()" style="display:none">Descargar Word</button>
+        <button type="button" class="btn" id="btn-contract-download" onclick="descargarContratoPDF()" style="display:none">Descargar PDF</button>
         <button type="button" class="btn" id="btn-imprimir" onclick="imprimirContrato()" style="display:none">Imprimir / PDF</button>
         <button type="button" class="btn btn-primary" id="btn-guardar-historial" onclick="guardarContratoHistorial()" style="display:none">Guardar en historial</button>
       </div></div><div id="ct-visor"><p class="form-helper">Selecciona un cliente para preparar el contrato.</p></div>
@@ -241,7 +242,7 @@ actualizarFechaPagare=function(){
 function invalidarContratoActual(){
   wordContractCurrent=null;
   const badge=document.getElementById('ct-guardado-badge');if(badge)badge.style.display='none';
-  for(const id of ['btn-word','btn-imprimir','btn-guardar-historial']){const btn=document.getElementById(id);if(btn)btn.style.display='none';}
+  for(const id of ['btn-word','btn-imprimir','btn-guardar-historial','btn-contract-download']){const btn=document.getElementById(id);if(btn)btn.style.display='none';}
   const title=document.getElementById('ct-visor-title');if(title)title.textContent='Vista previa';
   const visor=document.getElementById('ct-visor');if(visor){visor.classList.remove('contract-word-host');visor.innerHTML='<p class="form-helper">Pulsa Generar contrato para preparar la versión con los datos actuales.</p>';}
 }
@@ -423,10 +424,33 @@ guardarContratoHistorial=async function(){
   const entry=prior||{...window.CyaContractStage6?.identityForNew(c.historialContratos),id:version.id,fecha:new Date().toISOString(),servicio:getSvcLabel('retiro_desempleo'),generadoPor:sesionActiva?.nombre||'',generadoPorId:sesionActiva?.id,estado:'Generado',docxPath:path,templateVersion:version.templateVersion,campos:{...version.vars}};
   c.historialContratos||=[];
   if(!c.historialContratos.some(h=>h.id===entry.id)){c.historialContratos.push(entry);addHist(c,'contrato','Contrato y pagaré generados · '+(window.CyaContractStage6?.historyLabel(entry,c.historialContratos)||('versión '+version.id.slice(0,8))));}
-  try{await cloudSyncNow({throwOnError:true});version.saved=true;version.issueNumber=entry.issueNumber;version.documentVersion=entry.documentVersion;const b=document.getElementById('ct-guardado-badge');if(b){b.style.display='';b.textContent='✓ Versión guardada en historial';}const btn=document.getElementById('btn-guardar-historial');if(btn)btn.style.display='none';}
+  try{await cloudSyncNow({throwOnError:true});version.saved=true;if(version===wordContractCurrent){const pdf=document.getElementById('btn-contract-download');if(pdf)pdf.style.display='';}version.issueNumber=entry.issueNumber;version.documentVersion=entry.documentVersion;const b=document.getElementById('ct-guardado-badge');if(b){b.style.display='';b.textContent='✓ Versión guardada en historial';}const btn=document.getElementById('btn-guardar-historial');if(btn)btn.style.display='none';}
   catch(e){const b=document.getElementById('btn-guardar-historial');if(b)b.style.display='';throw new Error('El documento se generó, pero el historial está pendiente de guardar. Pulsa Guardar en historial.');}
 };
 function descargarBytesWord(bytes,nombre){const url=URL.createObjectURL(new Blob([bytes],{type:DOCX_MIME}));const a=document.createElement('a');a.href=url;a.download=nombre;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
+let cyaDirectPdfBusy=false;
+async function descargarContratoPDF(){
+  const version=wordContractCurrent,api=window.CyaContractDownload;
+  if(cyaDirectPdfBusy||!version?.saved)return;
+  if(!api)return showToast('La descarga directa no está disponible. Usa Imprimir / PDF.','warn');
+  const id=version.clienteId,owner=sesionActiva?.id,org=typeof CA_ORG_ID!=='undefined'?CA_ORG_ID:null;
+  if(!owner||!org||id!==selectedClienteId)return;
+  const button=document.getElementById('btn-contract-download');
+  cyaDirectPdfBusy=true;
+  if(button){button.disabled=true;button.textContent='Preparando PDF…';}
+  try{
+    const name=api.fileName(version.vars.CLIENTE_NOMBRE);
+    const result=await api.render(version.bytes);
+    if(wordContractCurrent!==version||sesionActiva?.id!==owner||CA_ORG_ID!==org||selectedClienteId!==id)return;
+    api.save(result.blob,name);
+    showToast('PDF listo para descargar.','success');
+  }catch(e){
+    if(wordContractCurrent===version&&sesionActiva?.id===owner)showToast('No se pudo descargar directamente. Usa Imprimir / PDF.','warn');
+  }finally{
+    cyaDirectPdfBusy=false;
+    if(button?.isConnected){button.disabled=false;button.textContent='Descargar PDF';}
+  }
+}
 async function descargarContratoWord(){if(!wordContractCurrent)return;try{await guardarContratoHistorial();descargarBytesWord(wordContractCurrent.bytes,'Contrato-y-pagare-'+(wordContractCurrent.documentVersion&&wordContractCurrent.issueNumber?wordContractCurrent.documentVersion+'-emision-'+String(wordContractCurrent.issueNumber).padStart(3,'0')+'-':'')+wordContractCurrent.id.slice(0,8)+'.docx');}catch(e){showToast(e.message,'warn');}}
 async function descargarVersionWord(clienteId,id){
   const entry=store.clientes.find(c=>c.id===clienteId)?.historialContratos?.find(h=>h.id===id);if(!entry?.docxPath)return;
