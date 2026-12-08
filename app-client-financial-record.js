@@ -153,7 +153,7 @@
      '<p class="section-sub">Un cambio actualizará el expediente, la comparación, Finanzas, comisiones y los importes de documentos nuevos. No se modifica el historial de contratos ni se registra un pago.</p>'+
      '<div class="form-row" style="flex-wrap:wrap">'+keys.map(k=>'<label class="form-group"><span class="form-label">'+esc(fields[k].label)+
        ((k==='honorarios'&&f.honorariosReferencia)||(k==='comision'&&f.comisionReferencia)?' (referencia)':'')+
-       '</span><input class="form-input" type="number" step="0.01" min="0" max="'+fields[k].max+'" data-financial-key="'+k+'" value="'+esc(contract?.draft?.[k]??f[k])+'"></label>').join('')+'</div>'+
+       '</span><input class="form-input" type="number" step="0.01" min="0" max="'+fields[k].max+'" data-financial-key="'+k+'"'+(contract?.confirmOnly?' readonly':'')+' value="'+esc(contract?.draft?.[k]??f[k])+'"></label>').join('')+'</div>'+
      '<label class="form-group"><span class="form-label">Motivo de la modificación</span><input class="form-input" data-reason minlength="5" maxlength="300" required></label>'+
      '<p role="status"></p><div class="btn-row"><button class="btn" type="button" data-cancel>Cancelar</button> <button class="btn btn-primary" type="submit">Revisar cambios</button></div></form>';
    const form=dlg.querySelector('form'),status=dlg.querySelector('[role=status]'),

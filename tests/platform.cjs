@@ -92,7 +92,7 @@ assert.match(backup,/requested_by/);
 
 console.log('PASS: multi-tenant organization binding, billing/suspension backend and Control Center syntax are protected.');
 
-assert.match(contractWord,/if\(!privateContractTemplate\?\.content_base64\)return html/);
+assert.match(contractWord,/if\(!privateContractTemplate\?\.content_base64\)return renderContratosAnterior\(\)/);
 assert.match(contractWord,/!privateContractTemplate\?\.content_base64\)\{return generarContratoAnterior\(\)/);
 assert.match(contractWord,/CONTRACT_TEMPLATE_VERSION='retiro-contrato-pagare-v3'/);
 

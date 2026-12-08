@@ -71,7 +71,7 @@ async function test(){
   const retirement=d.querySelector('#ct-monto'),fee=d.querySelector('#ct-honorarios');
   assert.equal(retirement.readOnly,false);assert.equal(fee.readOnly,false);
   retirement.value='29800.50';retirement.dispatchEvent(new w.Event('input',{bubbles:true}));
-  assert.equal(d.querySelector('#ct-word-saldo').value,'29800.50');
+  assert.equal(d.querySelector('#ct-word-saldo'),null,'Withdrawal appears once');
   fee.value='7200';fee.dispatchEvent(new w.Event('input',{bubbles:true}));
   assert.equal(d.querySelector('#ct-pagare-monto').value,'12200.00');
   assert.equal(run("rpcWrites.length"),0,'Typing is a draft, not a write');
