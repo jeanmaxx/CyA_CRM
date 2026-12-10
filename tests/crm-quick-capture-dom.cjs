@@ -20,7 +20,7 @@ Object.assign(w,{CA_ORG_ID:'test-org',cloudReady:true,sesionActiva:{id:'test-use
  store:{leads:[],colaboradores:[{id:'col1',asesorId:profile,nombre:'Colaborador de prueba'}]},
  supabaseClient:{from:()=>({select(){return this},eq(){return this},order(){return this},async limit(){readDir++;return {count:1,data:[{id,profile_id:profile,full_name:'Asesor de prueba'}]}}}),
  async rpc(name,params){writes.push({name,params});if(fault)return {error:{code:'PT409',message:'Renglón 2: esta CURP ya está registrada.'}};
- return {data:params.p_rows.map((r,i)=>({record_id:'test-'+i,record_updated_at:'1',record_payload:{...r,estado:'reconsulta',...(r.renapoManualConfirmado?{nombreVerificado:true,origenNombreVerificado:'RENAPO_MANUAL'}:{})}}))};}}
+ return {data:params.p_rows.map((r,i)=>({record_id:'test-'+i,record_updated_at:'1',record_payload:{...r,estado:'semanas',...(r.renapoManualConfirmado?{nombreVerificado:true,origenNombreVerificado:'RENAPO_MANUAL'}:{})}}))};}}
 });
 function change(node,value){node.value=value;node.dispatchEvent(new w.Event('change',{bubbles:true}));}
 function set(row,key,value){row.querySelector('[data-field='+key+']').value=value;}
@@ -95,6 +95,14 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   ctrl(first,'Pegar nombre de RENAPO').click();await tick();
   assert.equal(first.querySelector('[data-field=nombre]').value,'María José Peña');assert.equal(writes.length,0);
   assert.equal(d.activeElement,first.querySelector('[data-field=telefono]'));
+  const phone=first.querySelector('[data-field=telefono]');
+  assert(first.querySelector('.cya-qc-error').hidden,'Pasting an incomplete row shows no red warning');
+  assert(!phone.hasAttribute('aria-invalid'));
+  phone.value='442';phone.dispatchEvent(new w.Event('input',{bubbles:true}));
+  assert(first.querySelector('.cya-qc-error').hidden,'Typing a partial phone number shows no warning before save');
+  q('#cya-qc-save').click();await tick();
+  assert.equal(writes.length,0);assert.equal(phone.getAttribute('aria-invalid'),'true');
+  assert.match(first.querySelector('.cya-qc-error').textContent,/teléfono de 10 dígitos/);
   set(first,'telefono','4420000101');set(second,'nombre','Nombre por terminar');
   ctrl(first,'Pegar nombre de RENAPO').click();await tick();
   assert.equal(writes.length,1);assert.equal(writes[0].params.p_rows.length,1);
@@ -102,7 +110,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(writes[0].params.p_rows[0].colaboradorId,'col1');
   assert.equal(w.store.leads[0].nombreVerificado,true);assert(q('dialog.cya-qc-dialog').open);
   assert(!first.isConnected);assert(second.isConnected);
-  assert.match(q('#cya-qc-status').textContent,/Nombre verificado por ti/);
+  assert.match(q('#cya-qc-status').textContent,/Revisión de semanas \/ NSS.*Nombre verificado por ti/);
   assert.equal(second.querySelector('[data-field=nombre]').value,'Nombre por terminar');
   assert.equal(second.querySelector('#cya-qc-advisor').value,id);
   assert.equal(second.querySelector('#cya-qc-collab').value,'col1');
@@ -142,6 +150,16 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   set(q('.cya-qc-row'),'nombre','Sin guardar');backdrop();
   prompt.querySelector('[data-unsaved-discard]').click();await tick();
   assert(!q('.cya-qc-dialog'));assert.equal(writes.length,2);
+  writes=[];w.store.leads=[];await w.CyaQuickCapture.open();change(q('#cya-qc-advisor'),id);
+  const delayed=q('.cya-qc-row');
+  set(delayed,'curp','XEXX010101MNERXX08');
+  w.navigator.clipboard.readText=async()=>'María José Peña';
+  ctrl(delayed,'Pegar nombre de RENAPO').click();await tick();
+  assert.equal(writes.length,0);
+  set(delayed,'telefono','4420000103');q('#cya-qc-save').click();await tick();
+  assert.equal(writes[0].params.p_rows[0].renapoManualConfirmado,true);
+  assert.equal(w.store.leads[0].estado,'semanas');
+  assert.match(notify,/Revisión de semanas \/ NSS/);
   const panel=q('#tab-datos-extra'),parent=panel.parentNode;
   const group=d.createElement('div');group.className='form-group';group.innerHTML='<input id="fc-afore" value="Coppel">';parent.append(group);
   const ids=['fc-curp','fc-nombre','fc-telefono','fc-nss','fc-ciudad','fc-domicilio','fc-afore','fc-banco','fc-colaborador','fc-honorarios','fc-servicio'];
