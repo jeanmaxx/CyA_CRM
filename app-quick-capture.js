@@ -12,6 +12,8 @@ const keys={curp:['CURP',18],nombre:['Nombre completo',140],telefono:['Teléfono
  nss:['NSS',11],ciudad:['Ciudad',100],domicilio:['Domicilio',220],afore:['AFORE',65],banco:['Banco',65]};
 const curpShape=/^[A-Z][AEIOUX][A-Z]{2}\d{6}[HM][A-Z]{5}[A-Z0-9]\d$/;
 let dlg=null, saving=false, readingClipboard=false, advisor=null, collaborator=null, entries=null, status=null, counter=0, list=[], assignmentBaseline=[];
+const pendingRenapo=new WeakMap();
+const phoneDigits=value=>value.trim().replace(/\D/g,'').replace(/^52(?=\d{10}$)/,'');
 const option=(v,k)=>new w.Option(v,k);
 const pick=(target,items,chosen)=>{target.replaceChildren(...items.map(([k,v])=>option(v,k)));if(items.some(([k])=>k===chosen))target.value=chosen;};
 function teams(){
@@ -76,8 +78,14 @@ async function pasteField(input){
  }
  const name=parsed.value;
  input.value=name;input.dispatchEvent(new w.Event('input',{bubbles:true}));
- const prepared=drafts(card);
- if(!prepared)return;
+ const curp=curpField.value.trim();
+ if(curpShape.test(curp))pendingRenapo.set(card,{curp,name});
+ const prepared=drafts(card,{quiet:true});
+ if(!prepared){
+  feedback('Nombre pegado. Completa los datos y pulsa Guardar.','neutral');
+  if(!/^\d{10}$/.test(phoneDigits(card.querySelector('[data-field=telefono]').value)))card.querySelector('[data-field=telefono]').focus();
+  return;
+ }
  prepared.data[0].renapoManualConfirmado=true;
  await commit(prepared,card);
 }
@@ -132,6 +140,16 @@ function row(){
  const warn=d.createElement('p');warn.className='cya-qc-error';warn.id='cya-qc-error-'+counter;warn.hidden=true;warn.setAttribute('role','status');
  for(const f of card.querySelectorAll('input'))f.setAttribute('aria-describedby',warn.id);
  card.append(basic,extras,warn);
+ card.addEventListener('input',event=>{
+  const input=event.target,k=input.dataset.field;
+  if(k==='curp'||k==='nombre'){
+   const pending=pendingRenapo.get(card);
+   if(pending&&input.value.trim()!==pending[k==='curp'?'curp':'name'])pendingRenapo.delete(card);
+  }
+  if(k==='telefono'&&input.getAttribute('aria-invalid')==='true'&&/^\d{10}$/.test(phoneDigits(input.value))){
+   input.removeAttribute('aria-invalid');issue(card,'');
+  }
+ });
  if(!first){
   const remove=Object.assign(d.createElement('button'),{type:'button',className:'btn',textContent:'Quitar prospecto'});
   remove.onclick=()=>{removeSavedRow(card);el('cya-qc-add').focus();};
@@ -144,14 +162,15 @@ function issue(card,msg,field){
  const err=card.querySelector('.cya-qc-error');err.textContent=msg;err.hidden=!msg;
  if(field)card.querySelector('[data-field='+field+']')?.setAttribute('aria-invalid','true');
 }
-function drafts(only=null){
+function drafts(only=null,{quiet=false}={}){
  const seen=new Set(),data=[],cards=[];let bad=false;
  for(const card of only?[only]:entries.children){
-  issue(card,'');const inp=[...card.querySelectorAll('input[data-field]')];for(const f of inp)f.removeAttribute('aria-invalid');
+  const inp=[...card.querySelectorAll('input[data-field]')];
+  if(!quiet){issue(card,'');for(const f of inp)f.removeAttribute('aria-invalid');}
   const values=Object.fromEntries(inp.map(f=>[f.dataset.field,f.value.trim()]));
   const override=card.querySelector('[data-colab]').value;
   if(!Object.values(values).some(Boolean)&&!override)continue;
-  values.telefono=values.telefono.replace(/\D/g,'').replace(/^52(?=\d{10}$)/,'');
+  values.telefono=phoneDigits(values.telefono);
   values.colaboradorId=override==='__none'?null:override||collaborator.value||null;
   let error='',field='';
   if(!curpShape.test(values.curp)) [error,field]=['Revisa la CURP (18 caracteres).','curp'];
@@ -160,11 +179,24 @@ function drafts(only=null){
   else if(!/^\d{10}$/.test(values.telefono)) [error,field]=['Escribe un teléfono de 10 dígitos.','telefono'];
   else if(values.nss&&!/^\d{11}$/.test(values.nss)) [error,field]=['El NSS debe tener 11 dígitos.','nss'];
   if(values.curp)seen.add(values.curp);
-  if(error){issue(card,error,field);bad=true;}else{data.push(values);cards.push(card);}
+  if(error){if(!quiet)issue(card,error,field);bad=true;}else{data.push(values);cards.push(card);}
  }
+ if(quiet&&(bad||!data.length||(administrative()&&!advisor.value)))return null;
  if(bad){feedback(only?'Completa este renglón y vuelve a pulsar Pegar nombre de RENAPO. Todavía no se guardó.':'Corrige los campos marcados. No se guardó ningún prospecto.');const invalid=(only||entries).querySelector('[aria-invalid=true]');const details=invalid?.closest('details');if(details)details.open=true;invalid?.focus();return null;}
  if(!data.length){status.textContent='Captura al menos un prospecto.';entries.querySelector('input')?.focus();return null;}
  if(administrative()&&!advisor.value){status.textContent='Selecciona al asesor responsable.';advisor.focus();return null;}
+ if(!only){
+  const verified=cards.findIndex((card,i)=>{
+   const pending=pendingRenapo.get(card);
+   return pending?.curp===data[i].curp&&pending.name===data[i].nombre;
+  });
+  if(verified>=0&&data.length===1)data[verified].renapoManualConfirmado=true;
+  else if(verified>=0){
+   feedback('Para conservar la verificación RENAPO, pulsa el icono de pegar nombre en el renglón verificado y luego guarda el resto.');
+   cards[verified].querySelector('[aria-label="Pegar nombre de RENAPO"]')?.focus();
+   return null;
+  }
+ }
  return {data,cards};
 }
 function accept(records){
@@ -216,12 +248,13 @@ async function commit(prepared,only=null,onClosed=null){
    status.textContent='El servidor respondió sin confirmar todos los renglones. Recarga antes de reintentar.';return;
   }
   const updated=accept(result.data),n=result.data.length;
+  const destination=result.data.every(r=>r.record_payload.estado==='semanas')?' en Revisión de semanas / NSS':'';
   if(only){
    focusInput=removeSavedRow(only);assignmentBaseline=[advisor.value,collaborator.value];
    const verified=result.data[0].record_payload.nombreVerificado===true&&result.data[0].record_payload.origenNombreVerificado==='RENAPO_MANUAL';
-   feedback(verified?'Prospecto guardado en Nueva consulta. Nombre verificado por ti en RENAPO.':'Prospecto guardado en Nueva consulta, pero el servidor no confirmó la marca de RENAPO.',verified?'success':'warn');
+   feedback(verified?'Prospecto guardado'+destination+'. Nombre verificado por ti en RENAPO.':'Prospecto guardado'+destination+', pero el servidor no confirmó la marca de RENAPO.',verified?'success':'warn');
   }else{
-   dlg.close();showToast(n===1?'Prospecto guardado en Nueva consulta':n+' prospectos guardados en Nueva consulta','success');
+   dlg.close();showToast((n===1?'Prospecto guardado':n+' prospectos guardados')+destination,'success');
   }
   if(updated)renderPage('leads');
   if(!only)onClosed?.();

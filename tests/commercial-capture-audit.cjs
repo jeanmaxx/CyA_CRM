@@ -245,11 +245,14 @@ async function run(){
   await as(admin,()=>deny(()=>batch(other,[sample(8)]),'55000'));
   equal(await rows("select id from public.leads where curp='XAXX010108HNERXX09'"),[]);
   await db.exec(read('20261207204500_quick_capture_transactional_writer.sql'));
+  await db.exec(read('20261210210000_quick_capture_initial_nss.sql'));
   await as(admin,async()=>{
    await db.transaction(async tx=>{
     const saveQuick=await tx.query('select * from public.crm_quick_capture_leads($1,$2::jsonb)',
       [other,JSON.stringify([sample(8),sample(9,{colaboradorId:'col-other'})])]);
     const stored=saveQuick.rows;
+    equal(stored.map(r=>r.record_payload.estado),['semanas','semanas']);
+    equal((await tx.query('select status from public.leads where id=any($1::text[])',[stored.map(r=>r.record_id)])).rows.map(r=>r.status),['semanas','semanas']);
     equal(stored.map(r=>r.record_payload.curp),[sample(8).curp,sample(9).curp]);
     equal(stored.map(r=>r.record_payload.asesorId),[other,other]);
     assert(stored.every(r=>r.record_updated_at));
@@ -266,6 +269,7 @@ async function run(){
    const [record]=await batch(null,[sample(0,{nombre:'María Pérez',renapoManualConfirmado:true})]);
    equal(record.record_payload.asesorId,advisor);
    equal(record.record_payload.origenNombreVerificado,'RENAPO_MANUAL');
+   equal(record.record_payload.estado,'semanas');
   });
   console.log(`PASS: actual transactional CRM save, unlinked owner, actor audit, rollback and role isolation (${proofs} checks)`);
  }finally{await db.close();}
