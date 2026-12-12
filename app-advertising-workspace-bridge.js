@@ -1,0 +1,135 @@
+(function(){
+'use strict';
+let instance=null, flagRevision=0, metaColumn=true, finishedSession=0, explicitDeny=false;
+const config=()=>window.CA_CLOUD_CONFIG?.advertisingWorkspaceV2;
+const enabled=()=>Boolean(window.CyaAdvertisingWorkspaceUI&&window.CyaAdvertisingWorkspaceData&&window.CyaAdvertisingWorkspaceModel);
+const ctx=()=>{
+ const x=typeof sesionActiva!=='undefined'?sesionActiva:null;
+ return {organizationId:String((typeof CA_ORG_ID!=='undefined'?CA_ORG_ID:null)||x?.organizationId||''),
+  actorId:String(x?.id||''),role:x?.rol||'',client:typeof supabaseClient!=='undefined'?supabaseClient:null};
+};
+const ownerName=id=>typeof store!=='undefined'?(store.asesores||[]).find(x=>x.id===id)?.nombre:'';
+const catalogs=new Map();
+const catalogKey=(c,target)=>[c.organizationId,c.actorId,c.role,target].join(':');
+const campaignConfig=(target,key)=>catalogs.get(catalogKey(ctx(),target))?.find(x=>x.key===key);
+async function campaigns(target){
+ const c=ctx(),key=catalogKey(c,target);
+ const {data,error}=await c.client.rpc('advertising_workspace_campaigns',{target_org:c.organizationId,target_advisor:target});
+ if(error)throw error;
+ if(key!==catalogKey(ctx(),target))return [];
+ const rows=Array.isArray(data)?data:[];catalogs.set(key,rows);return rows;
+}
+function commissionFigures(data,target){
+ const parts=data?.participants||{};
+ if(typeof store==='undefined'||typeof comisionEfectiva!=='function'||typeof comisionEstaCobrada!=='function')return parts;
+ const list=new Map((store.clientes||[]).filter(c=>String(c.asesorId)===target&&!c.descartado&&!c.devueltoAProspectos).map(c=>[c.id,c]));
+ const lookup=id=>list.get(id);
+ const amounts=c=>{
+  if(typeof tieneMontoFinanciero!=='function'||(!tieneMontoFinanciero(c.comision)&&!tieneMontoFinanciero(c.comisionCalc)))return null;
+  const cents=x=>Number.isFinite(x)&&x>=0?Math.round(x*100):null;
+  const participant=String(c.colaboradorId||'principal'), paid=comisionEstaCobrada(c);
+  if(participant==='principal')return {participant,paid,advisorCents:cents(comisionEfectiva(c))};
+  const collaborator=(store.colaboradores||[]).find(x=>String(x.id)===participant&&String(x.asesorId)===target);
+  if(!collaborator||typeof comisionDelAsesor!=='function'||typeof comisionDelColaborador!=='function')return null;
+  return {participant,paid,advisorCents:cents(comisionDelAsesor(c,collaborator)),collaboratorCents:cents(comisionDelColaborador(c,collaborator))};
+ };
+ const result=window.CyaAdvertisingWorkspaceModel.rollupCommissions({refs:data.financial_refs,parts,lookup,amounts});
+ return Object.fromEntries([...new Set([...Object.keys(parts),...Object.keys(result)])].map(id=>[id,{...parts[id],...result[id]}]));
+}
+async function cohort({target,organizationId,campaign,from,to},explicit){
+ const cfg=campaignConfig(target,campaign);
+ if(!cfg)return {};
+ const frozen=await closedSource({target,organizationId,campaign,from,to});
+ if(!explicit&&frozen)return {...frozen.metrics,partialCut:true,verified_at:frozen.captured_at};
+ if(!cfg.adIds?.length||config()?.stagingAttributionVerified!==true)return {};
+ const client=ctx().client;
+ const scope={target_org:organizationId,target_advisor:target,date_from:from,date_to:to,ad_ids:explicit??cfg.adIds};
+ const work=[client.rpc('advertising_workspace_cohort',scope)];
+ if(cfg.accountId&&config()?.stagingProviderVerified===true)
+  work.push(client.rpc('advertising_workspace_provider_totals',{...scope,target_account:cfg.accountId}));
+ const [crm,provider]=await Promise.all(work);
+ if(crm.error)throw crm.error;
+ const {financial_refs, ...summary}=crm.data||{};
+ if(!explicit&&Array.isArray(financial_refs))summary.participants=commissionFigures(crm.data,target);
+ return {...summary,...(!provider?.error?provider?.data||{}:{})};
+}
+const sourceReads=new Map();
+async function closedSource({target,organizationId,campaign,from,to}){
+ if(campaign!=='diciembre')return null;
+ const c=ctx(), key=[catalogKey(c,target),campaign,from,to].join('|');
+ if(!sourceReads.has(key))sourceReads.set(key,c.client.rpc('advertising_workspace_closed_source',{
+  target_org:organizationId,target_advisor:target,campaign,date_from:from,date_to:to
+ }).then(r=>{if(r.error)throw r.error;return r.data;}));
+ return sourceReads.get(key);
+}
+const open=()=>{
+ if(!enabled())return null;
+ if(!instance){
+  instance=window.CyaAdvertisingWorkspaceUI.create({
+   context:ctx,data:window.CyaAdvertisingWorkspaceData,model:window.CyaAdvertisingWorkspaceModel,
+   repaint:()=>{if(typeof currentPage!=='undefined'&&currentPage==='rendimiento')renderPage('rendimiento');},
+   providers:{
+    campaigns,
+    participants:id=>typeof store!=='undefined'?(store.colaboradores||[]).filter(x=>String(x.asesorId)===id&&x.activo!==false).map(x=>[String(x.id),x.nombre]):[],
+    ownerName,
+    facts:args=>cohort(args),
+    async adFacts(args){
+     const frozen=await closedSource(args);if(frozen)return Array.isArray(frozen.ads)?frozen.ads:[];
+     const campaign=campaignConfig(args.target,args.campaign);
+     if(!campaign||config()?.stagingAttributionVerified!==true)return [];
+     const results=await Promise.all([...new Set(campaign.adIds||[])].map(async (id,index)=>{
+      const facts=await cohort(args,[id]);
+      return {...facts,label:campaign.adLabels?.[id]||('Anuncio '+(index+1))};
+     }));
+     return results;
+    },
+    openSettings:()=>{if(typeof navigate==='function')navigate('cuenta');}
+   },
+   print:()=>{document.body.classList.add('aw-printing');try{window.print();}finally{document.body.classList.remove('aw-printing');}}
+  });
+  for(const ev of ['click','change','submit','toggle'])document.addEventListener(ev,instance.onEvent,ev==='toggle');
+ }
+ return instance;
+};
+const flagsApi=id=>{const c=ctx();return window.CyaAdvertisingWorkspaceData.open({...c,advisorId:id});};
+async function loadAdvisorFlags(id){
+ const pane=document.getElementById('as-aw-access'),report=document.getElementById('as-aw-report'),origin=document.getElementById('as-aw-origin'),note=document.getElementById('as-aw-note'),role=document.getElementById('as-rol');
+ if(!pane||!report||!origin||!note||!role)return;
+ const rev=++flagRevision; report.checked=origin.checked=false;report.disabled=origin.disabled=true;note.textContent='';
+ pane.hidden=!enabled()||ctx().role!=='tech_admin';if(pane.hidden)return;
+ const visible=()=>{pane.style.display=role.value==='asesor'?'':'none';};
+ role.removeEventListener('change',role._awVisible||(()=>{}));role._awVisible=visible;role.addEventListener('change',visible);visible();
+ try{
+  const flags=id&&/^[a-f0-9-]{36}$/i.test(id)?await flagsApi(id).grant():null;
+  if(rev!==flagRevision)return;
+  report.checked=Boolean(flags?.reporting_enabled);origin.checked=Boolean(flags?.meta_origin_visible);
+  report.disabled=origin.disabled=false;
+ }catch{if(rev===flagRevision)note.textContent='No se pudieron consultar los permisos; no se modificarán.';}
+}
+async function saveAdvisorFlags(id){
+ if(!enabled()||ctx().role!=='tech_admin')return false;
+ const pane=document.getElementById('as-aw-access'),r=document.getElementById('as-aw-report'),o=document.getElementById('as-aw-origin');
+ if(!pane||pane.hidden||pane.style.display==='none'||!r||!o||r.disabled||o.disabled)return false;
+ await flagsApi(id).setGrant({reportingEnabled:r.checked,metaOriginVisible:o.checked});return true;
+}
+window.CyaAdvertisingWorkspaceBridge={
+ enabled,
+ async enter(){
+  if(!enabled())return false;
+  const c=ctx(), run=++finishedSession;metaColumn=true;explicitDeny=false;
+  const same=()=>finishedSession===run&&ctx().actorId===c.actorId&&ctx().organizationId===c.organizationId&&ctx().role===c.role;
+  if(c.role==='asesor'||c.role==='advisor'){
+   try{const p=await flagsApi(c.actorId).grant();if(same()&&p){metaColumn=Boolean(p.meta_origin_visible);explicitDeny=p.reporting_enabled===false;}}
+   catch{if(same())metaColumn=true;}
+  }
+  if(!same())return false;
+  if(typeof currentPage!=='undefined'&&currentPage==='leads'&&typeof renderPage==='function')renderPage('leads');
+  return await open()?.enter()||false;
+ },
+ showMetaColumn(){return !enabled()||metaColumn;},
+ deniesFallback(){return explicitDeny;},
+ loadAdvisorFlags,saveAdvisorFlags,
+ clear(){metaColumn=true;explicitDeny=false;flagRevision++;finishedSession++;catalogs.clear();sourceReads.clear();instance?.clear();},
+ render(){return open()?.render()||'';}
+};
+})();

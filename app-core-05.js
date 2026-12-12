@@ -1118,6 +1118,7 @@ function openModalAsesor(id){
   setVal('as-email',a?a.email:'');
   setVal('as-rol',a?a.rol:'asesor');
   setVal('as-activo',a?(a.activo===false?'false':'true'):'true');
+  window.CyaAdvertisingWorkspaceBridge?.loadAdvisorFlags(id);
   setVal('as-pin','');
   setVal('as-pin2','');
   const requerido=id?'':'*';

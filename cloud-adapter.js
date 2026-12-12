@@ -633,6 +633,10 @@ guardarAsesor=async function(){
       active:getVal('as-activo')!=='false',
     });
     const userId=result.userId;
+    let adAccessWarning=false;
+    if(getVal('as-rol')==='asesor'&&!technicalBootstrapMode){
+      try{await window.CyaAdvertisingWorkspaceBridge?.saveAdvisorFlags(userId);}catch(_){adAccessWarning=true;}
+    }
     let foto=anterior?.foto || '';
     let fotoPath=anterior?.fotoPath || '';
     if(asesorFotoTemp&&!technicalBootstrapMode){
@@ -657,7 +661,7 @@ guardarAsesor=async function(){
     }else store.asesores.push(asesor);
     if(sesionActiva?.id===userId){sesionActiva={...asesor};actualizarSidebarSesion();}
     await cloudSyncNow({throwOnError:true});
-    closeModal('modal-asesor');technicalBootstrapMode=false;renderPage(isTechnicalAdmin()?'asesores':'cuenta');showToast(anterior?'Asesor actualizado':'Asesor creado','success');
+    closeModal('modal-asesor');technicalBootstrapMode=false;renderPage(isTechnicalAdmin()?'asesores':'cuenta');showToast(adAccessWarning?'Se guardó la cuenta, pero no los permisos de publicidad. Revisa la ficha.':anterior?'Asesor actualizado':'Asesor creado',adAccessWarning?'warn':'success');
   }catch(error){console.error(error);showToast('No se pudo guardar el asesor: '+error.message,'warn');}
 };
 

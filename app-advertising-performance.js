@@ -14,7 +14,7 @@ const currentView=()=>{
 const sameView=(a,b)=>a.advisorId===b.advisorId&&a.organizationId===b.organizationId;
 const labelTab=t=>t==='Finanzas'?'Ganancias reales':t;
 const noData='No disponible';
-let closedCutActive=false;
+let closedCutActive=false, fullWorkspaceActive=false;
 let selectedAccount='', sandbox=null, history=null, lastView=null, pilot=null, pilotProbe=null;
 // The isolated connector is opt-in and restricted to a local test host.
 // No production configuration supplies proof or turns on these REST reads.
@@ -30,9 +30,13 @@ function showPilotNav(show){
 window.cyaAdvertisingCheckPilot=async function(clientOverride){
  const view=currentView(), client=clientOverride||(typeof supabaseClient!=='undefined'?supabaseClient:null);
  if(pilotProbe)pilotProbe.abort();pilotProbe=new AbortController();
- const request=pilotProbe;pilot=null;closedCutActive=false;window.CyaAdvertisingCutPreview?.clear();showPilotNav(false);
+ const request=pilotProbe;pilot=null;closedCutActive=false;fullWorkspaceActive=false;window.CyaAdvertisingWorkspaceBridge?.clear();window.CyaAdvertisingCutPreview?.clear();showPilotNav(false);
  if(!onHosted()||!view.advisorId||!window.CyaAdvertisingHistory||!client)return false;
  try{
+  const full=await window.CyaAdvertisingWorkspaceBridge?.enter();
+  if(pilotProbe!==request||request.signal.aborted||!sameView(view,currentView()))return false;
+  if(window.CyaAdvertisingWorkspaceBridge?.deniesFallback?.())return false;
+  if(full){fullWorkspaceActive=true;showPilotNav(true);if(typeof currentPage!=='undefined'&&currentPage==='rendimiento')refresh();return true;}
   const checked=await window.CyaAdvertisingCutPreview?.enter({client,view,signal:request.signal,
    sameView:()=>pilotProbe===request&&sameView(view,currentView())});
   if(pilotProbe!==request||request.signal.aborted||!sameView(view,currentView()))return false;
@@ -49,7 +53,7 @@ function clearHistory(){
  if(old?.controller)old.controller.abort();
 }
 window.cyaAdvertisingForget=function(){
- closedCutActive=false;window.CyaAdvertisingCutPreview?.clear();
+ fullWorkspaceActive=false;window.CyaAdvertisingWorkspaceBridge?.clear();closedCutActive=false;window.CyaAdvertisingCutPreview?.clear();
  clearHistory();lastView=null;selectedAccount='';campaign='';presenting=false;reportMode='conversion';
  if(pilotProbe)pilotProbe.abort();pilotProbe=null;pilot=null;showPilotNav(false);
  const panel=document.querySelector('[data-advertising-workspace]');
@@ -167,6 +171,7 @@ window.renderAdvertisingPerformance=function(snapshot=null){
  if(lastView&&!sameView(lastView,view)){clearHistory();selectedAccount='';campaign='';presenting=false;reportMode='conversion';}
  lastView=view;
  if(!advisor||!window.CyaAdvertisingMetrics)return '<div class="card">Inicia sesión para consultar tus resultados personales.</div>';
+ if(fullWorkspaceActive)return window.CyaAdvertisingWorkspaceBridge?.render()||'<p>Rendimiento publicitario no disponible.</p>';
  if(closedCutActive){const closed=window.CyaAdvertisingCutPreview?.render();if(closed)return closed;}
  const authorizedPilot=myPilot(view);
  if(onHosted()&&!authorizedPilot)return '<div class="card">Rendimiento publicitario todavía no está habilitado para esta cuenta.</div>';
