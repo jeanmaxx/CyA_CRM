@@ -685,6 +685,7 @@
     return synced;
   };
 
+  const useSeparateMetaColumn=()=>window.CyaAdvertisingWorkspaceBridge?.showMetaColumn()!==false;
   function isMetaNewLead(l){
     const source=String(l?.fuenteContacto||l?.origen?.fuente||'').toLowerCase();
     return l?.estado!=='archivado'&&l?.estado!=='aprobado'&&l?.estado!=='reconsulta'&&!l?.revisionSolicitada&&isMetaLead(l);
@@ -948,8 +949,8 @@
     window.abrirCurpsPendientes=function(){
       const visible=typeof leadsVistaActual==='function'?leadsVistaActual():(store?.leads||[]);
       const groups=[
-        {id:'meta',title:'Nuevos Meta Ads',leads:visible.filter(isMetaNewLead)},
-        {id:'semanas',title:'En revisión de semanas / NSS',leads:visible.filter(l=>l?.estado==='semanas'&&!isMetaNewLead(l))},
+        {id:'meta',title:'Nuevos Meta Ads',leads:useSeparateMetaColumn()?visible.filter(isMetaNewLead):[]},
+        {id:'semanas',title:'En revisión de semanas / NSS',leads:visible.filter(l=>l?.estado==='semanas'&&(!useSeparateMetaColumn()||!isMetaNewLead(l)))},
         {id:'reconsulta',title:'Pendiente de nueva consulta',leads:visible.filter(l=>l?.estado==='reconsulta')}
       ];
       let modal=document.getElementById('cya-curps-priority-modal');
@@ -1064,6 +1065,11 @@
   function applyMetaNewColumn(){
     const kanban=document.querySelector('.leads-kanban');
     if(!kanban)return;
+    if(!useSeparateMetaColumn()){
+      document.getElementById('cya-meta-new-column')?.remove();
+      installReconsultaColumn(kanban);
+      enhanceProspectKanban(kanban);installColumnSorting(kanban);return;
+    }
     const leads=(typeof leadsVistaActual==='function'?leadsVistaActual():(store?.leads||[])).filter(isMetaNewLead);
 
     let col=document.getElementById('cya-meta-new-column');
