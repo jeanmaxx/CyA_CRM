@@ -82,15 +82,22 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
  }
  async function refreshLive(){
   const s=st;if(!stable(s)||s.status!=='ready'||!current(s)||s.saving||s.saved||s.tab==='Aportaciones y costos'||s.liveLoading)return;
-  const ver=serial,tab=s.tab,args={target:s.target,organizationId:s.org,campaign:s.campaign,from:s.from,to:s.to};
+  const ver=serial,tab=s.tab, selected=current(s);
+  const defaultRecent=selected&&!selected.to&&s.from===selected.from&&s.to===(selected.observedTo||now());
   s.liveLoading=true;
   try{
    const api=client(s), grant=await api.grant();
    if(!stable(s)||ver!==serial||s.tab!==tab||s.saved)return;
    if(!grant?.reporting_enabled){s.status='denied';s.facts={};s.activeAds=[];repaint();return;}
+   const campaigns=await Promise.resolve(providers.campaigns?.(s.target)).catch(()=>null);
+   if(!stable(s)||ver!==serial||s.tab!==tab||s.saved||s.saving)return;
+   const latest=Array.isArray(campaigns)?campaigns.find(c=>c.key===s.campaign):null;
+   const nextTo=defaultRecent&&latest?.observedTo&&latest.observedTo>s.to&&latest.observedTo<=now()?latest.observedTo:s.to;
+   const args={target:s.target,organizationId:s.org,campaign:s.campaign,from:s.from,to:nextTo};
    const [facts,ads,ledger]=await Promise.all([providers.facts?.(args)??{},providers.adFacts?.(args)??[],api.movements(s.campaign)]);
    if(!stable(s)||ver!==serial||s.tab!==tab||s.saved||s.saving)return;
-   s.facts=facts??{};s.activeAds=Array.isArray(ads)?ads:[];s.ledger=ledger;
+   if(latest)s.campaigns=campaigns;
+   s.to=nextTo;s.facts=facts??{};s.activeAds=Array.isArray(ads)?ads:[];s.ledger=ledger;
    if(s.tab==='Comparativas')await loadComparison(s);else repaint();
   }catch{ /* background errors never overwrite the last visible verified cut */ }
   finally{s.liveLoading=false;}
@@ -211,7 +218,8 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
   const row=k=>{
    const a=f.participants[k]||{investedCents:f.spendCents===null?null:0,costCents:0,internalPendingCents:0},p=by[k]||{};
    const add=k!==actorKey&&roster(s).some(([id])=>id===k)?btn('+','data-aw-add-funding data-participant="'+hc(k)+'" aria-label="Registrar aportación de '+hc(label(s,k))+'"'):'';
-   return [hc(label(s,k)),hc(cash(a.investedCents))+' '+add,hc(cash(a.costCents)),hc(num(p.assigned)),hc(num(p.approved)),hc(num(p.converted)),hc(cash(p.commissionCents)),hc(cash(p.collectedCommissionCents)),hc(cash(p.collectedCommissionCents==null||a.investedCents===null?null:p.collectedCommissionCents-a.investedCents-a.costCents))];
+   const assign=providers.assignProspect&&roster(s).some(([id])=>id===k)?btn('+','data-aw-assign data-participant="'+hc(k)+'" aria-label="Asignar prospecto a '+hc(label(s,k))+'"'):'';
+   return [hc(label(s,k)),hc(cash(a.investedCents))+' '+add,hc(cash(a.costCents)),hc(num(p.assigned))+' '+assign,hc(num(p.approved)),hc(num(p.converted)),hc(cash(p.commissionCents)),hc(cash(p.collectedCommissionCents)),hc(cash(p.collectedCommissionCents==null||a.investedCents===null?null:p.collectedCommissionCents-a.investedCents-a.costCents))];
   };
   const collaborators=[...ids].filter(k=>k!==actorKey);
   const main=f.participants[actorKey]?.investedCents??null;
@@ -315,6 +323,14 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
   if(e.type!=='click'||!b)return;
   const d=b.dataset;
   if(names.includes(d.awTab)){s.tab=d.awTab;s.saved=null;s.msg='';return s.tab==='Comparativas'&&s.comparison==='idle'?loadComparison(s):repaint();}
+  if('awAssign'in d&&providers.assignProspect){
+   const ver=serial,participant=d.participant;
+   if(!roster(s).some(([id])=>id===participant))return;
+   return providers.assignProspect({target:s.target,organizationId:s.org,campaign:s.campaign,from:s.from,to:s.to,participant,
+    title:'Asignar a '+label(s,participant),assignedName:id=>label(s,id||actorKey),still:()=>stable(s)&&ver===serial}).then(ok=>{
+      if(ok&&stable(s)&&ver===serial){s.msg='Asignación guardada en el expediente. Totales actualizados.';return refreshLive();}
+   });
+  }
   if('awAddFunding'in d){s.tab='Aportaciones y costos';s.mode='contribution';s.fundParticipant=d.participant||'';s.editId='';s.msg='';return repaint();}
   if('awPrint'in d){
    const ver=serial;

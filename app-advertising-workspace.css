@@ -45,3 +45,6 @@
 .aw-track .aw-tone-blue{background:#3984e5}.aw-track .aw-tone-violet{background:#9264e5}.aw-track .aw-tone-gold{background:#ce982e}.aw-track .aw-tone-coral{background:#db695e}.aw-track .aw-tone-grey{background:#8190a5}
 @media(max-width:760px){.aw-chart-grid{grid-template-columns:1fr}}
 @media print{body.aw-printing [data-aw-current] .aw-track{background:#dbe4ec!important;print-color-adjust:exact}body.aw-printing [data-aw-current] .aw-track i{background:#338995!important;print-color-adjust:exact}}
+.aw-assignment{width:min(570px,calc(100% - 28px));padding:20px;max-height:90vh;overflow:auto;color:var(--text-primary);background:var(--bg-card);border:1px solid var(--border)}
+.aw-assignment form{display:grid;gap:12px}.aw-assignment label{display:grid;gap:4px}.aw-assignment .aw-controls label{flex:1 1 220px}
+.aw-assignment::backdrop{background:#0a1322ba}
