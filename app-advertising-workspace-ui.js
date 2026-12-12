@@ -80,6 +80,21 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
    if(s.tab==='Comparativas')await loadComparison(s);
   }catch{if(stable(s)&&ver===serial){s.status='error';repaint();}}
  }
+ async function refreshLive(){
+  const s=st;if(!stable(s)||s.status!=='ready'||!current(s)||s.saving||s.saved||s.tab==='Aportaciones y costos'||s.liveLoading)return;
+  const ver=serial,tab=s.tab,args={target:s.target,organizationId:s.org,campaign:s.campaign,from:s.from,to:s.to};
+  s.liveLoading=true;
+  try{
+   const api=client(s), grant=await api.grant();
+   if(!stable(s)||ver!==serial||s.tab!==tab||s.saved)return;
+   if(!grant?.reporting_enabled){s.status='denied';s.facts={};s.activeAds=[];repaint();return;}
+   const [facts,ads,ledger]=await Promise.all([providers.facts?.(args)??{},providers.adFacts?.(args)??[],api.movements(s.campaign)]);
+   if(!stable(s)||ver!==serial||s.tab!==tab||s.saved||s.saving)return;
+   s.facts=facts??{};s.activeAds=Array.isArray(ads)?ads:[];s.ledger=ledger;
+   if(s.tab==='Comparativas')await loadComparison(s);else repaint();
+  }catch{ /* background errors never overwrite the last visible verified cut */ }
+  finally{s.liveLoading=false;}
+ }
  function clear(){serial++;st=null;}
  function option(value,label2,selected){return '<option value="'+hc(value)+'" '+(value===selected?'selected':'')+'>'+hc(label2)+'</option>'}
  function select(name,v,pairs){return '<select class="form-input" name="'+name+'">'+pairs.map(([key,txt])=>option(key,txt,v)).join('')+'</select>'}
@@ -200,9 +215,13 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
   };
   const collaborators=[...ids].filter(k=>k!==actorKey);
   const main=f.participants[actorKey]?.investedCents??null;
+  const known=Object.values(by), cashOut=known.length&&known.every(x=>Number.isSafeInteger(x.collectedCommissionCents))?
+   known.reduce((n,x)=>n+x.collectedCommissionCents,0):null;
+  const cashExpected=known.length&&known.every(x=>Number.isSafeInteger(x.commissionCents))?
+   known.reduce((n,x)=>n+x.commissionCents,0):null;
   const team=collaborators.length?'<details class="card aw-card" data-aw-team '+(s.teamOpen?'open':'')+'><summary>Equipo de asesores y colaboradores ('+collaborators.length+')</summary>'+table(columns,collaborators.map(row))+'</details>':'';
   return '<div class="aw-kpis">'+card('Gasto de Meta',cash(f.spendCents))+card('Aportaciones recibidas',cash(f.contributionsCents))+
-   card('Parte del asesor responsable',cash(main))+card('Saldo por aplicar',cash(f.unappliedCents))+card('Gestión y otros costos',cash(f.costsCents))+'</div>'+
+   card('Parte del asesor responsable',cash(main))+card('Saldo por aplicar',cash(f.unappliedCents))+card('Gestión y otros costos',cash(f.costsCents))+card('Comisiones generadas',cash(cashExpected))+card('Comisiones cobradas',cash(cashOut))+card('Ganancia sobre lo cobrado',cash(cashOut===null||f.spendCents===null?null:cashOut-f.spendCents-f.costsCents))+'</div>'+
    wrap('Inversión y resultados',btn('+ Registrar aportación','data-aw-add-funding')+table(columns,[row(actorKey)])+
    '<p>La ganancia descuenta inversión y costos de las comisiones cobradas. Las comisiones generadas se muestran por separado. Las aportaciones prometidas no disminuyen la inversión del responsable.</p>')+team;
  }
@@ -245,7 +264,9 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
   const f=calc(s),m=metrics(s,f),c=current(s);
   const main=s.tab==='Resumen'?cuts(s,m):s.tab==='Rentabilidad'?finances(s,f):s.tab==='Comparativas'?compare(s,m):funding(s,f);
   const stamp=s.facts.verified_at&&new Date(s.facts.verified_at);
-  const refreshLabel=!s.saved&&stamp&&Number.isFinite(+stamp)?'<p>Última comprobación de una fuente: '+hc(stamp.toLocaleString('es-MX',{timeZone:'America/Mexico_City'}))+'</p>':'';
+  const crmStamp=s.facts.crm_verified_at&&new Date(s.facts.crm_verified_at), dateTime=d=>hc(d.toLocaleString('es-MX',{timeZone:'America/Mexico_City'}));
+  const refreshLabel=s.saved?'':(stamp&&Number.isFinite(+stamp)?'<p>Corte de fuentes publicitarias: '+dateTime(stamp)+'</p>':'')+
+   (crmStamp&&Number.isFinite(+crmStamp)?'<p>Estados y comisiones del CRM consultados: '+dateTime(crmStamp)+'</p>':'');
   return '<section data-aw-current class="aw-shell">'+
    '<header class="aw-print"><img src="/assets/brand/cya-logo-light.jpg" alt="Casillas &amp; Asociados"><strong>'+hc(s.tab+' · '+c.label)+'</strong><span>'+hc((s.saved?.period_from||s.from)+' a '+(s.saved?.period_to||s.to))+'</span></header>'+
    '<div class="aw-controls"><h1>Rendimiento publicitario</h1>'+btn('Actualizar datos','data-aw-refresh')+btn('Configuración','data-aw-settings')+btn('Exportar PDF','data-aw-print')+'</div>'+
@@ -322,7 +343,7 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
    }).catch(()=>{if(stable(s)&&ver===serial){s.msg='No se confirmó el guardado.';repaint();}});
   }
  }
- return {enter,render,clear,onEvent};
+ return {enter,render,clear,onEvent,refreshLive};
 }
 const api={create,formMoney};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.CyaAdvertisingWorkspaceUI=api;

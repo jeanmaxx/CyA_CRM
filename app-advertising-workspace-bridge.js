@@ -1,7 +1,6 @@
 (function(){
 'use strict';
 let instance=null, flagRevision=0, metaColumn=true, finishedSession=0, explicitDeny=false;
-const config=()=>window.CA_CLOUD_CONFIG?.advertisingWorkspaceV2;
 const enabled=()=>Boolean(window.CyaAdvertisingWorkspaceUI&&window.CyaAdvertisingWorkspaceData&&window.CyaAdvertisingWorkspaceModel);
 const ctx=()=>{
  const x=typeof sesionActiva!=='undefined'?sesionActiva:null;
@@ -22,7 +21,9 @@ async function campaigns(target){
 function commissionFigures(data,target){
  const parts=data?.participants||{};
  if(typeof store==='undefined'||typeof comisionEfectiva!=='function'||typeof comisionEstaCobrada!=='function')return parts;
- const list=new Map((store.clientes||[]).filter(c=>String(c.asesorId)===target&&!c.descartado&&!c.devueltoAProspectos).map(c=>[c.id,c]));
+ const references=Array.isArray(data?.financial_refs)?data.financial_refs:[];
+ const list=new Map(references.filter(x=>x?.id&&x.finance).map(x=>[x.id,{...x.finance,id:x.id,asesorId:target,
+  colaboradorId:x.participant&&x.participant!=='principal'?x.participant:null}]));
  const lookup=id=>list.get(id);
  const amounts=c=>{
   if(typeof tieneMontoFinanciero!=='function'||(!tieneMontoFinanciero(c.comision)&&!tieneMontoFinanciero(c.comisionCalc)))return null;
@@ -36,30 +37,36 @@ function commissionFigures(data,target){
  const result=window.CyaAdvertisingWorkspaceModel.rollupCommissions({refs:data.financial_refs,parts,lookup,amounts});
  return Object.fromEntries([...new Set([...Object.keys(parts),...Object.keys(result)])].map(id=>[id,{...parts[id],...result[id]}]));
 }
-async function cohort({target,organizationId,campaign,from,to},explicit){
- const cfg=campaignConfig(target,campaign);
- if(!cfg)return {};
- const frozen=await closedSource({target,organizationId,campaign,from,to});
- if(!explicit&&frozen)return {...frozen.metrics,partialCut:true,verified_at:frozen.captured_at};
- if(!cfg.adIds?.length||config()?.stagingAttributionVerified!==true)return {};
- const client=ctx().client;
- const scope={target_org:organizationId,target_advisor:target,date_from:from,date_to:to,ad_ids:explicit??cfg.adIds};
- const work=[client.rpc('advertising_workspace_cohort',scope)];
- if(cfg.accountId&&config()?.stagingProviderVerified===true)
-  work.push(client.rpc('advertising_workspace_provider_totals',{...scope,target_account:cfg.accountId}));
- const [crm,provider]=await Promise.all(work);
- if(crm.error)throw crm.error;
- const {financial_refs, ...summary}=crm.data||{};
- if(!explicit&&Array.isArray(financial_refs))summary.participants=commissionFigures(crm.data,target);
- return {...summary,...(!provider?.error?provider?.data||{}:{})};
-}
-const sourceReads=new Map();
-async function closedSource({target,organizationId,campaign,from,to}){
+const reads=new Map();
+async function bundle({target,organizationId,campaign,from,to}){
  const c=ctx(), key=[catalogKey(c,target),campaign,from,to].join('|');
- if(!sourceReads.has(key))sourceReads.set(key,c.client.rpc('advertising_workspace_closed_source',{
-  target_org:organizationId,target_advisor:target,campaign,date_from:from,date_to:to
- }).then(r=>{if(r.error)throw r.error;return r.data;}));
- return sourceReads.get(key);
+ if(reads.has(key))return reads.get(key);
+ const params={target_org:organizationId,target_advisor:target,campaign,date_from:from,date_to:to};
+ const task=(async()=>{
+  const [baseline,live]=await Promise.all([
+   c.client.rpc('advertising_workspace_closed_source',params),
+   c.client.rpc('advertising_workspace_live_crm',params)
+  ]);
+  if(baseline.error)throw baseline.error;
+  // Do not erase the closed provider metrics if the optional live CRM source is not yet available.
+  if(live.error&&live.error.code!=='PGRST202'&&live.error.code!=='42883')throw live.error;
+  const frozen=baseline.data, delta=live.data;
+  const facts={...(frozen?.metrics||{}),partialCut:Boolean(frozen),verified_at:frozen?.captured_at||null};
+  if(delta){
+   // A live revision can change operational status, never provider spend or the original saved cut.
+   for(const k of ['crm_leads','customers','approved','recontact','archived','review','crm_verified_at'])facts[k]=delta[k];
+   if(frozen?.metrics?.sheet_leads==null)facts.sheet_leads=delta.sheet_leads;
+   for(const k of ['docs_incompletos','no_contesta','aprobado_no_contesta','no_quiso','imss_activo','inconsistencias_curp_nss',
+    'retiro_menos_5','retiro_5_cuestionario','sin_semanas','otros'])facts['archive_'+k]=delta['archive_'+k]??0;
+   facts.participants=commissionFigures(delta,target);
+  }
+  const cfg=campaignConfig(target,campaign);
+  const ads=Array.isArray(frozen?.ads)?frozen.ads.map((a,i)=>({...a,...delta?.per_ad?.[cfg?.adIds?.[i]]})):[];
+  return {facts,ads};
+ })();
+ reads.set(key,task);
+ task.finally(()=>{if(reads.get(key)===task)reads.delete(key);}).catch(()=>{});
+ return task;
 }
 const open=()=>{
  if(!enabled())return null;
@@ -71,17 +78,7 @@ const open=()=>{
     campaigns,
     participants:id=>typeof store!=='undefined'?(store.colaboradores||[]).filter(x=>String(x.asesorId)===id&&x.activo!==false).map(x=>[String(x.id),x.nombre]):[],
     ownerName,
-    facts:args=>cohort(args),
-    async adFacts(args){
-     const frozen=await closedSource(args);if(frozen)return Array.isArray(frozen.ads)?frozen.ads:[];
-     const campaign=campaignConfig(args.target,args.campaign);
-     if(!campaign||config()?.stagingAttributionVerified!==true)return [];
-     const results=await Promise.all([...new Set(campaign.adIds||[])].map(async (id,index)=>{
-      const facts=await cohort(args,[id]);
-      return {...facts,label:campaign.adLabels?.[id]||('Anuncio '+(index+1))};
-     }));
-     return results;
-    },
+    facts:async args=>(await bundle(args)).facts,adFacts:async args=>(await bundle(args)).ads,
     openSettings:()=>{if(typeof navigate==='function')navigate('cuenta');}
    },
    print:()=>{document.body.classList.add('aw-printing');try{window.print();}finally{document.body.classList.remove('aw-printing');}}
@@ -128,7 +125,15 @@ window.CyaAdvertisingWorkspaceBridge={
  showMetaColumn(){return !enabled()||metaColumn;},
  deniesFallback(){return explicitDeny;},
  loadAdvisorFlags,saveAdvisorFlags,
- clear(){metaColumn=true;explicitDeny=false;flagRevision++;finishedSession++;catalogs.clear();sourceReads.clear();instance?.clear();},
- render(){return open()?.render()||'';}
+ clear(){metaColumn=true;explicitDeny=false;flagRevision++;finishedSession++;catalogs.clear();reads.clear();instance?.clear();},
+ render(){return open()?.render()||'';},
+ refreshLive(){
+  if(document.visibilityState==='hidden'||typeof currentPage==='undefined'||currentPage!=='rendimiento')return;
+  if(document.querySelector('[data-aw-current] form:focus-within,[data-aw-current] .aw-controls select:focus,[data-aw-current] .aw-controls input:focus'))return;
+  return instance?.refreshLive();
+ }
 };
+document.addEventListener('visibilitychange',()=>window.CyaAdvertisingWorkspaceBridge.refreshLive());
+window.addEventListener('cya:crm-advertising-changed',()=>window.CyaAdvertisingWorkspaceBridge.refreshLive());
+window.setInterval(()=>window.CyaAdvertisingWorkspaceBridge.refreshLive(),45000);
 })();

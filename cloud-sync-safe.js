@@ -87,7 +87,9 @@ cloudSyncNow=async function(options={}){
   const owner=syncOwner;
   syncFlight=(async()=>{const {data,error}=await supabaseClient.rpc('crm_save_changes',{operations:ops});if(error)throw new Error(error.message);if(owner!==syncOwner)throw new Error('La cuenta cambió durante el guardado');
     for(const op of ops){syncBaseline[op.table]||={};syncVersions[op.table]||={};if(op.row){syncBaseline[op.table][op.id]=cloudCleanObject(op.row);syncVersions[op.table][op.id]=data.find(r=>r.table===op.table&&r.id===op.id)?.updated_at;}else{delete syncBaseline[op.table][op.id];delete syncVersions[op.table][op.id];}}
-    const pending=syncDiff();syncJournal(pending);syncBanner(pending.length?'Hay cambios pendientes de guardar.':'');return true;})();
+    const pending=syncDiff();syncJournal(pending);syncBanner(pending.length?'Hay cambios pendientes de guardar.':'');
+    if(ops.some(op=>op.table==='leads'||op.table==='clients'))window.dispatchEvent(new Event('cya:crm-advertising-changed'));
+    return true;})();
   try{return await syncFlight;}catch(e){syncBanner('No se confirmó el guardado: '+e.message);if(options.throwOnError)throw e;return false;}finally{syncFlight=null;}
 };
 cloudQueueSync=function(){if(!cloudReady)return;try{syncJournal(syncDiff());}catch(e){return;}clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>cloudSyncNow(),250);};
