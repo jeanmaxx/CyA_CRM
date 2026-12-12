@@ -33,7 +33,15 @@ function envKey(jsonName:string,legacyName:string){
   }catch(_){ }
   return Deno.env.get(legacyName)||'';
 }
-function declaredEligibility(answers: Record<string, unknown>) {
+// Meta Sheets keeps the form ID in answers.raw (with an optional "f:" prefix).
+const META_V3_PILOT_FORM_ID = '29940467835594322';
+function isMetaV3Pilot(formId: unknown, formName: unknown, answers: Record<string, unknown>) {
+  const raw = answers.raw && typeof answers.raw === 'object' ? answers.raw as Record<string, unknown> : {};
+  const id = text(formId || raw.form_id).replace(/^f:/i, '');
+  if (id) return id === META_V3_PILOT_FORM_ID;
+  return normalizeKey(formName || raw.form_name).replace(/^_|_$/g, '') === 'c_a_retiro_desempleo_calificacion_2026_v3_piloto';
+}
+function declaredEligibility(answers: Record<string, unknown>, v3 = false) {
   const raw = answers.raw && typeof answers.raw === 'object' ? answers.raw as Record<string, unknown> : {};
   const pick = (canonical: string, needles: string[]) => {
     const direct = text(answers[canonical]);
@@ -51,21 +59,25 @@ function declaredEligibility(answers: Record<string, unknown>) {
   // Conservative interpretation: unknown or ambiguous answers never become a favorable result.
   const activo = /opcion_b|actualmente_cotiz|imss_activo|trabajando|empleo_formal|dado_de_alta|si_cotizo/.test(c)
     && !/no_estoy|sin_cotizar|ya_no|no_cotizo/.test(c);
-  const sinCotizar = activo ? 'cotiza_activo'
+  const v3Imss = c.replace(/^_|_$/g, '');
+  // The V3 answer states current status, not how many days have passed.
+  const sinCotizar = v3 && v3Imss === 'ya_no_cotizo_con_un_patron_ante_el_imss' ? 'sin_cotizar'
+    : v3 && v3Imss === 'actualmente_sigo_cotizando_con_un_patron_ante_el_imss' ? 'cotiza_activo'
+    : activo ? 'cotiza_activo'
     : /opcion_a|mas_de_45|45_dias|sin_cotizar|dado_de_baja|no_estoy_cotizando/.test(c) ? 'mas_45_dias_sin_cotizar'
     : 'requiere_revision';
   const semanas = /opcion_b|menos_de_2_anos|menos_de_105/.test(s) ? 'menos_105'
     : /opcion_a|al_menos_2_anos|105_o_mas|mas_de_2_anos/.test(s) ? '105_o_mas'
     : 'no_recuerda';
   const retiro = /opcion_c|menos_de_5_anos|hace_menos_de_5/.test(r) ? 'menos_5_anos'
-    : /opcion_b|mas_de_5_anos|hace_mas_de_5/.test(r) ? 'mas_5_anos'
+    : (v3 && r.replace(/^_|_$/g, '') === 'si_hace_5_anos_o_mas') || /opcion_b|mas_de_5_anos|hace_mas_de_5/.test(r) ? 'mas_5_anos'
     : /opcion_a|nunca|no_he_realizado/.test(r) ? 'nunca' : 'no_recuerda';
   const motivos = [];
   if (sinCotizar === 'cotiza_activo') motivos.push('imss_activo');
   if (retiro === 'menos_5_anos') motivos.push('retiro_menos_5');
   if (semanas === 'menos_105') motivos.push('cotizacion_insuficiente_declarada');
   const precalificacion = motivos.length ? 'probable_no_elegible'
-    : sinCotizar === 'mas_45_dias_sin_cotizar' && semanas === '105_o_mas' && ['nunca','mas_5_anos'].includes(retiro)
+    : (sinCotizar === 'mas_45_dias_sin_cotizar' || sinCotizar === 'sin_cotizar') && semanas === '105_o_mas' && ['nunca','mas_5_anos'].includes(retiro)
       ? 'favorable' : 'requiere_revision';
   return { sinCotizar, semanas, retiro, precalificacion, motivos, respuestasOriginales: { cotiza: cotizaRaw, semanas: semanasRaw, retiro: retiroRaw } };
 }
@@ -132,7 +144,8 @@ Deno.serve(async (req: Request) => {
     const now = new Date().toISOString();
     const createdAt = text(body.created_time) || now;
     const declaredAnswers = typeof body.answers === 'object' && body.answers ? body.answers as Record<string, unknown> : {};
-    const declared = declaredEligibility(declaredAnswers);
+    const v3 = isMetaV3Pilot(body.form_id, body.form_name, declaredAnswers);
+    const declared = declaredEligibility(declaredAnswers, v3);
 
     if (requestedAction === 'reactivate' && existing) {
       const oldPayload = existing.payload && typeof existing.payload === 'object' ? existing.payload as Record<string, unknown> : {};
@@ -197,6 +210,7 @@ Deno.serve(async (req: Request) => {
         formName: text(body.form_name),
         platform: text(body.platform),
         createdTime: createdAt,
+        ...(v3 ? { formVersion: 'v3' } : {}),
         answers: declaredAnswers,
       },
       elegibilidad: { porServicio: { retiro_desempleo: { declarado: declared } } },
