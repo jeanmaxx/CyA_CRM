@@ -55,7 +55,6 @@ async function cohort({target,organizationId,campaign,from,to},explicit){
 }
 const sourceReads=new Map();
 async function closedSource({target,organizationId,campaign,from,to}){
- if(campaign!=='diciembre')return null;
  const c=ctx(), key=[catalogKey(c,target),campaign,from,to].join('|');
  if(!sourceReads.has(key))sourceReads.set(key,c.client.rpc('advertising_workspace_closed_source',{
   target_org:organizationId,target_advisor:target,campaign,date_from:from,date_to:to
