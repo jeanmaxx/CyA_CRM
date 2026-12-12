@@ -68,6 +68,39 @@ async function bundle({target,organizationId,campaign,from,to}){
  task.finally(()=>{if(reads.get(key)===task)reads.delete(key);}).catch(()=>{});
  return task;
 }
+function displayError(message){const e=Error(message);e.display=message;return e;}
+async function assignProspect({target,organizationId,campaign,from,to,participant,title,assignedName,still}){
+ if(!window.CyaAdvertisingAssignment)return false;
+ const ctxBefore=ctx(),params={target_org:organizationId,target_advisor:target,campaign,date_from:from,date_to:to};
+ const active=()=>still()&&ctx().actorId===ctxBefore.actorId&&ctx().organizationId===ctxBefore.organizationId;
+ return window.CyaAdvertisingAssignment.open({title,participant:participant==='principal'?null:participant,assignedName,still:active,
+   async search(name){
+    const r=await ctxBefore.client.rpc('advertising_workspace_find_assignable_leads',{...params,search_name:name});
+    if(r.error)throw r.error;return r.data;
+   },
+   async save(item){
+    if(!active())throw displayError('La sesión o el filtro cambió. Vuelve a abrir la asignación.');
+    if(typeof syncDiff!=='function'||typeof syncFlight==='undefined'||syncFlight||syncDiff().some(op=>op.table==='leads'&&op.id===item.id))
+      throw displayError('Hay un guardado en curso o cambios pendientes en este expediente. Guárdalos antes de asignarlo.');
+    const {data,error}=await ctxBefore.client.rpc('advertising_workspace_assign_lead',{...params,lead_id:item.id,
+     target_collaborator:participant==='principal'?null:participant,expected_version:item.version});
+    if(error)throw displayError(error.code==='PT409'?'El prospecto cambió o ya se convirtió. Búscalo nuevamente.':
+     error.code==='22023'?'El colaborador ya no pertenece al equipo activo.':'No se confirmó el cambio. Verifica el expediente e intenta de nuevo.');
+    if(!active()||!data||data.id!==item.id||!data.version)return null;
+    // Rebase just the assignment. Other local edits and stale-version checks stay intact.
+    if(data.changed&&typeof syncBaseline!=='undefined'&&typeof syncVersions!=='undefined'&&typeof store!=='undefined'){
+     const lead=(store.leads||[]).find(l=>l.id===item.id&&String(l.asesorId)===target);
+     const baseline=syncBaseline.leads?.[item.id];
+     if(lead&&baseline){
+      lead.colaboradorId=data.collaborator??null;baseline.collaborator_id=data.collaborator??null;
+      baseline.payload={...baseline.payload,colaboradorId:data.collaborator??null};
+      syncVersions.leads||={};syncVersions.leads[item.id]=data.version;
+      if(typeof syncJournal==='function'){try{syncJournal(syncDiff());}catch{ /* usual outbox will report a local error */ }}
+     }
+    }
+    return data;
+   }});
+}
 const open=()=>{
  if(!enabled())return null;
  if(!instance){
@@ -79,6 +112,7 @@ const open=()=>{
     participants:id=>typeof store!=='undefined'?(store.colaboradores||[]).filter(x=>String(x.asesorId)===id&&x.activo!==false).map(x=>[String(x.id),x.nombre]):[],
     ownerName,
     facts:async args=>(await bundle(args)).facts,adFacts:async args=>(await bundle(args)).ads,
+    assignProspect,
     openSettings:()=>{if(typeof navigate==='function')navigate('cuenta');}
    },
    print:()=>{document.body.classList.add('aw-printing');try{window.print();}finally{document.body.classList.remove('aw-printing');}}
@@ -125,11 +159,11 @@ window.CyaAdvertisingWorkspaceBridge={
  showMetaColumn(){return !enabled()||metaColumn;},
  deniesFallback(){return explicitDeny;},
  loadAdvisorFlags,saveAdvisorFlags,
- clear(){metaColumn=true;explicitDeny=false;flagRevision++;finishedSession++;catalogs.clear();reads.clear();instance?.clear();},
+ clear(){metaColumn=true;explicitDeny=false;flagRevision++;finishedSession++;catalogs.clear();reads.clear();window.CyaAdvertisingAssignment?.clear();instance?.clear();},
  render(){return open()?.render()||'';},
  refreshLive(){
   if(document.visibilityState==='hidden'||typeof currentPage==='undefined'||currentPage!=='rendimiento')return;
-  if(document.querySelector('[data-aw-current] form:focus-within,[data-aw-current] .aw-controls select:focus,[data-aw-current] .aw-controls input:focus'))return;
+  if(document.querySelector('[data-aw-assignment][open],[data-aw-current] form:focus-within,[data-aw-current] .aw-controls select:focus,[data-aw-current] .aw-controls input:focus'))return;
   return instance?.refreshLive();
  }
 };
