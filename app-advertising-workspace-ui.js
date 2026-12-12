@@ -1,0 +1,280 @@
+/* Staging UI: only installed behind advertisingWorkspaceV2; server grants remain authoritative. */
+(function(root){
+'use strict';
+const names=['Resumen','Rentabilidad','Aportaciones y costos','Comparativas'];
+const hc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cash=n=>n==null?'No disponible':new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(n/100);
+const num=n=>n==null?'No disponible':String(n);
+const fmt=Object.freeze({meta_cents:['Gasto Meta',cash],meta_results:['Resultados Meta',num],sheet_leads:['Leads en Sheets',num],crm_leads:['Leads en CRM',num],customers:['Clientes',num],other_cents:['Costos del periodo',cash],contribution_cents:['Aportaciones recibidas',cash]});
+const outcomes={approved:'Aprobados sin convertir',recontact:'Para recontactar',archived:'Archivados definitivos',review:'En revisión u otra etapa'};
+const archiveCauses={"archive_docs_incompletos": "Documentación incompleta", "archive_no_contesta": "No contesta", "archive_aprobado_no_contesta": "Aprobado y no contesta", "archive_no_quiso": "No quiso continuar", "archive_imss_activo": "IMSS activo", "archive_inconsistencias_curp_nss": "Inconsistencias de CURP / NSS", "archive_retiro_menos_5": "Retiro anterior registrado", "archive_retiro_5_cuestionario": "Retiro menor a 5 años (cuestionario)", "archive_sin_semanas": "Semanas insuficientes", "archive_otros": "Otros o sin causa clasificada"};
+const dateNow=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Mexico_City'}).format(new Date());
+const ownRole=r=>r==='asesor'||r==='advisor';
+const actorKey='principal';
+const formMoney=v=>{
+ const s=String(v??'').trim().replace(',','.');
+ if(!/^\d{1,9}(\.\d{1,2})?$/.test(s))return null;
+ const [a,b='']=s.split('.'),v2=Number(a)*100+Number(b.padEnd(2,'0'));
+ return v2>0&&Number.isSafeInteger(v2)?v2:null;
+};
+function create({context,data,model,repaint,providers={},print=()=>root.print(),now=dateNow}){
+ let st,serial=0;
+ function fresh(c){return {org:c.organizationId,actor:c.actorId,role:c.role,status:'pending',tab:'Resumen',target:'',owners:[],campaigns:[],ledger:[],cuts:[],facts:{},msg:'',mode:'contribution',editId:'',left:'',right:'',benchmark:'',benchmarkFacts:null,ads:[],comparison:'idle',comparisonSeq:0};}
+ const valid=x=>x?.organizationId&&x?.actorId&&(ownRole(x.role)||x.role==='tech_admin');
+ const ctxNow=()=>context();
+ const stable=s=>st===s&&valid(ctxNow())&&s.actor===ctxNow().actorId&&s.org===ctxNow().organizationId&&s.role===ctxNow().role;
+ const client=s=>data.open({client:ctxNow().client,organizationId:s.org,advisorId:s.target,actorId:s.actor});
+ const label=(s,id)=>Object.fromEntries(roster(s))[id]||'Participante no identificado';
+ const roster=s=>[[actorKey,providers.ownerName?.(s.target)||'Asesor responsable'],...(providers.participants?.(s.target)||[])];
+ const current=s=>s.campaigns.find(x=>x.key===s.campaign);
+ const metrics=(s,finance)=>({meta_cents:s.facts.meta_cents??null,meta_results:s.facts.meta_results??null,sheet_leads:s.facts.sheet_leads??null,crm_leads:s.facts.crm_leads??null,customers:s.facts.customers??null,other_cents:finance.costsCents,contribution_cents:finance.contributionsCents,
+  ...Object.fromEntries([...Object.keys(outcomes),...Object.keys(archiveCauses)].map(k=>[k,checked(s.facts[k])]))});
+ const calc=s=>model.finances({from:s.from,to:s.to,spendCents:s.facts.meta_cents??null,entries:s.ledger,advisorKey:actorKey});
+ async function enter(){
+  const c=ctxNow();
+  clear(); if(!valid(c))return false;
+  const s=st=fresh(c);repaint();
+  try{
+   if(c.role==='tech_admin'){
+    const r=await c.client.from('advertising_workspace_grants').select('advisor_id,reporting_enabled').eq('organization_id',c.organizationId).eq('reporting_enabled',true);
+    if(r.error)throw r.error;
+    s.owners=(r.data||[]).map(x=>x.advisor_id);
+   }else{
+    s.target=c.actorId;const x=await client(s).grant();s.owners=x?.reporting_enabled?[c.actorId]:[];
+   }
+   if(!stable(s))return false;
+   if(!s.owners.length){s.status='denied';repaint();return false;}
+   await chooseOwner(s.owners[0]); return stable(s)&&s.status!=='denied'&&s.status!=='error';
+  }catch{if(stable(s)){s.status='error';repaint();}return false;}
+ }
+ async function chooseOwner(target){
+  const s=st;if(!stable(s)||!s.owners.includes(target))return;
+  const req=++serial;
+  s.target=target;s.status='pending';s.facts={};s.ads=[];repaint();
+  try{
+   const list=await providers.campaigns?.(target)||[];
+   if(!stable(s)||req!==serial)return;
+   s.campaigns=list.filter(x=>/^[a-zA-Z0-9_:-]{1,80}$/.test(x.key));
+   if(!s.campaigns.length){s.status='no_campaign';repaint();return;}
+   await chooseCampaign(s.campaigns[0].key);
+  }catch{if(stable(s)&&req===serial){s.status='error';repaint();}}
+ }
+ async function chooseCampaign(key){
+  const s=st;if(!stable(s))return;const c=s.campaigns.find(x=>x.key===key);if(!c)return;
+  s.campaign=key;s.from=c.from;s.to=c.to||now();s.left='';s.right='';s.editId='';s.saved=null;
+  s.benchmark=s.campaigns.find(x=>x.key!==key)?.key||'';await refresh();
+ }
+ async function refresh(){
+  const s=st;if(!stable(s)||!current(s))return;
+  const ver=++serial, args={target:s.target,organizationId:s.org,campaign:s.campaign,from:s.from,to:s.to};
+  s.status='pending';s.ledger=[];s.cuts=[];s.facts={};s.comparison='idle';s.benchmarkFacts=null;s.ads=[];repaint();
+  try{
+   const api=client(s);
+   const [ledger,cuts,facts]=await Promise.all([api.movements(s.campaign),api.cuts(s.campaign),providers.facts?.(args)??{}]);
+   // A change of user or selection discards any late response.
+   if(!stable(s)||ver!==serial)return;
+   const grant=await api.grant();
+   if(!stable(s)||ver!==serial)return;
+   if(!grant?.reporting_enabled){s.status='denied';repaint();return;}
+   s.ledger=ledger;s.cuts=cuts;s.facts=facts??{};s.status='ready';repaint();
+   if(s.tab==='Comparativas')await loadComparison(s);
+  }catch{if(stable(s)&&ver===serial){s.status='error';repaint();}}
+ }
+ function clear(){serial++;st=null;}
+ function option(value,label2,selected){return '<option value="'+hc(value)+'" '+(value===selected?'selected':'')+'>'+hc(label2)+'</option>'}
+ function select(name,v,pairs){return '<select class="form-input" name="'+name+'">'+pairs.map(([key,txt])=>option(key,txt,v)).join('')+'</select>'}
+ function btn(text,attr,cls=''){return '<button class="btn '+cls+'" type="button" '+attr+'>'+hc(text)+'</button>'}
+ function card(k,v){return '<article class="card aw-kpi"><span>'+hc(k)+'</span><strong>'+hc(v)+'</strong></article>'}
+ function table(head,rows){return '<div class="aw-scroll"><table class="table"><thead><tr>'+head.map(x=>'<th scope="col">'+hc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(y=>'<td>'+y+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
+ const wrap=(title,body)=>'<section class="card aw-card"><h2>'+hc(title)+'</h2>'+body+'</section>';
+ function outcomesPanel(m){
+  const causes=Object.entries(archiveCauses).filter(([k])=>checked(m[k])>0).map(([k,v])=>[hc(v),hc(num(m[k]))]);
+  const conversion=checked(m.crm_leads)>0&&checked(m.customers)!==null
+    ?new Intl.NumberFormat('es-MX',{style:'percent',maximumFractionDigits:1}).format(m.customers/m.crm_leads):'No disponible';
+  return wrap('Qué pasó con los prospectos','<div class="aw-kpis">'+card('Conversión a cliente en CRM',conversion)+
+   Object.entries(outcomes).map(([k,v])=>card(v,num(checked(m[k])))).join('')+'</div>'+
+   (causes.length?table(['Motivo de archivo definitivo','Prospectos'],causes):''));
+ }
+ function cuts(s,m){
+  const rows=s.cuts.map(x=>[x.captured_at?hc(new Date(x.captured_at).toLocaleString('es-MX',{timeZone:'America/Mexico_City'})):'',hc(x.period_from+' a '+x.period_to),btn('Ver corte','data-aw-snapshot="'+hc(x.id)+'"')]);
+  const dataSet=s.saved?.metrics??m;
+  return '<div class="aw-kpis">'+['meta_cents','meta_results','sheet_leads','crm_leads','customers'].map(k=>card(fmt[k][0],fmt[k][1](dataSet[k]))).join('')+'</div>'+
+   outcomesPanel(dataSet)+(s.saved?wrap('Corte guardado','<p>'+hc(s.saved.period_from+' a '+s.saved.period_to)+'</p>'+btn('Volver al periodo actual','data-aw-live')):'')+
+   wrap('Historial de cortes','<p>Las cifras guardadas no se recalculan cuando cambia el CRM. Los datos faltantes no se convierten en cero.</p>'+btn('Guardar corte','data-aw-save','btn-primary')+table(['Revisión','Periodo',''],rows));
+ }
+ async function loadComparison(s){
+  if(!stable(s)||s.status!=='ready')return;
+  const ver=serial, seq=++s.comparisonSeq, base={target:s.target,organizationId:s.org},
+   active={...base,campaign:s.campaign,from:s.from,to:s.to}, other=s.campaigns.find(x=>x.key===s.benchmark&&x.key!==s.campaign),
+   benchmark=other&&{...base,campaign:other.key,from:other.from,to:other.to||now()};
+  const still=()=>stable(s)&&ver===serial&&seq===s.comparisonSeq;
+  s.comparison='loading';s.benchmarkFacts=null;s.ads=[];repaint();
+  const ads=async args=>(await providers.adFacts?.(args))||[];
+  const [facts,activeAds,benchmarkAds]=await Promise.allSettled([
+   benchmark?providers.facts?.(benchmark):null,ads(active),benchmark?ads(benchmark):[]
+  ]);
+  if(!still())return;
+  try{
+   const grant=await client(s).grant();if(!still())return;
+   if(!grant?.reporting_enabled){s.status='denied';repaint();return;}
+  }catch{if(still()){s.status='error';repaint();}return;}
+  s.benchmarkFacts=facts.status==='fulfilled'?facts.value:null;
+  s.ads=[[current(s).label,activeAds],[other?.label,benchmarkAds]].flatMap(([campaign,result])=>
+   campaign&&result.status==='fulfilled'&&Array.isArray(result.value)?result.value.map(row=>({...row,campaign})):[]);
+  s.comparison=[facts,activeAds,benchmarkAds].some(x=>x.status==='rejected')?'partial':'ready';repaint();
+ }
+ const checked=n=>Number.isSafeInteger(n)&&n>=0?n:null;
+ function campaignComparison(s,m){
+  const other=s.campaigns.find(x=>x.key===s.benchmark&&x.key!==s.campaign), a=current(s), b=s.benchmarkFacts||{};
+  const first=a.label, second=other?.label||'Otra campaña';
+  const keys=['meta_cents','meta_results','sheet_leads','crm_leads','customers'];
+  const chart=['crm_leads','customers'].map(k=>{
+   const vals=[[first,checked(m[k])],[second,checked(b[k])]], max=Math.max(1,...vals.map(([,v])=>v??0));
+   return '<div class="aw-meter"><strong>'+hc(fmt[k][0])+'</strong>'+vals.map(([n,v])=>'<div><span>'+hc(n)+'</span>'+
+    (v===null?'': '<meter min="0" max="'+max+'" value="'+v+'" aria-label="'+hc(n+' · '+fmt[k][0])+'"></meter>')+
+    '<b>'+hc(num(v))+'</b></div>').join('')+'</div>';
+  }).join('');
+  const compareFields='<div class="aw-controls"><label>Comparar con'+select('benchmark',s.benchmark,[['','Sin segunda campaña'],...s.campaigns.filter(x=>x.key!==s.campaign).map(x=>[x.key,x.label])])+'</label></div>';
+  const periods='<p>'+hc(first+': '+s.from+' a '+s.to)+(other?'<br>'+hc(second+': '+other.from+' a '+(other.to||now())):'')+'</p>';
+  const messages={loading:'Consultando métricas de las campañas…',partial:'Una fuente no respondió. Los datos faltantes no se toman como cero.'};
+  return wrap('Comparar campañas',compareFields+periods+'<p>Se muestran los periodos indicados. Si duran distinto, compara también el costo por lead.</p>'+
+   (messages[s.comparison]?'<p role="status">'+hc(messages[s.comparison])+'</p>':'')+
+   table(['Indicador',first,second],[...keys.map(k=>[hc(fmt[k][0]),hc(fmt[k][1](checked(m[k]))),hc(fmt[k][1](checked(b[k])))]),
+    ['Costo por lead reportado',...[m,b].map(x=>hc(cash(checked(x.meta_cents)!==null&&checked(x.meta_results)>0?Math.round(x.meta_cents/x.meta_results):null)))]])+
+   (other?'<div class="aw-bars">'+chart+'</div>':''))+
+   wrap('Comparar anuncios',s.ads.length?table(['Campaña','Anuncio','Gasto Meta','Resultados Meta','Leads en CRM','Clientes'],s.ads.map(row=>
+    [hc(row.campaign),hc(row.label),hc(cash(checked(row.meta_cents))),...['meta_results','crm_leads','customers'].map(k=>hc(num(checked(row[k]))))])):
+    '<p>Aún no hay datos por anuncio para los periodos elegidos.</p>');
+ }
+ function compare(s,m){
+  const entries=[['current','Periodo actual'],...s.cuts.map(c=>[c.id,c.period_from+' a '+c.period_to+' · '+new Date(c.captured_at).toLocaleString('es-MX',{timeZone:'America/Mexico_City'})])];
+  const v=(id)=>id==='current'?m:s.cuts.find(c=>c.id===id)?.metrics||{};
+  const one=v(s.left||'current'),two=v(s.right||'');
+  return campaignComparison(s,m)+wrap('Comparar cortes guardados',
+   '<div class="aw-controls"><label>Primera revisión'+select('left',s.left||'current',entries)+'</label><label>Segunda revisión'+select('right',s.right||'',[['','Seleccionar'],...entries])+'</label></div>'+
+   table(['Indicador','Primera revisión','Segunda revisión'],Object.entries(fmt).map(([k,[n,f]])=>[hc(n),hc(f(one[k])),hc(f(two[k]))])))+
+   wrap('Conciliación: Meta → Sheets → CRM','<div class="aw-kpis">'+['meta_results','sheet_leads','crm_leads'].map(k=>card(fmt[k][0],num(m[k]))).join('')+
+   '</div><p>Meta cuenta resultados reportados. Sheets cuenta envíos identificados; CRM cuenta coincidencias. Una diferencia no equivale por sí sola a un prospecto perdido.</p>');
+ }
+ function finances(s,f){
+  const by=s.facts.participants||{};
+  const ids=new Set([...Object.keys(f.participants),...Object.keys(by),...roster(s).map(x=>x[0])]);
+  const rows=[...ids].map(k=>{
+   const a=f.participants[k]||{investedCents:f.spendCents===null?null:0,costCents:0,internalPendingCents:0},p=by[k]||{};
+   return [hc(label(s,k)),hc(cash(a.investedCents)),hc(cash(a.costCents)),hc(num(p.assigned)),hc(num(p.approved)),hc(num(p.converted)),hc(cash(p.commissionCents)),hc(cash(p.collectedCommissionCents)),hc(cash(p.collectedCommissionCents==null||a.investedCents===null?null:p.collectedCommissionCents-a.investedCents-a.costCents))];
+  });
+  return '<div class="aw-kpis">'+card('Gasto de Meta',cash(f.spendCents))+card('Aportaciones recibidas',cash(f.contributionsCents))+card('Saldo por aplicar',cash(f.unappliedCents))+card('Gestión y otros costos',cash(f.costsCents))+'</div>'+
+   wrap('Rentabilidad por asesor',btn('+ Registrar aportación','data-aw-add-funding')+table(['Asesor','Inversión','Otros costos','Asignados','Aprobados','Convertidos','Comisión generada','Comisión cobrada','Ganancia sobre lo cobrado'],rows)+'<p>La ganancia descuenta inversión y costos de las comisiones cobradas. Las comisiones generadas se muestran por separado. Las aportaciones prometidas no disminuyen la inversión del responsable.</p>');
+ }
+ const kindNames={contribution:'Aportación a Meta',management:'Gestión publicitaria',other_cost:'Otro costo'};
+ const field=(n,l,v='',type='text',extra='')=>'<label>'+hc(l)+'<input class="form-input" name="'+n+'" value="'+hc(v)+'" type="'+type+'" '+extra+'></label>';
+ function funding(s,f){
+  const e=s.ledger.find(x=>x.id===s.editId),k=e?.entry_kind||s.mode,isC=k==='contribution';
+  const list=s.ledger.filter(x=>x.entry_kind===k);
+  const parts=e?.splits||[];
+  const rows=list.map(x=>[hc(x.coverage_start+' a '+x.coverage_end),hc(x.participant_key?label(s,x.participant_key):kindNames[x.entry_kind]),hc(cash(Number(x.cents))),hc(x.payment_state==='paid'?'Recibido / pagado':'Pendiente'),btn('Ver / corregir','data-aw-edit="'+hc(x.id)+'"')]);
+  const split=roster(s).map(([id,n])=>{let a=parts.find(p=>p.participant===id);return '<label class="aw-split"><span>'+hc(n)+'</span><input name="share" data-participant="'+hc(id)+'" inputmode="decimal" aria-label="Parte de '+hc(n)+'" value="'+(a?hc(a.cents/100):'')+'"><select aria-label="Estado de '+hc(n)+'"><option value="pending">Pendiente</option><option value="paid" '+(a?.status==='paid'?'selected':'')+'>Liquidado</option></select></label>';}).join('');
+  return '<div class="aw-controls">'+Object.entries(kindNames).map(([v,l])=>btn(l,'data-aw-kind="'+v+'" '+(v===k?'aria-pressed="true"':''))).join('')+'</div>'+
+   wrap('Movimientos',table(['Periodo','Concepto','Importe','Estado',''],rows))+
+   '<form class="card aw-card aw-edit" data-aw-form><h2>'+hc(e?'Corregir movimiento':'Nuevo movimiento')+'</h2><div class="aw-controls">'+
+   (isC?'<label>Colaborador'+select('participant',e?.participant_key,roster(s).filter(x=>x[0]!==actorKey))+'</label>':'')+
+   field('start',isC?'Fecha de aportación':'Inicio del servicio',e?.coverage_start||s.from,'date','required')+
+   (isC?'':field('end','Fin del servicio',e?.coverage_end||s.to,'date','required')+'<label>Frecuencia'+select('frequency',e?.frequency,[['weekly','Semanal'],['monthly','Mensual'],['once','Única']])+'</label>')+
+   field('amount','Importe MXN',e?Number(e.cents)/100:'','text','required inputmode="decimal"')+
+   '<label>Estado del pago'+select('state',e?.payment_state,[['pending','Pendiente'],['paid','Recibido / pagado']])+'</label>'+
+   field('paid','Fecha de pago',e?.payment_date,'date')+'<label>Método'+select('method',e?.payment_method,[['','Sin confirmar'],['cash','Efectivo'],['transfer','Transferencia']])+'</label>'+
+   field('reference','Referencia',e?.reference,'text','maxlength="200"')+field('note','Observaciones',e?.note,'text','maxlength="500"')+'</div>'+
+   (isC?'':'<details '+(parts.length?'open':'')+'><summary>Repartir entre asesores</summary><p>Deja en blanco a quien no participa. Lo que el equipo ya pagó al proveedor no liquida por sí mismo las partes internas.</p>'+split+
+      btn('Dividir el importe entre los seleccionados','data-aw-equal')+'<p>Para seleccionar, escribe primero un importe provisional en las filas que participan.</p></details>')+
+   (e?btn('Cancelar corrección','data-aw-new'):'')+'<button class="btn btn-primary" type="submit">Guardar movimiento</button></form>';
+ }
+ function render(){
+  const s=st;if(!stable(s))return '<p>Rendimiento publicitario no disponible para esta cuenta.</p>';
+  if(s.status==='denied')return '<p>Esta cuenta no tiene acceso a Rendimiento publicitario.</p>';
+  if(s.status==='error')return '<p role="alert">No fue posible cargar los datos privados. Vuelve a abrir la sección.</p>';
+  const owner=s.role==='tech_admin'&&s.owners.length?'<label>Asesor '+select('owner',s.target,s.owners.map(x=>[x,providers.ownerName?.(x)||'Asesor autorizado']))+'</label>':'';
+  if(s.status!=='ready')return '<section data-aw-current>'+owner+'<p>'+(s.status==='no_campaign'?'Aún no hay una campaña asignada a este asesor.':'Cargando datos privados…')+'</p></section>';
+  const f=calc(s),m=metrics(s,f),c=current(s);
+  const main=s.tab==='Resumen'?cuts(s,m):s.tab==='Rentabilidad'?finances(s,f):s.tab==='Comparativas'?compare(s,m):funding(s,f);
+  const stamp=s.facts.verified_at&&new Date(s.facts.verified_at);
+  const refreshLabel=!s.saved&&stamp&&Number.isFinite(+stamp)?'<p>Última comprobación de una fuente: '+hc(stamp.toLocaleString('es-MX',{timeZone:'America/Mexico_City'}))+'</p>':'';
+  return '<section data-aw-current class="aw-shell">'+
+   '<header class="aw-print"><img src="/assets/brand/cya-logo-light.jpg" alt="Casillas &amp; Asociados"><strong>'+hc(s.tab+' · '+c.label)+'</strong><span>'+hc((s.saved?.period_from||s.from)+' a '+(s.saved?.period_to||s.to))+'</span></header>'+
+   '<div class="aw-controls"><h1>Rendimiento publicitario</h1>'+btn('Actualizar datos','data-aw-refresh')+btn('Configuración','data-aw-settings')+btn('Exportar PDF','data-aw-print')+'</div>'+
+   '<nav class="aw-controls" aria-label="Rendimiento publicitario">'+names.map(n=>btn(n,'data-aw-tab="'+hc(n)+'" aria-pressed="'+(s.tab===n)+'"',s.tab===n?'btn-primary':'')).join('')+'</nav>'+
+   '<div class="aw-controls">'+owner+'<label>Campaña '+select('campaign',s.campaign,s.campaigns.map(x=>[x.key,x.label]))+'</label>'+
+   field('from','Desde',s.from,'date')+field('to','Hasta',s.to,'date')+'</div>'+
+   (s.msg?'<p role="status">'+hc(s.msg)+'</p>':'')+refreshLabel+main+'</section>';
+ }
+ async function saveMove(form,s){
+  const ver=serial;if(s.saving)return;
+  const formBag=new root.FormData(form), x=k=>String(formBag.get(k)||'').trim();
+  const amount=formMoney(x('amount')), paid=x('state')==='paid', isC=s.mode==='contribution', shares=[];
+  if(!amount||!x('start')||paid&&!x('paid')||!isC&&(!x('end')||x('end')<x('start'))||isC&&!x('participant')){s.msg='Verifica los importes, el participante y las fechas.';repaint();return;}
+  for(const input of form.querySelectorAll('[data-participant]')){
+   if(!input.value.trim())continue;const cents=formMoney(input.value);
+   if(cents===null){s.msg='Una parte del reparto no es válida.';repaint();return;}
+   shares.push({participant:input.dataset.participant,cents,status:input.nextElementSibling.value});
+  }
+  if(shares.length&&shares.reduce((a,b)=>a+b.cents,0)!==amount){s.msg='Las partes tienen que sumar el importe del gasto.';repaint();return;}
+  try{
+   s.saving=true;
+   await client(s).movement({campaign:s.campaign,kind:s.mode,id:s.editId||undefined,values:{participant_key:isC?x('participant'):null,cents:amount,coverage_start:x('start'),coverage_end:isC?x('start'):x('end'),frequency:isC?'once':x('frequency'),payment_state:x('state'),payment_date:paid?x('paid'):null,payment_method:x('method')||null,reference:x('reference')||null,note:x('note')||null,splits:shares}});
+   if(!stable(s)||ver!==serial)return;
+   s.msg='Movimiento guardado en el historial privado.';s.editId='';await refresh();
+  }catch{if(stable(s)&&ver===serial){s.msg='No se confirmó el cambio.';repaint();}}finally{s.saving=false;}
+ }
+ function onEvent(e){
+  const n=e.target.closest('[data-aw-current]'),s=st;if(!n||!stable(s))return;
+  const b=e.target.closest('button');
+  if(e.type==='change'){
+   if(e.target.name==='owner')return chooseOwner(e.target.value);
+   if(s.status!=='ready')return;
+   if(e.target.name==='campaign')return chooseCampaign(e.target.value);
+   if(['from','to'].includes(e.target.name)){
+    const from=n.querySelector('[name="from"]').value,to=n.querySelector('[name="to"]').value,c=current(s);
+    if(!from||!to||from>to||from<c.from||to>(c.to||now())){s.msg='Elige fechas dentro de la campaña.';repaint();return;}
+    s.from=from;s.to=to;s.saved=null;return refresh();
+   }
+   if(e.target.name==='benchmark'){s.benchmark=e.target.value;return loadComparison(s);}
+   if(['left','right'].includes(e.target.name)){s[e.target.name]=e.target.value;repaint();}
+   return;
+  }
+  if(s.status!=='ready')return;
+  if(e.type==='submit'&&e.target.matches('[data-aw-form]')){e.preventDefault();return saveMove(e.target,s);}
+  if(e.type!=='click'||!b)return;
+  const d=b.dataset;
+  if(names.includes(d.awTab)){s.tab=d.awTab;s.saved=null;s.msg='';return s.tab==='Comparativas'&&s.comparison==='idle'?loadComparison(s):repaint();}
+  if('awAddFunding'in d){s.tab='Aportaciones y costos';s.mode='contribution';s.editId='';s.msg='';return repaint();}
+  if('awPrint'in d){
+   const ver=serial;
+   return client(s).grant().then(g=>{
+    if(stable(s)&&ver===serial){if(g?.reporting_enabled)print();else{s.status='denied';repaint();}}
+   }).catch(()=>{if(stable(s)&&ver===serial){s.msg='No se pudo verificar el permiso para exportar.';repaint();}});
+  }
+  if('awSettings'in d)return providers.openSettings?.(s.target);
+  if('awRefresh'in d)return refresh();
+  if(d.awKind&&kindNames[d.awKind]){s.editId='';s.mode=d.awKind;return repaint();}
+  if(d.awEdit){const v=s.ledger.find(q=>q.id===d.awEdit);if(v){s.mode=v.entry_kind;s.editId=v.id;}return repaint();}
+  if('awNew'in d){s.editId='';return repaint();}
+  if('awEqual'in d){
+   const form=b.closest('form'), amount=formMoney(form.elements.amount.value),p=[...form.querySelectorAll('[data-participant]')].filter(i=>i.value.trim());
+   try{const split=model.exactSplit(amount,p.map(i=>i.dataset.participant));p.forEach((i,j)=>i.value=(split[j].cents/100).toFixed(2));}
+   catch{root.alert?.('Selecciona al menos un asesor y captura el importe.');}return;
+  }
+  if(d.awSnapshot){s.saved=s.cuts.find(c=>c.id===d.awSnapshot);return repaint();}
+  if('awLive'in d){s.saved=null;return repaint();}
+  if('awSave'in d){
+   const ver=serial;
+   if(s.saved){s.msg='Este corte ya está guardado.';return repaint();}
+   const f=calc(s),m=metrics(s,f);
+   return client(s).saveCut({campaign:s.campaign,from:s.from,to:s.to,metrics:m}).then(()=>{
+    if(stable(s)&&ver===serial){s.msg='Corte guardado.';return refresh();}
+   }).catch(()=>{if(stable(s)&&ver===serial){s.msg='No se confirmó el guardado.';repaint();}});
+  }
+ }
+ return {enter,render,clear,onEvent};
+}
+const api={create,formMoney};
+if(typeof module==='object'&&module.exports)module.exports=api;else root.CyaAdvertisingWorkspaceUI=api;
+})(typeof window==='object'?window:globalThis);

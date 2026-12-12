@@ -1,0 +1,38 @@
+.aw-shell{display:grid;gap:14px}
+.aw-controls{display:flex;flex-wrap:wrap;align-items:end;gap:10px}
+.aw-controls label,.aw-split{display:grid;gap:4px}
+.aw-controls h1{flex:1 1 235px}
+.aw-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.aw-card,.aw-kpi{padding:14px;min-width:0}
+.aw-card h2{font-size:17px;margin-bottom:6px}.aw-card p{margin:6px 0 10px}
+.aw-kpi{border-top:3px solid var(--accent-blue)}.aw-kpi:nth-child(3n+1){border-top-color:var(--success)}.aw-kpi:nth-child(3n+2){border-top-color:var(--warning)}
+.aw-kpi strong{display:block;font-size:21px;overflow-wrap:anywhere}
+.aw-scroll{overflow:auto}.aw-scroll tr td,.aw-scroll tr th{vertical-align:middle}
+.aw-edit .aw-controls{margin-bottom:10px}
+.aw-split{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:6px 0}.aw-split span{min-width:145px}.aw-split input{max-width:104px}
+.aw-print{display:none}
+@media print{
+ @page{size:letter landscape;margin:12mm}
+ body.aw-printing{height:auto!important;min-height:0;overflow:visible!important;display:block!important;background:#fff}
+ body.aw-printing > :not(:has([data-aw-current])):not([data-aw-current]),
+ body.aw-printing :has(> [data-aw-current]) > :not([data-aw-current]),
+ body.aw-printing .main:has([data-aw-current]) > :not(:has([data-aw-current])){display:none!important}
+ body.aw-printing .main:has([data-aw-current]),body.aw-printing #main-content:has([data-aw-current]),
+ body.aw-printing [data-aw-current]{display:block!important;position:static!important;margin:0!important;padding:0!important;width:100%!important;max-width:none!important;height:auto!important;overflow:visible!important}
+ body.aw-printing [data-aw-current],body.aw-printing [data-aw-current] *{color:#142033!important;background:#fff!important;box-shadow:none!important}
+ body.aw-printing [data-aw-current]{--border:#cbd5e1;--border-strong:#cbd5e1;font-size:11px}
+ body.aw-printing .aw-print{display:flex;gap:14px;align-items:center;border-bottom:1px solid #cbd5e1;padding-bottom:8px;margin-bottom:10px}
+ body.aw-printing .aw-print img{width:110px;max-height:56px;object-fit:contain}
+ body.aw-printing .aw-controls,body.aw-printing .aw-edit,body.aw-printing [data-aw-current] button{display:none!important}
+ body.aw-printing .aw-card{margin-block:8px}
+ body.aw-printing .aw-card h2{break-after:avoid}
+ body.aw-printing [data-aw-current] .aw-scroll{overflow:visible!important}
+ body.aw-printing [data-aw-current] .table{min-width:0;width:100%}
+ body.aw-printing [data-aw-current] thead{display:table-header-group}
+ body.aw-printing [data-aw-current] tr,body.aw-printing [data-aw-current] .aw-kpi{break-inside:avoid}
+ body.aw-printing [data-aw-current] .aw-kpi{border-top:3px solid #ad863a;print-color-adjust:exact}
+}
+.aw-bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px;margin-block:12px}
+.aw-meter{border:1px solid var(--border);border-radius:10px;padding:10px;break-inside:avoid}
+.aw-meter>div{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px}
+.aw-meter span{flex:1 1 110px}.aw-meter b{font-size:12px}.aw-meter meter{flex:0 1 65px;width:65px}
