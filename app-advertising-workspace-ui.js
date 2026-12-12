@@ -61,7 +61,7 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
  }
  async function chooseCampaign(key){
   const s=st;if(!stable(s))return;const c=s.campaigns.find(x=>x.key===key);if(!c)return;
-  s.campaign=key;s.from=c.from;s.to=c.to||now();s.left='';s.right='';s.editId='';s.saved=null;s.summaryAd='';s.compareAdA='';s.compareAdB='';
+  s.campaign=key;s.from=c.from;s.to=c.to||c.observedTo||now();s.left='';s.right='';s.editId='';s.saved=null;s.summaryAd='';s.compareAdA='';s.compareAdB='';
   s.fundParticipant='';s.benchmark=s.campaigns.find(x=>x.key!==key)?.key||'';await refresh();
  }
  async function refresh(){
@@ -126,7 +126,7 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
   if(!stable(s)||s.status!=='ready')return;
   const ver=serial, seq=++s.comparisonSeq, base={target:s.target,organizationId:s.org},
    active={...base,campaign:s.campaign,from:s.from,to:s.to}, other=s.campaigns.find(x=>x.key===s.benchmark&&x.key!==s.campaign),
-   benchmark=other&&{...base,campaign:other.key,from:other.from,to:other.to||now()};
+   benchmark=other&&{...base,campaign:other.key,from:other.from,to:other.to||other.observedTo||now()};
   const still=()=>stable(s)&&ver===serial&&seq===s.comparisonSeq;
   s.comparison='loading';s.benchmarkFacts=null;s.ads=[];repaint();
   const ads=async args=>(await providers.adFacts?.(args))||[];
@@ -168,7 +168,7 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
     '<b>'+hc(num(v))+'</b></div>').join('')+'</div>';
   }).join('');
   const compareFields='<div class="aw-controls"><label>Comparar con'+select('benchmark',s.benchmark,[['','Sin segunda campaña'],...s.campaigns.filter(x=>x.key!==s.campaign).map(x=>[x.key,x.label])])+'</label></div>';
-  const periods='<p>'+hc(first+': '+s.from+' a '+s.to)+(other?'<br>'+hc(second+': '+other.from+' a '+(other.to||now())):'')+'</p>';
+  const periods='<p>'+hc(first+': '+s.from+' a '+s.to)+(other?'<br>'+hc(second+': '+other.from+' a '+(other.to||other.observedTo||now())):'')+'</p>';
   const messages={loading:'Consultando métricas de las campañas…',partial:'Una fuente no respondió. Los datos faltantes no se toman como cero.'};
   return wrap('Comparar campañas',compareFields+periods+'<p>Se muestran los periodos indicados. Si duran distinto, compara también el costo por lead.</p>'+
    (messages[s.comparison]?'<p role="status">'+hc(messages[s.comparison])+'</p>':'')+
@@ -210,12 +210,20 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
  const field=(n,l,v='',type='text',extra='')=>'<label>'+hc(l)+'<input class="form-input" name="'+n+'" value="'+hc(v)+'" type="'+type+'" '+extra+'></label>';
  function funding(s,f){
   const e=s.ledger.find(x=>x.id===s.editId),k=e?.entry_kind||s.mode,isC=k==='contribution';
-  const list=s.ledger.filter(x=>x.entry_kind===k);
+  const inside=date=>date&&date>=s.from&&date<=s.to;
+  const list=s.ledger.filter(x=>x.entry_kind===k&&((x.coverage_start<=s.to&&x.coverage_end>=s.from)||inside(x.payment_date)));
   const parts=e?.splits||[];
-  const rows=list.map(x=>[hc(x.coverage_start+' a '+x.coverage_end),hc(x.participant_key?label(s,x.participant_key):kindNames[x.entry_kind]),hc(cash(Number(x.cents))),hc(x.payment_state==='paid'?'Recibido / pagado':'Pendiente'),btn('Ver / corregir','data-aw-edit="'+hc(x.id)+'"')]);
+  const rows=list.map(x=>[
+   hc(x.coverage_start===x.coverage_end?x.coverage_start:x.coverage_start+' a '+x.coverage_end),
+   hc(x.participant_key?label(s,x.participant_key):kindNames[x.entry_kind]),
+   hc(cash(Number(x.cents))),hc(cash(isC?(x.payment_state==='paid'&&inside(x.payment_date)?Number(x.cents):0):
+     model.coverageCents(Number(x.cents),x.coverage_start,x.coverage_end,s.from,s.to))),
+   hc(x.payment_state==='paid'?'Recibido / pagado':'Pendiente'),
+   hc([x.payment_date,x.payment_method==='cash'?'Efectivo':x.payment_method==='transfer'?'Transferencia':''].filter(Boolean).join(' · ')||'Sin confirmar'),
+   btn('Ver / corregir','data-aw-edit="'+hc(x.id)+'"')]);
   const split=roster(s).map(([id,n])=>{let a=parts.find(p=>p.participant===id);return '<label class="aw-split"><span>'+hc(n)+'</span><input name="share" data-participant="'+hc(id)+'" inputmode="decimal" aria-label="Parte de '+hc(n)+'" value="'+(a?hc(a.cents/100):'')+'"><select aria-label="Estado de '+hc(n)+'"><option value="pending">Pendiente</option><option value="paid" '+(a?.status==='paid'?'selected':'')+'>Liquidado</option></select></label>';}).join('');
   return '<div class="aw-kpis">'+card('Costo del servicio en este periodo',cash(f.costsCents))+card('Pagado al proveedor',cash(f.paidToProviderCents))+card('Pendiente al proveedor',cash(f.pendingToProviderCents))+'</div><div class="aw-controls">'+Object.entries(kindNames).map(([v,l])=>btn(l,'data-aw-kind="'+v+'" '+(v===k?'aria-pressed="true"':''))).join('')+'</div>'+
-   wrap('Movimientos',table(['Periodo','Concepto','Importe','Estado',''],rows))+
+   wrap('Movimientos',rows.length?table(['Periodo','Concepto','Importe','En este corte','Estado','Pago y método',''],rows):'<p>No hay movimientos registrados en el periodo.</p>')+
    '<form class="card aw-card aw-edit" data-aw-form><h2>'+hc(e?'Corregir movimiento':'Nuevo movimiento')+'</h2><div class="aw-controls">'+
    (isC?'<label>Colaborador'+select('participant',e?.participant_key||s.fundParticipant,roster(s).filter(x=>x[0]!==actorKey))+'</label>':'')+
    field('start',isC?'Fecha de aportación':'Inicio del servicio',e?.coverage_start||s.from,'date','required')+
