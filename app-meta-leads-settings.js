@@ -3,34 +3,50 @@
   if(window.__cyaMetaLeadSettingsInstalled)return;
   window.__cyaMetaLeadSettingsInstalled=true;
 
-  const sessionKey=()=>{
-    const user=typeof sesionActiva!=='undefined'?sesionActiva:null;
-    return user?.id?[String(typeof CA_ORG_ID!=='undefined'?CA_ORG_ID:''),String(user.id)].join(':'):'';
+  const user=()=>typeof sesionActiva!=='undefined'?sesionActiva:null;
+  const hostNode=()=>user()?.id&&typeof document!=='undefined'?document.querySelector('[data-cya-meta-settings-host], .account-sections'):null;
+  const selection=()=>{
+    const actor=user(),host=hostNode();
+    if(!actor?.id||!host)return {owner:'',target:'',delegated:false,shortcut:false,label:''};
+    const embedded=host.matches('[data-cya-meta-settings-host]');
+    const chosen=embedded?host.dataset.advisorId:'';
+    const target=chosen||String(actor.id);
+    const delegated=target!==String(actor.id);
+    const shortcut=!embedded&&(actor.rol==='tech_admin'||window.CyaAdvertisingWorkspaceBridge?.hasSettings?.());
+    if(delegated&&actor.rol!=='tech_admin')return {owner:'',target:'',delegated:false,shortcut:false,label:''};
+    const org=typeof CA_ORG_ID!=='undefined'?CA_ORG_ID:'';
+    return {owner:[org,actor.id,actor.rol||'',target,embedded?'advertising':shortcut?'shortcut':'account'].join(':'),
+      target,delegated,shortcut,label:embedded&&chosen?(host.dataset.advisorLabel||'Asesor seleccionado'):'Mi cuenta'};
   };
-  const makeState=owner=>({owner,loading:false,loaded:false,integration:null,revealed:null,manualSyncKey:null,error:''});
-  let state=makeState('');
+  const makeState=scope=>({...scope,loading:false,loaded:false,integration:null,revealed:null,manualSyncKey:null,error:'',busy:false});
+  let state=makeState(selection());
   const sessionState=()=>{
-    const key=sessionKey();
-    if(key!==state.owner)state=makeState(key);
+    const key=selection();
+    if(key.owner!==state.owner)state=makeState(key);
     return state;
   };
   const stillCurrent=initial=>initial===sessionState()&&Boolean(initial.owner);
-  const hostNode=()=>sessionState().owner&&typeof document!=='undefined'?document.querySelector('[data-cya-meta-settings-host], .account-sections'):null;
   const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-  async function invoke(body){
+  async function invoke(body,owner=sessionState()){
+    if(!owner.owner||owner.shortcut)throw new Error('Selecciona un asesor en Rendimiento publicitario');
+    if(owner.delegated){
+      body={...body,target_advisor_id:owner.target,
+        expected_integration_id:owner.integration?.id??null,expected_updated_at:owner.integration?.updated_at??null};
+    }
     if(typeof supabaseClient==='undefined'||!supabaseClient)throw new Error('Supabase no está disponible');
     const {data,error}=await supabaseClient.functions.invoke('manage-lead-integration',{body});
     if(error){let msg=error.message||'No se pudo gestionar la integración';try{if(error.context){const detail=await error.context.json();msg=detail?.error||msg;}}catch(_){}throw new Error(msg);}
     if(data?.error)throw new Error(data.error);
+    if(owner.delegated&&data?.target_advisor_id!==owner.target)throw new Error('No se confirmó el perfil. No se mostrarán claves ni otros datos.');
     return data;
   }
 
   async function refreshStatus(force=false){
     const owner=sessionState();
-    if(!owner.owner||owner.loading||(!force&&owner.loaded))return;
+    if(!owner.owner||owner.shortcut||owner.busy||owner.loading||(!force&&owner.loaded))return;
     owner.loading=true;owner.error='';renderCard(true);
-    try{const data=await invoke({action:'status'});if(stillCurrent(owner)){owner.integration=data.integration||null;owner.loaded=true;}}
+    try{const data=await invoke({action:'status'},owner);if(stillCurrent(owner)){owner.integration=data.integration||null;owner.loaded=true;}}
     catch(error){if(stillCurrent(owner)){owner.error=error.message||String(error);owner.loaded=true;}}
     finally{if(stillCurrent(owner)){owner.loading=false;renderCard(true);}}
   }
@@ -43,19 +59,22 @@
   }
 
   function html(){
+    if(state.shortcut)return '<section class="card cya-meta-settings-card" id="cya-meta-settings-card"><div class="cya-meta-settings-body"><strong>Leads Meta Ads</strong><p>La conexión se administra en Rendimiento publicitario → Configuración.</p><button class="btn" type="button" onclick="window.cyaAdvertisingOpenSettings?.()">Abrir Configuración publicitaria</button></div></section>';
     const i=state.integration;const cfg=i?.config||{};const manualReady=Boolean(cfg.manualSyncConfigured);
+    const lock=state.loading||state.busy||!state.loaded||state.error?'disabled':'';
+    const refreshLock=state.loading||state.busy?'disabled':'';
     return `<section class="card cya-meta-settings-card" id="cya-meta-settings-card">
-      <div class="cya-meta-settings-head"><div><strong>Leads Meta Ads</strong><span>Google Sheets → CRM · configuración personal</span></div><span class="cya-meta-settings-status ${i?.enabled?'is-on':''}">${safe(statusText())}</span></div>
+      <div class="cya-meta-settings-head"><div><strong>Leads Meta Ads</strong><span>Google Sheets → CRM · ${safe(state.label)}</span></div><span class="cya-meta-settings-status ${i?.enabled?'is-on':''}">${safe(statusText())}</span></div>
       <div class="cya-meta-settings-body">
-        <p>Vincula la hoja que recibe tus formularios de Meta. Los prospectos nuevos se asignarán a tu usuario y la fuente quedará como <strong>Meta Ads</strong>.</p>
+        <p>Vincula la hoja que recibe tus formularios de Meta. Los prospectos nuevos se asignarán a <strong>${safe(state.label==='Mi cuenta'?'tu usuario':state.label)}</strong> y la fuente quedará como <strong>Meta Ads</strong>.</p>
         <div class="form-row"><div class="form-group"><label class="form-label">URL de Google Sheets</label><input class="form-input" id="cya-meta-sheet-url" value="${safe(cfg.sheetUrl||'')}" placeholder="https://docs.google.com/spreadsheets/d/..."></div><div class="form-group"><label class="form-label">Nombre de la pestaña (opcional)</label><input class="form-input" id="cya-meta-sheet-name" value="${safe(cfg.sheetName||'')}" placeholder="Hoja 1"></div></div>
         ${state.error?`<div class="cya-meta-settings-error">${safe(state.error)}</div>`:''}
         ${i?`<div class="cya-meta-settings-meta"><span>Último lead: <strong>${safe(i.last_received_at?(typeof fmtDateTime==='function'?fmtDateTime(i.last_received_at):i.last_received_at):'Aún no recibido')}</strong></span>${i.last_error?`<span>Último error: ${safe(i.last_error)}</span>`:''}</div>`:''}
         ${state.revealed?`<div class="cya-meta-secret"><strong>Datos para Google Apps Script</strong><label>CRM_ENDPOINT<input readonly value="${safe(state.revealed.endpoint)}" onclick="this.select()"></label><label>CRM_INTEGRATION_TOKEN<input readonly value="${safe(state.revealed.token)}" onclick="this.select()"></label><small>Guarda estos dos valores en Propiedades del script. El token solo se muestra al generarlo o renovarlo.</small></div>`:''}
         <div class="cya-meta-settings-actions">
-          <button class="btn btn-primary" type="button" onclick="cyaMetaCrearORotar()">${i?'Renovar clave':'Crear integración'}</button>
-          ${i?`<button class="btn" type="button" onclick="cyaMetaToggle()">${i.enabled?'Desactivar':'Activar'}</button>`:''}
-          <button class="btn" type="button" onclick="cyaMetaRefrescar()">Actualizar estado</button>
+          <button class="btn btn-primary" type="button" onclick="cyaMetaCrearORotar()" ${lock}>${i?'Renovar clave':'Crear integración'}</button>
+          ${i?`<button class="btn" type="button" onclick="cyaMetaSaveConnection()" ${lock}>Guardar conexión sin renovar clave</button><button class="btn" type="button" onclick="cyaMetaToggle()" ${lock}>${i.enabled?'Desactivar':'Activar'}</button>`:''}
+          <button class="btn" type="button" onclick="cyaMetaRefrescar()" ${refreshLock}>Actualizar estado</button>
           <button class="btn cya-meta-new-location" type="button" onclick="window.cyaAdvertisingOpenSettings?.()">Abrir en Rendimiento publicitario</button>
         </div>
 
@@ -64,8 +83,8 @@
           <div class="form-group"><label class="form-label">URL de aplicación web de Apps Script</label><input class="form-input" id="cya-meta-manual-url" value="${safe(cfg.manualSyncUrl||'')}" placeholder="https://script.google.com/macros/s/.../exec"></div>
           ${state.manualSyncKey?`<div class="cya-meta-secret"><strong>Clave para la sincronización manual</strong><label>CRM_MANUAL_SYNC_KEY<input readonly value="${safe(state.manualSyncKey)}" onclick="this.select()"></label><small>Copia esta clave en Propiedades del script con el nombre exacto <strong>CRM_MANUAL_SYNC_KEY</strong>. Después despliega el proyecto como Aplicación web y pega arriba la URL terminada en /exec.</small></div>`:''}
           <div class="cya-meta-settings-actions">
-            <button class="btn" type="button" onclick="cyaMetaPrepararSyncManual()">${manualReady?'Renovar clave manual':'Preparar sincronización manual'}</button>
-            <button class="btn btn-primary" type="button" onclick="cyaMetaGuardarSyncUrl()">Guardar URL</button>
+            <button class="btn" type="button" onclick="cyaMetaPrepararSyncManual()" ${lock}>${manualReady?'Renovar clave manual':'Preparar sincronización manual'}</button>
+            <button class="btn btn-primary" type="button" onclick="cyaMetaGuardarSyncUrl()" ${lock}>Guardar URL</button>
           </div>
           <small class="cya-meta-manual-note">Configuración única: el Apps Script debe incluir el complemento <code>manual-sync-webapp-addon.js</code> del repositorio y estar implementado como aplicación web ejecutada por ti. El sincronizador automático de 30 minutos permanece igual.</small>
         </div>`:''}
@@ -96,45 +115,57 @@
     if(focusedId){const el=document.getElementById(focusedId);if(el){el.focus();try{const n=el.value?.length||0;el.setSelectionRange(n,n);}catch(_){}}}
   }
 
-  window.cyaMetaCrearORotar=async function(){
-    const owner=sessionState();if(!owner.owner||!hostNode())return;
+  const elValue=id=>String(document.getElementById(id)?.value||'').trim();
+  const sheetValues=()=>({sheet_url:elValue('cya-meta-sheet-url'),sheet_name:elValue('cya-meta-sheet-name')});
+  const canWrite=owner=>owner.owner&&hostNode()&&owner.loaded&&!owner.loading&&!owner.error&&!owner.busy&&!owner.shortcut;
+  async function change(owner,body,onSuccess,message){
+    if(!canWrite(owner))return;
+    owner.busy=true;
+    if(body.action==='create_or_rotate')owner.revealed=null;
+    if(body.action==='prepare_manual_sync')owner.manualSyncKey=null;
+    renderCard(true);
     try{
-      const sheet_url=String(document.getElementById('cya-meta-sheet-url')?.value||'').trim();
-      const sheet_name=String(document.getElementById('cya-meta-sheet-name')?.value||'').trim();
-      if(sheet_url&&!/^https:\/\/docs\.google\.com\/spreadsheets\//i.test(sheet_url))return showToast?.('Revisa la URL de Google Sheets','warn');
-      const data=await invoke({action:'create_or_rotate',label:'Meta Ads',sheet_url,sheet_name});
-      if(!stillCurrent(owner)||!hostNode())return;
-      state.revealed={endpoint:data.endpoint,token:data.token};state.integration=data.integration||{enabled:true,config:{sheetUrl:sheet_url,sheetName:sheet_name}};state.error='';state.loaded=true;
-      renderCard(true);showToast?.('Integración preparada. Copia los datos al Apps Script.','success');
-    }catch(error){if(stillCurrent(owner))showToast?.(error.message||String(error),'warn');}
+      const d=await invoke(body,owner);
+      if(!stillCurrent(owner))return;
+      if(d.integration)owner.integration=d.integration;
+      onSuccess?.(d);
+      if(message)showToast?.(message,'success');
+    }catch(error){
+      if(stillCurrent(owner)){owner.error=error.message||String(error);showToast?.(owner.error,'warn');}
+    }finally{if(stillCurrent(owner)){owner.busy=false;renderCard(true);}}
+  }
+  const validSheet=v=>/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]+(?:[/?#][^\s]*)?$/.test(v);
+  window.cyaMetaCrearORotar=async function(){
+    const owner=sessionState(),values=sheetValues();if(!canWrite(owner))return;
+    if(!validSheet(values.sheet_url))return showToast?.('Revisa el enlace de Google Sheets','warn');
+    if(owner.integration&&!window.confirm('Renovar la clave de '+owner.label+' detendrá la sincronización de la clave anterior. ¿Continuar?'))return;
+    return change(owner,{action:'create_or_rotate',label:'Meta Ads',...values},d=>{
+      owner.revealed={endpoint:d.endpoint,token:d.token};
+    },'Integración preparada. Copia los datos al Apps Script.');
+  };
+  window.cyaMetaSaveConnection=async function(){
+    const owner=sessionState(),values=sheetValues();if(!canWrite(owner)||!owner.integration)return;
+    if(!validSheet(values.sheet_url))return showToast?.('Revisa el enlace de Google Sheets','warn');
+    return change(owner,{action:'set_sheet_config',...values},null,'Conexión guardada sin cambiar la clave.');
   };
   window.cyaMetaToggle=async function(){
-    const owner=sessionState();if(!owner.owner||!hostNode())return;
-    try{const enabled=Boolean(state.integration?.enabled);await invoke({action:enabled?'disable':'enable'});if(!stillCurrent(owner))return;state.revealed=null;await refreshStatus(true);if(!stillCurrent(owner))return;showToast?.(enabled?'Integración desactivada':'Integración activada','success');}catch(error){if(stillCurrent(owner))showToast?.(error.message||String(error),'warn');}
+    const owner=sessionState();if(!canWrite(owner)||!owner.integration)return;
+    const enabled=Boolean(owner.integration.enabled);
+    return change(owner,{action:enabled?'disable':'enable'},d=>{owner.revealed=null;owner.integration.enabled=d.enabled;},
+      enabled?'Integración desactivada':'Integración activada');
   };
   window.cyaMetaRefrescar=()=>refreshStatus(true);
   window.cyaMetaPrepararSyncManual=async function(){
-    const owner=sessionState();if(!owner.owner||!hostNode())return;
-    try{
-      const data=await invoke({action:'prepare_manual_sync'});
-      if(!stillCurrent(owner)||!hostNode())return;
-      state.manualSyncKey=data.manual_sync_key||null;
-      if(data.integration)state.integration=data.integration;
-      renderCard(true);
-      showToast?.('Clave manual generada. Cópiala a Propiedades del script.','success');
-    }catch(error){if(stillCurrent(owner))showToast?.(error.message||String(error),'warn');}
+    const owner=sessionState();if(!canWrite(owner)||!owner.integration)return;
+    if(owner.integration.config?.manualSyncConfigured&&!window.confirm('¿Renovar la clave de sincronización manual de '+owner.label+'?'))return;
+    return change(owner,{action:'prepare_manual_sync'},d=>{owner.manualSyncKey=d.manual_sync_key||null;},
+      'Clave manual generada. Cópiala a Propiedades del script.');
   };
   window.cyaMetaGuardarSyncUrl=async function(){
-    const owner=sessionState();if(!owner.owner||!hostNode())return;
-    try{
-      const manual_sync_url=String(document.getElementById('cya-meta-manual-url')?.value||'').trim();
-      if(manual_sync_url&&!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec(?:\?.*)?$/i.test(manual_sync_url))return showToast?.('La URL debe ser la de una Aplicación web de Apps Script y terminar en /exec','warn');
-      const data=await invoke({action:'set_manual_sync_url',manual_sync_url});
-      if(!stillCurrent(owner))return;
-      if(data.integration)state.integration=data.integration;
-      renderCard(true);
-      showToast?.(state.integration?.config?.manualSyncConfigured?'Sincronización manual lista':'URL guardada. Falta preparar la clave manual.','success');
-    }catch(error){if(stillCurrent(owner))showToast?.(error.message||String(error),'warn');}
+    const owner=sessionState();if(!canWrite(owner)||!owner.integration)return;
+    const manual_sync_url=elValue('cya-meta-manual-url');
+    if(manual_sync_url&&!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec(?:\?.*)?$/.test(manual_sync_url))return showToast?.('La URL debe ser de Apps Script y terminar en /exec','warn');
+    return change(owner,{action:'set_manual_sync_url',manual_sync_url},null,'URL de sincronización guardada.');
   };
 
   const style=document.createElement('style');style.id='cya-meta-settings-styles';style.textContent=`
@@ -144,10 +175,10 @@
   `;document.head.appendChild(style);
 
   function mount(){
-    const host=hostNode();
-    if(host){
+    const host=hostNode(),owner=sessionState();
+    if(host&&owner.owner){
       const card=document.getElementById('cya-meta-settings-card');
-      if(!card||card.dataset.owner!==state.owner||card.parentElement!==host){renderCard(false);refreshStatus();}
+      if(!card||card.dataset.owner!==owner.owner||card.parentElement!==host){renderCard(false);refreshStatus();}
     }else{
       // Forget any revealed token on exit from configuration. Normal settings
       // are re-read on session change; never backfill another advisor's inputs.

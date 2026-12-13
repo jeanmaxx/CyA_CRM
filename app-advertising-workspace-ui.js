@@ -32,7 +32,7 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
  const calc=s=>model.finances({from:s.from,to:s.to,spendCents:s.facts.meta_cents??null,entries:s.ledger,advisorKey:actorKey});
  async function enter(){
   const c=ctxNow();
-  clear(); if(!valid(c))return false;
+  clear(); if(!valid(c)){repaint();return false;}
   const s=st=fresh(c);repaint();
   try{
    if(c.role==='tech_admin'){
@@ -44,13 +44,13 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
    }
    if(!stable(s))return false;
    if(!s.owners.length){s.status='denied';repaint();return false;}
-   await chooseOwner(s.owners[0]); return stable(s)&&s.status!=='denied'&&s.status!=='error';
+   await chooseOwner(s.owners.find(value=>value===providers.requestedOwner?.())||s.owners[0]); return stable(s)&&s.status!=='denied'&&s.status!=='error';
   }catch{if(stable(s)){s.status='error';repaint();}return false;}
  }
  async function chooseOwner(target){
   const s=st;if(!stable(s)||!s.owners.includes(target))return;
   const req=++serial;
-  s.target=target;s.status='pending';s.facts={};s.ads=[];s.activeAds=[];repaint();
+  s.target=target;s.status='pending';s.facts={};s.ads=[];s.activeAds=[];s.campaigns=[];s.ledger=[];s.cuts=[];s.saved=null;s.msg='';repaint();
   try{
    const list=await providers.campaigns?.(target)||[];
    if(!stable(s)||req!==serial)return;
@@ -81,7 +81,7 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
   }catch{if(stable(s)&&ver===serial){s.status='error';repaint();}}
  }
  async function refreshLive(){
-  const s=st;if(!stable(s)||s.status!=='ready'||!current(s)||s.saving||s.saved||s.tab==='Aportaciones y costos'||s.liveLoading)return;
+  const s=st;if(!stable(s)||s.tab==='Configuración'||s.status!=='ready'||!current(s)||s.saving||s.saved||s.tab==='Aportaciones y costos'||s.liveLoading)return;
   const ver=serial,tab=s.tab, selected=current(s);
   const defaultRecent=selected&&!selected.to&&s.from===selected.from&&s.to===(selected.observedTo||now());
   s.liveLoading=true;
@@ -266,9 +266,14 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
  function render(){
   const s=st;if(!stable(s))return '<p>Rendimiento publicitario no disponible para esta cuenta.</p>';
   if(s.status==='denied')return '<p>Esta cuenta no tiene acceso a Rendimiento publicitario.</p>';
-  if(s.status==='error')return '<p role="alert">No fue posible cargar los datos privados. Vuelve a abrir la sección.</p>';
-  const owner=s.role==='tech_admin'&&s.owners.length?'<label>Asesor '+select('owner',s.target,s.owners.map(x=>[x,providers.ownerName?.(x)||'Asesor autorizado']))+'</label>':'';
-  if(s.status!=='ready')return '<section data-aw-current>'+owner+'<p>'+(s.status==='no_campaign'?'Aún no hay una campaña asignada a este asesor.':'Cargando datos privados…')+'</p></section>';
+  const owner=s.role==='tech_admin'&&s.owners.length?'<label>Vista · Asesor '+select('owner',s.target,s.owners.map(x=>[x,providers.ownerName?.(x)||'Asesor autorizado']))+'</label>':'';
+  const nav='<nav class="aw-controls" aria-label="Rendimiento publicitario">'+[...names,'Configuración'].map(n=>btn(n,'data-aw-tab="'+hc(n)+'" aria-pressed="'+(s.tab===n)+'"',s.tab===n?'btn-primary':'')).join('')+'</nav>';
+  const title='<h1>Rendimiento publicitario</h1>';
+  if(s.tab==='Configuración'&&s.owners.includes(s.target))
+   return '<section data-aw-current class="aw-shell"><div class="aw-controls">'+title+owner+'</div>'+nav+
+    '<div data-cya-meta-settings-host data-advisor-id="'+hc(s.target)+'" data-advisor-label="'+hc(providers.ownerName?.(s.target)||'Asesor responsable')+'"></div></section>';
+  if(s.status!=='ready')return '<section data-aw-current class="aw-shell"><div class="aw-controls">'+title+owner+'</div>'+nav+'<p role="status">'+
+   (s.status==='no_campaign'?'Aún no hay una campaña asignada. Puedes preparar la conexión en Configuración.':s.status==='error'?'No fue posible cargar los datos privados del reporte. Puedes abrir Configuración.':'Cargando datos privados…')+'</p></section>';
   const f=calc(s),m=metrics(s,f),c=current(s);
   const main=s.tab==='Resumen'?cuts(s,m):s.tab==='Rentabilidad'?finances(s,f):s.tab==='Comparativas'?compare(s,m):funding(s,f);
   const stamp=s.facts.verified_at&&new Date(s.facts.verified_at);
@@ -277,8 +282,8 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
    (crmStamp&&Number.isFinite(+crmStamp)?'<p>Estados y comisiones del CRM consultados: '+dateTime(crmStamp)+'</p>':'');
   return '<section data-aw-current class="aw-shell">'+
    '<header class="aw-print"><img src="/assets/brand/cya-logo-light.jpg" alt="Casillas &amp; Asociados"><strong>'+hc(s.tab+' · '+c.label)+'</strong><span>'+hc((s.saved?.period_from||s.from)+' a '+(s.saved?.period_to||s.to))+'</span></header>'+
-   '<div class="aw-controls"><h1>Rendimiento publicitario</h1>'+btn('Actualizar datos','data-aw-refresh')+btn('Configuración','data-aw-settings')+btn('Exportar PDF','data-aw-print')+'</div>'+
-   '<nav class="aw-controls" aria-label="Rendimiento publicitario">'+names.map(n=>btn(n,'data-aw-tab="'+hc(n)+'" aria-pressed="'+(s.tab===n)+'"',s.tab===n?'btn-primary':'')).join('')+'</nav>'+
+   '<div class="aw-controls"><h1>Rendimiento publicitario</h1>'+btn('Actualizar datos','data-aw-refresh')+btn('Exportar PDF','data-aw-print')+'</div>'+
+   nav+
    '<div class="aw-controls">'+owner+'<label>Campaña '+select('campaign',s.campaign,s.campaigns.map(x=>[x.key,x.label]))+'</label>'+
    field('from','Desde',s.from,'date')+field('to','Hasta',s.to,'date')+'</div>'+
    (s.msg?'<p role="status">'+hc(s.msg)+'</p>':'')+refreshLabel+main+'</section>';
@@ -306,7 +311,7 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
   if(e.type==='toggle'&&e.target.matches('[data-aw-team]')){s.teamOpen=e.target.open;return;}
   const b=e.target.closest('button');
   if(e.type==='change'){
-   if(e.target.name==='owner')return chooseOwner(e.target.value);
+   if(e.target.name==='owner'){if(s.role!=='tech_admin'||!s.owners.includes(e.target.value))return;providers.selectOwner?.(e.target.value);return chooseOwner(e.target.value);}
    if(s.status!=='ready')return;
    if(e.target.name==='campaign')return chooseCampaign(e.target.value);
    if(['from','to'].includes(e.target.name)){
@@ -318,11 +323,14 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
    if(['left','right','summaryAd','compareAdA','compareAdB','chartMetric'].includes(e.target.name)){s[e.target.name]=e.target.value;repaint();}
    return;
   }
-  if(s.status!=='ready')return;
+  if(e.type==='click'&&b&&(names.includes(b.dataset.awTab)||b.dataset.awTab==='Configuración')){
+   s.tab=b.dataset.awTab;s.saved=null;s.msg='';
+   return s.tab==='Comparativas'&&s.status==='ready'&&s.comparison==='idle'?loadComparison(s):repaint();
+  }
+  if(s.status!=='ready'||s.tab==='Configuración')return;
   if(e.type==='submit'&&e.target.matches('[data-aw-form]')){e.preventDefault();return saveMove(e.target,s);}
   if(e.type!=='click'||!b)return;
   const d=b.dataset;
-  if(names.includes(d.awTab)){s.tab=d.awTab;s.saved=null;s.msg='';return s.tab==='Comparativas'&&s.comparison==='idle'?loadComparison(s):repaint();}
   if('awAssign'in d&&providers.assignProspect){
    const ver=serial,participant=d.participant;
    if(!roster(s).some(([id])=>id===participant))return;
@@ -338,7 +346,6 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
     if(stable(s)&&ver===serial){if(g?.reporting_enabled)print();else{s.status='denied';repaint();}}
    }).catch(()=>{if(stable(s)&&ver===serial){s.msg='No se pudo verificar el permiso para exportar.';repaint();}});
   }
-  if('awSettings'in d)return providers.openSettings?.(s.target);
   if('awRefresh'in d)return refresh();
   if(d.awKind&&kindNames[d.awKind]){s.editId='';s.mode=d.awKind;return repaint();}
   if(d.awEdit){const v=s.ledger.find(q=>q.id===d.awEdit);if(v){s.mode=v.entry_kind;s.editId=v.id;}return repaint();}
@@ -359,7 +366,11 @@ function create({context,data,model,repaint,providers={},print=()=>root.print(),
    }).catch(()=>{if(stable(s)&&ver===serial){s.msg='No se confirmó el guardado.';repaint();}});
   }
  }
- return {enter,render,clear,onEvent,refreshLive};
+ return {enter,render,clear,onEvent,refreshLive,
+  hasSettings(){return stable(st)&&st.owners.includes(st.target);},
+  openSettings(){if(!stable(st)||!st.owners.includes(st.target))return false;st.tab='Configuración';repaint();return true;},
+  syncOwner(target){if(stable(st)&&st.role==='tech_admin'&&target!==st.target&&st.owners.includes(target))void chooseOwner(target);}
+ };
 }
 const api={create,formMoney};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.CyaAdvertisingWorkspaceUI=api;
