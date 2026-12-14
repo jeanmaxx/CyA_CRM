@@ -1,0 +1,159 @@
+/* C&A CRM · 12 actividades operativas (etapa 4); azul marino y dorado. */
+.cya-operational-track{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px;align-items:start;max-width:100%;overflow-x:auto;padding:4px 1px 6px}
+.cya-operational-step{display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;min-width:52px;min-height:53px;border:0;border-radius:8px;padding:4px 2px;background:transparent;color:var(--text);cursor:pointer;font:inherit}
+.cya-operational-step .cya-operational-dot{display:grid;place-items:center;border-radius:50%;height:26px;width:26px;flex-shrink:0;font-size:12px;font-weight:800;background:var(--bg-secondary);border:1px solid var(--border);color:var(--text-muted)}
+.cya-operational-step .cya-operational-name{font-size:9px;font-weight:650;white-space:normal;line-height:1.2;overflow-wrap:anywhere}
+.cya-operational-step.is-done .cya-operational-dot{background:#16864f;border-color:#16864f;color:#fff}
+.cya-operational-step.is-skipped .cya-operational-dot{background:#ffe100;border-color:#e7c900;color:#24230e}
+.cya-operational-step.is-future .cya-operational-dot{background:var(--bg-secondary);color:var(--text-muted)}
+.cya-operational-step:focus-visible{outline:2px solid var(--warning);outline-offset:2px}
+.cya-operational-step:hover .cya-operational-dot{filter:brightness(.91);box-shadow:0 0 0 2px rgba(214,169,56,.16)}
+.cya-operational-track.is-compact{display:flex;gap:3px;width:max-content;min-width:0;max-width:none;padding:0}
+.cya-operational-step.is-mini{min-width:16px;min-height:20px;padding:0;border-radius:50%}
+.cya-operational-step.is-mini .cya-operational-dot{height:16px;width:16px;font-size:9px}
+.cya-operational-table-cell{white-space:nowrap;vertical-align:middle}
+.cya-operational-table-cell .cya-operational-track{overflow:visible}
+.cya-operational-profile{padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--bg-secondary)}
+.cya-operational-profile-label{font-size:10px;color:var(--text-muted);font-weight:700;letter-spacing:.06em;margin:0 0 9px}
+.cya-operational-overlay{position:fixed;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.58);z-index:11000;padding:16px;box-sizing:border-box}
+.cya-operational-dialog{width:min(560px,96vw);max-height:92vh;overflow:auto;border:1px solid var(--border);border-radius:15px;background:var(--surface);color:var(--text);box-shadow:0 22px 65px rgba(0,0,0,.28)}
+.cya-operational-header{display:flex;align-items:start;justify-content:space-between;gap:12px;padding:17px 19px;border-bottom:1px solid var(--border)}
+.cya-operational-header small{color:var(--text-muted);font-size:10px;letter-spacing:.06em}
+.cya-operational-header h3{margin:4px 0 0;font-size:17px}
+.cya-operational-body{padding:14px 19px;display:grid;gap:12px}
+.cya-operational-body p{margin:0;font-size:12px}
+.cya-operational-field{font-size:12px;font-weight:600;display:grid;gap:6px}
+.cya-operational-field input,.cya-operational-field textarea{width:100%;box-sizing:border-box}
+.cya-operational-docs{display:grid;gap:8px;border:1px solid var(--border);border-radius:9px;padding:12px;margin:0}
+.cya-operational-docs legend{font-weight:700;font-size:12px}
+.cya-operational-docs label{font-size:12px;display:flex;gap:8px;align-items:center}
+.cya-operational-docs small,.cya-operational-tip{font-size:11px!important;color:var(--text-muted);line-height:1.5}
+.cya-operational-actions{padding:12px 19px;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;border-top:1px solid var(--border)}
+@media(max-width:930px){.cya-operational-track:not(.is-compact){grid-template-columns:repeat(12,minmax(57px,1fr));overflow-x:auto}}
+@media(max-width:650px){.cya-operational-track:not(.is-compact){gap:3px}.cya-operational-step{min-width:58px}.cya-operational-step .cya-operational-name{font-size:8px}}
+
+/* Tabla de Clientes: solo 14 columnas acordadas (alta, nombre, 12 hitos, solicitud). */
+.clients-table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+.clients-table-wrap table{width:100%;min-width:1060px;table-layout:fixed;border-collapse:collapse}
+.clients-table-wrap .cya-client-date-col{width:92px;white-space:nowrap}
+.clients-table-wrap .cya-client-name-col{width:188px;min-width:165px}
+.clients-table-wrap .cya-client-request-col{width:115px;white-space:nowrap}
+.clients-table-wrap th.cya-client-milestone-head{width:55px;max-width:65px;font-size:9px;line-height:1.2;text-align:center;white-space:normal;overflow-wrap:anywhere;padding:8px 3px}
+.clients-table-wrap td.cya-client-milestone-cell{text-align:center;width:55px;padding:5px 1px;vertical-align:middle}
+.cya-client-open-name{display:inline-block;border:0;background:transparent;color:var(--text-primary,var(--text));padding:0;text-align:left;cursor:pointer;font:inherit;font-size:11px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+.cya-client-open-name:hover{text-decoration:underline;color:var(--accent-blue)}
+.cya-client-open-name:focus-visible,.cya-stage-cell:focus-visible{outline:2px solid var(--warning);outline-offset:2px}
+.cya-stage-cell{border:1px solid var(--border);background:var(--bg-secondary);color:var(--text-muted);font-size:12px;font-weight:800;width:25px;height:25px;display:grid;place-items:center;border-radius:50%;margin:auto;cursor:pointer}
+.cya-stage-cell.is-done{color:white;background:#158451;border-color:#158451}
+.cya-stage-cell.is-skipped{color:#24230e;background:#ffe100;border-color:#e7c900}
+.cya-stage-cell.is-future{opacity:.8}
+.cya-stage-cell:hover{outline:1px solid var(--warning);outline-offset:2px}
+.cya-stage-unavailable{font-size:12px;color:var(--text-muted)}
+.cya-client-mobile-slim{cursor:default}
+.cya-client-mobile-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:10px}
+.cya-client-mobile-step{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:5px 6px;border:1px solid var(--border);border-radius:7px;font-size:10px;color:var(--text-secondary)}
+.cya-client-mobile-step .cya-stage-cell{flex:0 0 24px;margin:0}
+@media(max-width:430px){.cya-client-mobile-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* PR visual polishing: dialog surface must remain opaque while overlay dims page. */
+.cya-operational-overlay{background:rgba(3,8,19,.68)!important;backdrop-filter:blur(2px)}
+.cya-operational-overlay .cya-operational-dialog{
+ background:var(--bg-card,#1c2333)!important;
+ background-color:var(--bg-card,#1c2333)!important;
+ color:var(--text)!important;
+ opacity:1!important;backdrop-filter:none!important;
+ box-shadow:0 26px 86px rgba(0,0,0,.62);
+ isolation:isolate;position:relative;
+}
+.cya-operational-overlay .cya-operational-body,.cya-operational-overlay .cya-operational-header,
+.cya-operational-overlay .cya-operational-actions{background:var(--bg-card,#1c2333)!important}
+.cya-operational-overlay .cya-operational-docs{background:var(--bg-secondary,#161b27);position:relative}
+.cya-operational-overlay .cya-operational-docs label{cursor:pointer;min-height:27px;gap:10px;font-size:12px}
+.cya-operational-overlay .cya-operational-docs input[type=checkbox]{
+ accent-color:#139267!important;appearance:auto!important;opacity:1!important;
+ display:inline-block!important;position:static!important;visibility:visible!important;
+ width:16px!important;height:16px!important;min-width:16px!important;pointer-events:auto!important;cursor:pointer;
+}
+.cya-operational-overlay .cya-operational-docs input[type=checkbox]:disabled{opacity:.5!important;cursor:not-allowed}
+.cya-operational-readonly{border-left:3px solid #df9d2b;background:var(--bg-secondary);padding:8px 10px;border-radius:6px}
+.clients-attended-section,.clients-attended-section .cya-clients-attended-bar{
+ width:100%!important;max-width:100%;display:block;box-sizing:border-box
+}
+.clients-attended-section>.cya-clients-attended-bar{padding:12px 16px!important;min-height:41px!important;border-radius:8px!important;
+ border:1px solid var(--border);background:var(--bg-card);font-size:11px;font-weight:700;letter-spacing:.02em}
+.clients-attended-section[open]>.cya-clients-attended-bar{border-color:var(--warning)}
+.clients-attended-section>.cya-clients-attended-bar::marker{color:var(--text-muted)}
+.clients-table-wrap th.cya-client-milestone-head{font-size:9px!important;line-height:1.25!important;white-space:normal!important;
+ overflow-wrap:normal!important;hyphens:auto!important;vertical-align:middle}
+.clients-table-wrap th.cya-client-milestone-head:nth-child(11){font-size:8px!important;line-height:1.12!important}
+
+
+/* Separadores ópticos de etapas: después de Alta y antes de Solicitud.
+   Sombra interna de 1px: no añade ancho ni altera la cuadrícula móvil. */
+.clients-table-wrap th.cya-client-milestone-head:nth-child(7),
+.clients-table-wrap th.cya-client-milestone-head:nth-child(12),
+.clients-table-wrap td.cya-client-milestone-cell:nth-child(7),
+.clients-table-wrap td.cya-client-milestone-cell:nth-child(12){
+  box-shadow:inset 1px 0 0 rgba(128,145,168,.19);
+}
+
+/* Contratos históricos: misma tabla y tarjetas de Clientes, con hitos de solo lectura. */
+dialog.cya-hc-batch,dialog.cya-hc-individual{
+ position:fixed;inset:0;margin:auto;box-sizing:border-box;
+ border:1px solid var(--border);color:var(--text-primary,var(--text));background:var(--bg-card);
+ padding:0;overflow:hidden;max-height:calc(100dvh - 22px)
+}
+dialog.cya-hc-batch{width:min(1480px,calc(100% - 28px));max-width:none}
+dialog.cya-hc-individual{width:min(480px,calc(100% - 28px));overflow:auto}
+dialog.cya-hc-batch::backdrop,dialog.cya-hc-individual::backdrop{background:rgba(3,8,19,.68)}
+.cya-hc-form{display:flex;flex-direction:column;max-height:calc(100dvh - 26px)}
+.cya-hc-header,.cya-hc-filters,.cya-hc-footer{padding:10px 16px;flex:none}
+.cya-hc-header h2,.cya-hc-header p,.cya-hc-footer p{margin:0}
+.cya-hc-header p,.cya-hc-footer p{font-size:12px}
+.cya-hc-header p{margin-top:5px;color:var(--text-secondary,var(--text-muted))}
+.cya-hc-filters{align-items:end;display:grid;grid-template-columns:minmax(170px,auto) minmax(160px,320px) auto;gap:12px;justify-content:start;margin:0}
+.cya-hc-filters label,.cya-hc-single-row .form-label{display:grid;gap:4px;margin:0}
+.cya-hc-filters .cya-hc-pending,.cya-hc-select{display:flex;gap:6px;align-items:center;font-size:12px;min-height:28px}
+.cya-hc-rows{overflow:auto;min-height:0;padding:0 16px 10px;overscroll-behavior:contain}
+.cya-hc-month-group{margin:0 0 10px;overflow:hidden}
+.cya-hc-group-title{font-size:12px;margin:0;padding:8px 12px;border-bottom:1px solid var(--border)}
+.cya-hc-batch .clients-table-wrap table{min-width:1190px}
+.cya-hc-review-head{width:117px}
+.cya-hc-batch .cya-stage-cell{cursor:default}
+.cya-hc-batch .cya-stage-cell:hover{outline:0}
+.cya-hc-review-cell,.cya-hc-empty,.cya-hc-single-row{padding:8px}
+.cya-hc-review-cell .cya-hc-date{width:100%;min-width:95px;font-size:11px;padding:4px 5px}
+.cya-hc-review-cell input[type=checkbox],.cya-hc-pending input[type=checkbox]{appearance:auto;accent-color:#158451;width:16px;height:16px;flex:none}
+.cya-hc-footer{border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.cya-hc-actions{display:flex;flex-wrap:wrap;gap:6px}
+.cya-hc-mobile{display:none}
+.cya-hc-form [hidden]{display:none!important}
+@media(max-width:760px){
+ dialog.cya-hc-batch{width:calc(100% - 12px)}
+ .cya-hc-batch .cya-hc-desktop{display:none}
+ .cya-hc-mobile{display:grid;gap:8px;padding:8px}
+ .cya-hc-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+ .cya-hc-filters .form-input{width:100%;min-width:0}
+ .cya-hc-header,.cya-hc-filters,.cya-hc-footer,.cya-hc-rows{padding-left:10px;padding-right:10px}
+}
+.cya-hc-mobile .client-mobile-head{display:block}
+.cya-hc-mobile .client-mobile-card{cursor:default;border:1px solid var(--border);border-radius:8px;background:var(--bg-secondary);padding:10px}
+.clients-table-wrap .cya-client-closure,.cya-client-closure{display:block;font-size:10px;line-height:1.25;white-space:normal;margin-top:3px}
+.cya-hc-filters .cya-hc-close-period{grid-column:1/-1;grid-template-columns:minmax(120px,200px) minmax(140px,180px) minmax(180px,1fr);align-items:center}
+.cya-hc-close-period small{color:var(--text-secondary,var(--text-muted));line-height:1.2}
+.cya-hc-review-cell [data-hc-close-date]{margin-top:3px}
+@media(max-width:760px){.cya-hc-filters .cya-hc-close-period{grid-template-columns:repeat(2,minmax(0,1fr))}.cya-hc-close-period small{grid-column:1/-1}}
+
+/* Same compact choices on the milestone dialog and client Contracts card. */
+.cya-hc-simple{display:grid;gap:8px;padding:14px 16px}
+.cya-hc-simple.is-inline,.cya-hc-stamped{padding:10px 12px;margin:8px 0;border:1px solid var(--border);border-radius:9px}
+.cya-hc-stamped small{display:block;color:var(--text-secondary,var(--text-muted))}
+.cya-hc-simple header p,.cya-hc-simple-status{font-size:12px;color:var(--text-secondary,var(--text-muted));margin:3px 0}
+.cya-hc-simple-status:empty{display:none}
+.cya-hc-option{display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,138px);align-items:center;gap:8px}
+.cya-hc-option label{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;cursor:pointer}
+.cya-hc-option input[type=checkbox]{appearance:auto;accent-color:#158451;width:16px;height:16px;margin:0;flex:none}
+.cya-hc-option .form-input{width:100%;min-width:0}
+.cya-hc-simple-details textarea{display:block;width:100%;margin:4px 0 8px}
+.cya-hc-simple-details .cya-hc-actions{justify-content:flex-end}
+.cya-hc-simple [hidden]{display:none!important}

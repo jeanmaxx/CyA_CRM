@@ -43,8 +43,8 @@ async function run(){
   await settle(()=>panel.querySelector('.account-sections #cya-meta-settings-card')!==null);
   assert.equal(panel.querySelectorAll('#cya-meta-settings-card').length,1);
   assert.equal(panel.querySelector('#cya-meta-sheet-name').value,'Second');
-  assert.deepEqual(calls,[{viewer:'first',action:'status'},{viewer:'second',action:'status'},{viewer:'second',action:'status'}],
-   'Changing surfaces refreshes status but does not rotate, synchronize, or toggle Meta');
+  assert.deepEqual(calls,[{viewer:'first',action:'status'},{viewer:'second',action:'status'}],
+   'Opening either location does not rotate, synchronize, or toggle Meta');
   console.log('PASS: shared Meta configuration, no connection changes, late response isolation, and legacy shortcut');
  }finally{w.close();}
 }
