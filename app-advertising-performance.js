@@ -161,6 +161,10 @@ window.cyaAdvertisingPresentation=function(open){
  presenting=open===true;refresh();return true;
 };
 window.cyaAdvertisingOpenSettings=function(){
+ if(window.CyaAdvertisingWorkspaceBridge?.openSettings()){
+  if(typeof navigate==='function')navigate('rendimiento');
+  return;
+ }
  if(onHosted()&&!myPilot(currentView()))return;
  presenting=false;tab='Configuración';navigate('rendimiento');
 };
@@ -250,8 +254,7 @@ window.renderAdvertisingPerformance=function(snapshot=null){
    '>Modo presentación</button></div></div>';
  }
  if(tab==='Configuración')body='<div class="card" style="padding:16px"><strong>Integración Meta Ads</strong>'+
-  '<p>Es la misma conexión personal de Mi cuenta. Abrir esta pestaña no renueva claves, modifica formularios ni cambia su recepción.</p>'+
-  '<button class="btn" onclick="navigate(\'cuenta\')">Abrir también en Mi cuenta</button></div><div data-cya-meta-settings-host></div>';
+  '<p>Abrir esta pestaña no renueva claves, modifica formularios ni cambia su recepción.</p></div><div data-cya-meta-settings-host></div>';
  }catch(e){body='<div class="card" style="padding:16px">No se pudo calcular el periodo seleccionado. Verifica las fechas.</div>';}
  return '<section data-advertising-workspace style="display:grid;gap:14px"><div class="section-title">Rendimiento publicitario · Mi vista</div><div style="display:flex;flex-wrap:wrap;gap:6px">'+nav+'</div><div class="card" style="padding:12px;display:flex;flex-wrap:wrap;gap:12px"><label>Desde <input class="form-input" type="date" value="'+esc(from)+'" onchange="cyaAdvertisingFilter(\'from\',this.value)"></label><label>Hasta <input class="form-input" type="date" value="'+esc(to)+'" onchange="cyaAdvertisingFilter(\'to\',this.value)"></label><label>Campaña <select class="form-input" onchange="cyaAdvertisingFilter(\'campaign\',this.value)">'+opts+'</select></label></div><p style="color:var(--text-muted)">Resumen del CRM preliminar. Las ganancias y los reportes usan únicamente cifras del cruce verificable.</p>'+((sandboxAllowed()||authorizedPilot)&&['Campañas','Conversión','Finanzas','Reportes'].includes(tab)?historyPanel():'')+body+'</section>';
 };
