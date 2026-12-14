@@ -1,0 +1,224 @@
+/* C&A — Compartir elegibilidad, a compact popup outside the prospect tab. */
+#modal-lead #cya-hybrid-section-elegibilidad>h3{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+}
+#modal-lead #cya-prospect-share-eligibility{
+ margin:0!important;padding:7px 11px!important;min-height:31px!important;
+ background:rgba(207,162,78,.13)!important;border:1px solid #cba050!important;
+ color:var(--text,#e9effa)!important;border-radius:6px!important;
+ font-size:10px!important;font-weight:700!important;letter-spacing:0!important;
+}
+#modal-lead #cya-prospect-share-eligibility:hover{background:rgba(207,162,78,.23)!important}
+#cya-share-eligibility-dialog[hidden]{display:none!important}
+#cya-share-eligibility-dialog{
+ position:fixed;inset:0;z-index:14000;background:rgba(2,8,19,.75);
+ display:flex;justify-content:center;align-items:center;padding:14px;
+ color:#e9f0fb;font-family:Inter,Arial,sans-serif;font-size:11px;
+}
+#cya-share-eligibility-dialog *{box-sizing:border-box}
+#cya-share-eligibility-dialog .cya-share-window{
+ width:min(990px,100%);max-height:min(90vh,820px);display:flex;flex-direction:column;
+ overflow:hidden;border-radius:12px;border:1px solid #40516c;background:#192538;
+ box-shadow:0 24px 64px rgba(0,0,0,.42);
+}
+#cya-share-eligibility-dialog .cya-share-bar{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+ padding:12px 15px;background:#1e2b40;border-bottom:1px solid #34455f;
+}
+#cya-share-eligibility-dialog .cya-share-bar strong{font-size:13px}
+#cya-share-eligibility-dialog .cya-share-bar small{display:block;font-size:10px;color:#a5b5cd;margin-top:3px}
+#cya-share-eligibility-dialog .cya-share-close{
+ border:0;background:transparent;color:#e5eefb;cursor:pointer;
+ font-size:22px;line-height:1;padding:2px 7px;
+}
+#cya-share-eligibility-dialog .cya-share-content{
+ display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:10px;
+ padding:11px;min-height:0;overflow:auto;
+}
+#cya-share-eligibility-dialog .cya-share-pane{
+ background:#142032;border:1px solid #31435d;border-radius:8px;overflow:hidden;min-width:0;
+}
+#cya-share-eligibility-dialog .cya-share-pane-title{
+ padding:10px 11px;font-size:11px;font-weight:750;border-bottom:1px solid #324359;
+}
+#cya-share-eligibility-dialog .cya-share-png{
+ margin:10px;background:#fff;color:#172b46;border-radius:7px;overflow:hidden;
+ border:1px solid #ced7e3;font-family:Arial,sans-serif;font-size:10px;
+}
+#cya-share-eligibility-dialog .cya-share-png-head{
+ display:flex;align-items:center;gap:12px;background:#142c50;color:#fff;
+ border-bottom:3px solid #cba150;padding:11px 13px;
+}
+#cya-share-eligibility-dialog .cya-share-png-head>b{
+ font-size:25px;font-family:Georgia,serif;color:#efc475;
+}
+#cya-share-eligibility-dialog .cya-share-png-head strong{display:block;font-size:12px}
+#cya-share-eligibility-dialog .cya-share-png-head small{display:block;font-size:9px;color:#e1e9f5;margin-top:3px}
+#cya-share-eligibility-dialog .cya-share-png-body{padding:11px}
+#cya-share-eligibility-dialog .cya-share-client{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+ padding-bottom:10px;border-bottom:1px solid #dce3eb;
+}
+#cya-share-eligibility-dialog .cya-share-client>div{min-width:0}
+#cya-share-eligibility-dialog .cya-share-client small{display:block;font-size:9px;color:#62768b;margin-bottom:3px}
+#cya-share-eligibility-dialog .cya-share-client strong{font-size:12px;overflow-wrap:anywhere}
+#cya-share-eligibility-dialog #cya-share-status{
+ flex:0 1 auto;background:#e4f5e8;color:#167c43;font-weight:750;
+ border-radius:5px;padding:6px 8px;max-width:43%;font-size:9px;
+}
+#cya-share-eligibility-dialog .cya-share-stats{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;
+ padding:10px 0;border-bottom:1px solid #dce3eb;
+}
+#cya-share-eligibility-dialog .cya-share-stat{
+ min-width:0;padding:0 7px;border-right:1px solid #dbe3eb;
+}
+#cya-share-eligibility-dialog .cya-share-stat:first-child{padding-left:0}
+#cya-share-eligibility-dialog .cya-share-stat:last-child{border-right:0}
+#cya-share-eligibility-dialog .cya-share-stat small{
+ display:block;color:#6c7e93;font-size:9px;line-height:1.25;
+}
+#cya-share-eligibility-dialog .cya-share-stat strong{
+ display:block;overflow-wrap:anywhere;font-size:11px;margin-top:5px;
+}
+#cya-share-eligibility-dialog .cya-share-finances{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;
+ background:#fbf7ec;border:1px solid #efdfc2;border-radius:5px;
+ padding:9px 5px;margin-top:9px;
+}
+#cya-share-eligibility-dialog .cya-share-finances .cya-share-stat strong{font-size:10px}
+#cya-share-eligibility-dialog .cya-share-compare{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+ margin-top:8px;background:#e5f6e9;border:1px solid #ccebd3;border-radius:6px;
+ padding:9px;color:#186e41;
+}
+#cya-share-eligibility-dialog .cya-share-compare>span{font-size:10px;font-weight:750}
+#cya-share-eligibility-dialog .cya-share-compare small{display:block;margin-top:3px;font-size:8px;font-weight:400;color:#61766a}
+#cya-share-eligibility-dialog .cya-share-compare strong{font-size:19px;white-space:nowrap}
+#cya-share-eligibility-dialog .cya-share-png-body>p{
+ margin:9px 0 0;color:#6b7b91;font-size:9px;line-height:1.4;
+}
+#cya-share-eligibility-dialog .cya-share-chat{padding:11px}
+#cya-share-eligibility-dialog .cya-share-chat label{
+ display:block;color:#a8bad2;font-size:10px;margin-bottom:5px;
+}
+#cya-share-eligibility-dialog #cya-share-text{
+ width:100%;height:290px;max-height:40vh;min-height:170px;resize:vertical;
+ padding:10px;color:#17372b;background:#e0f2e3;border:1px solid #79aa8a;
+ border-radius:7px;font:11px/1.6 Inter,Arial,sans-serif;
+}
+#cya-share-eligibility-dialog .cya-share-destination{margin-top:10px}
+#cya-share-eligibility-dialog .cya-share-destination input{
+ width:100%;height:33px;border:1px solid #405671;background:#111d2f;
+ color:#e7f0fc;border-radius:5px;padding:7px;font-size:11px;
+}
+#cya-share-eligibility-dialog #cya-share-recipient{
+ display:block;margin-top:5px;color:#9fb5cf;font-size:9px;line-height:1.4;
+}
+#cya-share-eligibility-dialog .cya-share-hint{
+ margin:0 11px 12px;background:#192d44;border-left:3px solid #6798c9;
+ padding:8px 9px;border-radius:4px;color:#a9bfda;font-size:10px;line-height:1.5;
+}
+#cya-share-eligibility-dialog .cya-share-footer{
+ border-top:1px solid #34455e;padding:10px 12px;
+ display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap;
+}
+#cya-share-eligibility-dialog .cya-share-footer button{
+ border:1px solid #405572;background:#21314a;color:#eaf2fe;
+ font:700 10px Inter,Arial,sans-serif;padding:8px 11px;
+ border-radius:5px;cursor:pointer;min-height:33px;
+}
+#cya-share-eligibility-dialog .cya-share-footer .cya-share-whatsapp{
+ background:#128857;border-color:#128857;color:#fff;
+}
+#cya-share-eligibility-dialog #cya-share-feedback{
+ margin-right:auto;color:#a1bbd9;font-size:10px;
+}
+@media(max-width:730px){
+ #cya-share-eligibility-dialog .cya-share-content{grid-template-columns:1fr}
+ #cya-share-eligibility-dialog .cya-share-window{max-height:94vh}
+ #cya-share-eligibility-dialog #cya-share-text{height:180px}
+}
+@media(max-width:410px){
+ #cya-share-eligibility-dialog .cya-share-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #cya-share-eligibility-dialog .cya-share-finances{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ #cya-share-eligibility-dialog .cya-share-compare strong{font-size:15px}
+}
+/* Fase 1 — selector sencillo, sin aumentar la altura del expediente. */
+#cya-share-eligibility-dialog .cya-share-recipient-selector{
+ padding:10px 11px 0;display:flex;align-items:center;justify-content:space-between;gap:8px;
+}
+#cya-share-eligibility-dialog .cya-share-recipient-selector label{color:#a8bad2;font-size:10px}
+#cya-share-eligibility-dialog #cya-share-recipient-kind{
+ min-width:135px;min-height:32px;border:1px solid #546d89;
+ border-radius:6px;background:#142942;color:#edf4ff;padding:6px 10px;
+ font:700 11px Inter,Arial,sans-serif;
+}
+
+
+/* Ficha premium: la vista previa replica la jerarquía del PNG exportable. */
+#cya-share-eligibility-dialog .cya-share-png-head{gap:11px;padding:11px 13px;min-height:74px}
+#cya-share-eligibility-dialog .cya-share-brand-logo{display:block;width:78px;height:63px;flex:none;object-fit:contain;border-right:1px solid #ffffff44;padding-right:8px}
+#cya-share-eligibility-dialog .cya-share-brand-name{display:block;color:#ecc579;font-size:8px;font-weight:750;letter-spacing:.04em;margin-bottom:5px}
+#cya-share-eligibility-dialog .cya-share-png-head strong{font-size:12px;line-height:1.15}
+#cya-share-eligibility-dialog .cya-share-featured{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:6px;margin-top:10px}
+#cya-share-eligibility-dialog .cya-share-net,#cya-share-eligibility-dialog .cya-share-featured .cya-share-compare{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:7px;min-width:0;min-height:86px;padding:10px;border-radius:6px;margin:0}
+#cya-share-eligibility-dialog .cya-share-net{background:#142d50;border-bottom:3px solid #cba150;color:#fff}
+#cya-share-eligibility-dialog .cya-share-net small{font-size:8px;letter-spacing:.02em;color:#e7cd99;font-weight:800}
+#cya-share-eligibility-dialog .cya-share-net strong{font-size:clamp(13px,1.7vw,22px);letter-spacing:-.025em;white-space:nowrap}
+#cya-share-eligibility-dialog .cya-share-net span{font-size:8px;color:#cfdaea;line-height:1.3}
+#cya-share-eligibility-dialog .cya-share-featured .cya-share-compare{background:#e4f5e9;color:#15733d;border:1px solid #b9dfc5}
+#cya-share-eligibility-dialog .cya-share-featured .cya-share-compare span{font-size:8px;font-weight:800}
+#cya-share-eligibility-dialog .cya-share-featured .cya-share-compare strong{font-size:clamp(13px,1.7vw,22px);white-space:nowrap;line-height:1.15}
+#cya-share-eligibility-dialog .cya-share-featured .cya-share-compare small{font-size:8px;color:#407e5d;line-height:1.3}
+#cya-share-eligibility-dialog .cya-share-finances{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;background:transparent;border:0;padding:0;margin-top:7px}
+#cya-share-eligibility-dialog .cya-share-finances .cya-share-stat{border:1px solid #dfe6ef;background:#f4f6f9;border-radius:5px;padding:8px}
+#cya-share-eligibility-dialog .cya-share-finances .cya-share-stat strong{font-size:12px}
+@media(max-width:410px){
+ #cya-share-eligibility-dialog .cya-share-brand-logo{width:60px;height:53px}
+ #cya-share-eligibility-dialog .cya-share-brand-name{font-size:7px}
+ #cya-share-eligibility-dialog .cya-share-net strong,
+ #cya-share-eligibility-dialog .cya-share-featured .cya-share-compare strong{font-size:14px}
+ #cya-share-eligibility-dialog .cya-share-finances{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+}
+
+
+/* Ficha de seguimiento: segunda variante sin cifras comerciales. */
+#cya-share-eligibility-dialog #cya-share-pending[hidden],
+#cya-share-eligibility-dialog #cya-share-eligible[hidden]{display:none!important}
+#cya-share-eligibility-dialog .cya-share-is-pending #cya-share-status{background:#fff2dc;color:#93631d}
+#cya-share-eligibility-dialog .cya-share-followup-title{color:#142d50;font-weight:800;font-size:10px;margin:12px 0 7px}
+#cya-share-eligibility-dialog .cya-share-followup-date{display:flex;align-items:center;flex-direction:column;gap:5px;background:#e9f0fa;border-radius:6px;padding:14px 8px;color:#142d50;text-align:center}
+#cya-share-eligibility-dialog .cya-share-followup-date strong{font-size:29px;letter-spacing:-.025em}
+#cya-share-eligibility-dialog .cya-share-followup-date span{font-size:11px;color:#51627d}
+#cya-share-eligibility-dialog .cya-share-followup-date small{font-size:10px;color:#142d50}
+#cya-share-eligibility-dialog .cya-share-followup-reason{margin-top:9px;background:#fff7e9;border-radius:6px;padding:12px;color:#665a4a;font-size:10px;line-height:1.5}
+#cya-share-eligibility-dialog .cya-share-followup-reason>b{color:#835a20;font-size:11px}
+#cya-share-eligibility-dialog .cya-share-followup-reason>div{display:flex;gap:5px;justify-content:space-between;margin:7px 0}
+#cya-share-eligibility-dialog .cya-share-followup-reason strong{color:#142d50}
+#cya-share-eligibility-dialog .cya-share-followup-reason p,#cya-share-eligibility-dialog .cya-share-followup-note p{margin:5px 0 0;line-height:1.5}
+#cya-share-eligibility-dialog .cya-share-followup-note{margin-top:10px;color:#51627d;font-size:10px;line-height:1.5}
+#cya-share-eligibility-dialog .cya-share-followup-note b{color:#142d50;font-size:11px}
+#cya-share-eligibility-dialog .cya-share-advisor{display:flex;flex-direction:column;gap:3px;border-top:1px solid #dce3eb;margin-top:12px;padding-top:11px;color:#142d50}
+#cya-share-eligibility-dialog .cya-share-advisor>b{font-size:13px}
+#cya-share-eligibility-dialog .cya-share-advisor small{color:#51627d;font-size:10px}
+#cya-share-eligibility-dialog .cya-share-advisor strong{color:#176b4a;font-size:13px}
+
+#cya-share-eligibility-dialog #cya-share-status.is-continuable{background:#e4f6e9;color:#14643c}
+#cya-share-eligibility-dialog .cya-share-condition{display:grid;gap:7px;margin-top:10px;color:#344966;font-size:10px}
+#cya-share-eligibility-dialog .cya-share-condition[hidden],#cya-share-eligibility-dialog #cya-share-condition-next[hidden]{display:none}
+#cya-share-eligibility-dialog .cya-share-checkamount{padding:10px 12px;border-radius:6px;border-left:3px solid #cba150;background:#fff5e3}
+#cya-share-eligibility-dialog .cya-share-checkamount strong{color:#142d50;font-size:13px}
+#cya-share-eligibility-dialog .cya-share-checkamount p{margin:4px 0 0;line-height:1.45}
+#cya-share-eligibility-dialog #cya-share-condition-next{display:grid;gap:7px}
+#cya-share-eligibility-dialog .cya-share-fee-feature{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:6px;background:#142d50;color:#fff}
+#cya-share-eligibility-dialog .cya-share-fee-feature strong{font-size:30px;line-height:1;color:#efc878}
+#cya-share-eligibility-dialog .cya-share-fee-feature div{display:grid;gap:3px;border-left:1px solid #5b718e;padding-left:12px}
+#cya-share-eligibility-dialog .cya-share-fee-feature b{color:#efc878;font-size:9px}
+#cya-share-eligibility-dialog .cya-share-sign-next{display:grid;gap:3px;padding:8px 12px;border-radius:6px;background:#eaf1f8}
+
+#cya-share-eligibility-dialog .cya-share-stats.cya-share-two{grid-template-columns:repeat(2,minmax(0,1fr))}
+#cya-share-eligibility-dialog .cya-share-breakdown{margin:8px 0 3px;padding:7px 7px 0;border-top:1px solid #d9e2eb;color:#142d50;font-size:11px}
+#cya-share-eligibility-dialog .cya-share-breakdown[hidden]{display:none}
+#cya-share-eligibility-dialog #cya-share-breakdown-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:4px;line-height:1.25}
+#cya-share-eligibility-dialog #cya-share-source{margin:6px 0 0;color:#63738b;font-size:9px;line-height:1.35}

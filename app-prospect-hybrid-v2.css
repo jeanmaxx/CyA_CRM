@@ -1,0 +1,965 @@
+/* C&A: etapa 2, expediente híbrido de prospectos.
+ * Solo se aplica a #modal-lead cuando el módulo de JS se haya instalado.
+ */
+#modal-lead:has(#cya-hybrid-lead-root) .modal{width:min(1120px,96vw)!important;max-width:1120px!important;max-height:94vh}
+#modal-lead #cya-hybrid-lead-root{display:grid;gap:15px;width:100%;box-sizing:border-box}
+#modal-lead #cya-hybrid-lead-root [hidden]{display:none!important}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:11px 12px;border:1px solid var(--border);border-radius:13px;background:var(--surface-2)}
+#modal-lead .cya-hybrid-lead-person{display:grid;gap:7px;min-width:0}
+#modal-lead .cya-hybrid-kicker{font-size:10px;letter-spacing:.08em;color:var(--muted);font-weight:700}
+#modal-lead #cya-hybrid-lead-name{font-size:19px;line-height:1.25;overflow-wrap:anywhere;color:var(--text)}
+#modal-lead .cya-hybrid-lead-contact{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+#modal-lead .cya-hybrid-lead-context{display:flex;gap:6px;flex-wrap:wrap}
+#modal-lead .cya-hybrid-lead-context span{border:1px solid var(--border);border-radius:999px;padding:5px 9px;color:var(--muted);font-size:10px;background:var(--surface)}
+#modal-lead .cya-hybrid-wa{flex:none}
+#modal-lead .cya-hybrid-lead-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#modal-lead .cya-hybrid-lead-card{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:7px;min-height:68px;padding:13px 15px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2);color:var(--text);text-align:left;font:inherit;cursor:pointer;min-width:0}
+#modal-lead .cya-hybrid-lead-card.active{border-color:var(--gold);background:rgba(197,155,40,.055)}
+#modal-lead .cya-hybrid-lead-card:hover{border-color:var(--gold)}
+#modal-lead .cya-hybrid-lead-card:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#modal-lead .cya-hybrid-lead-card .cya-hybrid-card-title{font-size:12px;font-weight:700}
+#modal-lead .cya-hybrid-lead-card small{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+#modal-lead .cya-hybrid-lead-panels{max-width:100%}
+#modal-lead .cya-hybrid-lead-section{border:1px solid var(--gold);border-radius:13px;padding:16px;min-width:0;box-sizing:border-box}
+#modal-lead .cya-hybrid-lead-section h3{margin:0 0 12px;color:var(--text);font-size:14px}
+#modal-lead .cya-hybrid-section-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+#modal-lead .cya-hybrid-section-fields>.form-row{grid-column:1/-1;margin:0!important}
+#modal-lead .cya-hybrid-section-fields>.form-group{min-width:0;margin:0!important}
+#modal-lead .cya-hybrid-section-fields>.form-section,#modal-lead .cya-hybrid-section-fields>#lead-elegibilidad-container,#modal-lead .cya-hybrid-section-fields>#lead-registration-wrap,#modal-lead .cya-hybrid-section-fields>#cya-prospect-stage-stepper,#modal-lead .cya-hybrid-section-fields>#cya-meta-questionnaire-panel{grid-column:1/-1}
+#modal-lead .cya-hybrid-section-fields #lead-notas{min-height:100px}
+#modal-lead #cya-meta-lead-tabs,#modal-lead #cya-lead-extra-fields{display:none!important}
+#modal-lead .cya-hybrid-empty{padding:14px 0;font-size:11px;color:var(--muted)}
+#modal-lead .cya-hybrid-history-line{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);font-size:12px}
+#modal-lead .cya-hybrid-history-line small{color:var(--muted);font-size:10px}
+#modal-lead .cya-curp-copy-icon{min-width:35px!important;width:35px;height:34px;display:inline-grid;place-items:center;font-size:17px!important;padding:0!important}
+#modal-lead #lead-curp-actions{display:flex!important;gap:8px;align-items:center;flex-wrap:wrap}
+@media(max-width:760px){
+ #modal-lead:has(#cya-hybrid-lead-root) .modal{width:100%!important;max-width:100%!important}
+ #modal-lead .cya-hybrid-lead-heading{flex-wrap:wrap}
+ #modal-lead .cya-hybrid-lead-cards{grid-template-columns:1fr}
+ #modal-lead .cya-hybrid-section-fields{grid-template-columns:1fr}
+ #modal-lead .cya-hybrid-section-fields>.form-row{grid-column:1}
+ #modal-lead .cya-hybrid-lead-card{min-height:56px}
+}
+
+/* Hide legacy top-level groups: their live form controls have been moved into the selected hybrid panel. */
+#modal-lead:has(#cya-hybrid-lead-root) .modal-body > :not(#cya-hybrid-lead-root){display:none!important}
+
+/* Estabilización: ficha compacta, tres secciones por fila en escritorio. */
+#modal-lead:has(#cya-hybrid-lead-root) .modal{width:min(1080px,97vw)!important;max-height:94dvh}
+#modal-lead #cya-hybrid-lead-root{gap:9px!important}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading{padding:9px 12px;gap:9px;min-height:auto;flex-wrap:wrap}
+#modal-lead .cya-hybrid-lead-person{gap:3px}
+#modal-lead .cya-hybrid-kicker{font-size:9px}
+#modal-lead #cya-hybrid-lead-name{font-size:16px}
+#modal-lead .cya-hybrid-lead-context{gap:4px}
+#modal-lead .cya-hybrid-lead-context span{font-size:9px;padding:3px 6px}
+#modal-lead .cya-hybrid-lead-cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#modal-lead .cya-hybrid-lead-card{min-height:46px;gap:3px;padding:7px 10px;justify-content:center}
+#modal-lead .cya-hybrid-lead-card .cya-hybrid-card-title{font-size:11px}
+#modal-lead .cya-hybrid-lead-card small{font-size:9px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#modal-lead .cya-hybrid-lead-section{padding:12px}
+#modal-lead .cya-hybrid-lead-section h3{margin:0 0 9px;font-size:12px}
+#modal-lead .cya-hybrid-section-fields{gap:8px 11px}
+#modal-lead .cya-hybrid-section-fields>.form-row{margin:0!important}
+#modal-lead .cya-hybrid-section-fields>.form-row .form-group{margin-bottom:0!important;min-width:0}
+#modal-lead .cya-hybrid-section-fields .form-group{min-width:0}
+#modal-lead .cya-hybrid-section-fields .form-label{margin-bottom:4px;font-size:10px}
+#modal-lead .cya-hybrid-section-fields input.form-input,
+#modal-lead .cya-hybrid-section-fields select.form-select{min-height:33px!important;height:auto!important;padding:7px 10px!important;font-size:12px}
+#modal-lead #lead-curp-actions{display:flex!important;align-items:center;gap:5px;flex-wrap:nowrap!important;max-width:100%}
+#modal-lead #lead-curp-actions .btn,#modal-lead #lead-curp-actions button{flex:0 1 auto;white-space:nowrap;font-size:10px!important}
+#modal-lead #lead-curp-actions .cya-curp-copy-icon{height:32px;min-width:32px!important;width:32px}
+#modal-lead .cya-hybrid-wa{min-height:33px!important;white-space:nowrap}
+#modal-lead .cya-hybrid-origin-overview{grid-column:1/-1;border:1px solid var(--border);padding:10px 12px;border-radius:10px;background:var(--surface-2,var(--bg-secondary))}
+#modal-lead .cya-hybrid-source-title{font-size:11px;font-weight:700;margin-bottom:9px}
+#modal-lead .cya-hybrid-source-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#modal-lead .cya-hybrid-source-row{display:grid;min-width:0;gap:2px;padding:7px 10px;border-radius:7px;background:var(--bg-secondary);border:1px solid var(--border)}
+#modal-lead .cya-hybrid-source-row small{font-size:9px;color:var(--text-muted)}
+#modal-lead .cya-hybrid-source-row strong{font-size:11px;font-weight:650;color:var(--text);overflow-wrap:anywhere}
+#modal-lead .cya-hybrid-source-note{margin:9px 0 0;color:var(--text-muted);font-size:10px}
+#modal-lead .cya-hybrid-qualification{grid-column:1/-1;display:grid;gap:5px;padding:11px 13px;border:1px solid var(--border);border-left:4px solid #f59e0b;border-radius:9px;background:var(--bg-secondary)}
+#modal-lead .cya-hybrid-qualification strong{font-size:12px}
+#modal-lead .cya-hybrid-qualification small{font-size:11px;color:var(--text-secondary)}
+#modal-lead .cya-hybrid-qualification span{font-size:10px;color:var(--text-muted)}
+#modal-lead .cya-hybrid-qualification.is-red{border-left-color:#dc2626}
+#modal-lead .cya-hybrid-qualification.is-green{border-left-color:#16864f}
+#modal-lead .cya-hybrid-qualification.is-orange{border-left-color:#f59e0b}
+#modal-lead #cya-meta-questionnaire-panel{grid-column:1/-1!important;min-width:0}
+#modal-lead .cya-meta-questionnaire-head{padding:10px 12px;margin:0 0 8px}
+#modal-lead .cya-meta-questionnaire-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#modal-lead .cya-meta-questionnaire-list .cya-meta-answer{padding:9px 10px;min-width:0}
+#modal-lead .cya-meta-questionnaire-list .cya-meta-answer strong{font-size:10px}
+#modal-lead .cya-meta-questionnaire-list .cya-meta-answer span{font-size:11px}
+@media(max-width:840px){#modal-lead .cya-hybrid-lead-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:580px){
+ #modal-lead .cya-hybrid-lead-cards{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #modal-lead .cya-hybrid-section-fields{grid-template-columns:1fr!important}
+ #modal-lead .cya-hybrid-source-grid{grid-template-columns:1fr}
+ #modal-lead .cya-meta-questionnaire-list{grid-template-columns:1fr}
+ #modal-lead #lead-curp-actions{flex-wrap:wrap!important}
+}
+
+/* 13-nov: prospect fields should use their intrinsic sizes instead of two huge 50% rows. */
+#modal-lead .cya-hybrid-section-fields{
+ display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:9px 11px!important;align-items:start;
+}
+#modal-lead .cya-hybrid-section-fields>.form-row:not([hidden]){display:contents!important;grid-column:auto!important}
+#modal-lead .cya-hybrid-section-fields>.form-row[hidden]{display:none!important}
+#modal-lead .cya-hybrid-section-fields>.form-row .form-group{min-width:0!important;max-width:100%!important;margin:0!important}
+#modal-lead .cya-hybrid-section-fields .form-group:has(#lead-nombre),
+#modal-lead .cya-hybrid-section-fields .form-group:has(#lead-email),
+#modal-lead .cya-hybrid-section-fields .form-group:has(#lead-curp),
+#modal-lead .cya-hybrid-section-fields .form-group:has(#lead-domicilio){grid-column:span 2;min-width:0}
+#modal-lead .cya-hybrid-section-fields #lead-registration-wrap{grid-column:auto!important;min-width:0!important;max-width:190px!important}
+#modal-lead .cya-hybrid-section-fields #cya-prospect-stage-stepper{grid-column:1/-1!important;order:-1}
+#modal-lead .cya-hybrid-section-fields .form-group:has(#lead-notas){grid-column:1/-1}
+#modal-lead .cya-hybrid-section-fields .form-group:has(#lead-notas) textarea{min-height:90px!important}
+#modal-lead .cya-hybrid-section-fields .form-group:has(#lead-fuente){grid-column:span 2}
+#modal-lead #cya-hybrid-fields-origen #cya-hybrid-qualification{grid-column:1/-1;order:0}
+#modal-lead #cya-hybrid-fields-origen #cya-meta-questionnaire-panel{grid-column:1/-1;order:1;margin:0}
+#modal-lead #cya-hybrid-fields-origen #cya-meta-questionnaire-panel .cya-meta-questionnaire-head{display:none!important}
+#modal-lead #cya-hybrid-fields-origen .form-group:has(#lead-fuente){order:2}
+#modal-lead #cya-hybrid-fields-origen #cya-hybrid-origin-overview{grid-column:1/-1!important;order:3}
+#modal-lead .cya-hybrid-origin-overview{padding:0!important;overflow:hidden}
+#modal-lead .cya-hybrid-origin-overview .cya-hybrid-source-title{display:flex;align-items:center;justify-content:space-between;
+ padding:11px 13px;margin:0!important;cursor:pointer;font-size:12px!important;font-weight:700;border-radius:8px}
+#modal-lead .cya-hybrid-origin-overview .cya-hybrid-source-title::marker{color:var(--text-muted)}
+#modal-lead .cya-hybrid-origin-overview[open] .cya-hybrid-source-title{border-bottom:1px solid var(--border)}
+#modal-lead .cya-hybrid-origin-overview .cya-hybrid-source-grid{padding:11px 12px 2px}
+#modal-lead .cya-hybrid-origin-overview .cya-hybrid-source-note{padding:0 13px 12px;margin:8px 0 0}
+#modal-lead .cya-hybrid-lead-section{min-height:0!important;padding:11px 12px!important}
+#modal-lead .cya-hybrid-lead-panels{min-height:0!important}
+#modal-lead .cya-hybrid-lead-section .form-label{font-size:10px!important;margin:0 0 4px!important}
+#modal-lead .cya-hybrid-lead-section .form-helper{font-size:9px!important;line-height:1.3}
+#modal-lead .cya-hybrid-lead-section input.form-input,#modal-lead .cya-hybrid-lead-section select.form-select{
+ min-height:33px!important;height:33px!important;padding:6px 8px!important;font-size:12px!important;min-width:0!important;max-width:100%!important;
+}
+#modal-lead .cya-hybrid-section-fields .form-group:has(#lead-colaborador){min-width:0}
+@media(max-width:1030px){
+ #modal-lead .cya-hybrid-section-fields{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
+@media(max-width:720px){
+ #modal-lead .cya-hybrid-section-fields{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #modal-lead .cya-hybrid-section-fields .form-group:has(#lead-nombre),
+ #modal-lead .cya-hybrid-section-fields .form-group:has(#lead-email),
+ #modal-lead .cya-hybrid-section-fields .form-group:has(#lead-curp),
+ #modal-lead .cya-hybrid-section-fields .form-group:has(#lead-domicilio){grid-column:1/-1}
+}
+@media(max-width:460px){
+ #modal-lead .cya-hybrid-section-fields{grid-template-columns:1fr!important}
+ #modal-lead .cya-hybrid-section-fields .form-group:has(#lead-fuente){grid-column:1/-1}
+ #modal-lead #lead-curp-actions{flex-wrap:wrap!important}
+}
+
+
+/* Aprobado 13/11/2026 · SOLO Prospectos / Identidad y contacto.
+   Una única rejilla de dos filas; no se copian inputs ni eventos. */
+#modal-lead:has(#cya-hybrid-lead-root) .modal.modal-lg{
+  width:min(980px,calc(100vw - 32px))!important;
+  max-width:980px!important;
+  max-height:92dvh!important;
+}
+#modal-lead #cya-hybrid-lead-root{
+  gap:10px!important;min-width:0;
+}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) auto!important;
+  align-items:center!important;
+  column-gap:18px!important;
+  padding:10px 13px!important;
+  min-height:0!important;
+  flex-wrap:nowrap!important;
+}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-person{
+  min-width:0!important;display:grid!important;gap:5px!important;
+}
+#modal-lead .cya-hybrid-kicker{
+  font-size:9px!important;line-height:1.15!important;letter-spacing:.03em!important;
+}
+#modal-lead .cya-hybrid-name-line{
+  display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0;
+}
+#modal-lead #cya-hybrid-lead-name{
+  font-size:16px!important;line-height:1.2!important;flex:0 1 auto;
+}
+#modal-lead .cya-hybrid-lead-context{
+  display:flex!important;align-items:center;gap:4px!important;
+  flex-wrap:wrap;min-width:0;
+}
+#modal-lead .cya-hybrid-lead-context span{
+  padding:2px 7px!important;border-radius:99px!important;
+  font-size:9px!important;line-height:1.4!important;
+}
+#modal-lead .cya-hybrid-header-meta{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;
+}
+#modal-lead .cya-hybrid-lead-contact{font-size:10px!important}
+#modal-lead .cya-hybrid-registration-label{
+  color:var(--text-muted,var(--muted));font-size:9px;font-weight:700;
+  line-height:1.2;letter-spacing:.025em;
+}
+#modal-lead #cya-hybrid-registration-slot{min-width:0;display:inline-flex;align-items:center}
+#modal-lead #lead-registration-wrap{width:auto!important;max-width:none!important;min-width:0!important;margin:0!important}
+#modal-lead #lead-registration-wrap .form-group{margin:0!important;min-width:0!important}
+#modal-lead #lead-registration-wrap .form-label{display:none!important}
+#modal-lead #lead-registration-wrap #lead-fecha-registro{
+  display:block;width:100px!important;min-width:0!important;max-width:110px!important;
+  height:28px!important;min-height:28px!important;
+  padding:4px 6px!important;text-align:left!important;
+  font-size:11px!important;font-weight:650;
+}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-wa{
+  justify-self:end;align-self:center;flex:0 0 auto!important;
+  margin-right:25px!important;
+  height:37px!important;min-height:37px!important;
+  padding:7px 14px!important;border-radius:8px!important;
+  color:white!important;font-weight:700!important;
+  background:#168652!important;border:1px solid #168652!important;
+  box-sizing:border-box;
+}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-wa:hover{
+  background:#137346!important;border-color:#137346!important;
+}
+#modal-lead .cya-hybrid-lead-cards{gap:7px!important}
+#modal-lead .cya-hybrid-lead-card{min-height:47px!important;padding:8px 10px!important;gap:3px!important}
+#modal-lead .cya-hybrid-lead-section{padding:11px 12px!important}
+#modal-lead #cya-hybrid-fields-identidad{
+  display:grid!important;
+  grid-template-columns:repeat(12,minmax(0,1fr))!important;
+  column-gap:9px!important;
+  row-gap:10px!important;
+  align-items:start!important;
+}
+#modal-lead #cya-hybrid-fields-identidad>.form-group{
+  min-width:0!important;max-width:100%!important;
+  margin:0!important;padding:0!important;
+  grid-column:auto;
+}
+#modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-nombre){grid-column:span 4!important;grid-row:1}
+#modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-curp){grid-column:span 5!important;grid-row:1}
+#modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-colaborador){grid-column:span 3!important;grid-row:1}
+#modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-tel){grid-column:span 3!important;grid-row:2}
+#modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-email){grid-column:span 4!important;grid-row:2}
+#modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-domicilio){grid-column:span 3!important;grid-row:2}
+#modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-ciudad){grid-column:span 2!important;grid-row:2}
+#modal-lead #cya-hybrid-fields-identidad .form-group .form-label{
+  display:block!important;margin:0 0 4px!important;
+  font-size:10px!important;line-height:1.25!important;
+}
+#modal-lead #cya-hybrid-fields-identidad .form-group input.form-input,
+#modal-lead #cya-hybrid-fields-identidad .form-group select.form-select{
+  display:block;min-width:0!important;max-width:100%!important;
+  width:100%!important;height:38px!important;min-height:38px!important;
+  padding:6px 9px!important;box-sizing:border-box!important;
+  font-size:11px!important;line-height:1.25!important;
+}
+#modal-lead #cya-hybrid-curp-line{
+  display:flex!important;align-items:center!important;
+  flex-wrap:nowrap!important;gap:5px!important;min-width:0;
+}
+#modal-lead #cya-hybrid-fields-identidad #cya-hybrid-curp-line #lead-curp{
+  flex:1 1 0!important;width:0!important;min-width:0!important;max-width:none!important;
+  padding:5px 7px!important;font-size:10px!important;
+}
+#modal-lead #cya-hybrid-curp-line #lead-curp-actions{
+  display:flex!important;align-items:center!important;
+  flex:0 0 auto!important;gap:5px!important;
+  width:auto!important;margin:0!important;flex-wrap:nowrap!important;
+}
+#modal-lead #cya-hybrid-curp-line #lead-curp-actions .btn{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  flex:0 0 auto!important;height:38px!important;min-height:38px!important;
+  padding:5px 9px!important;box-sizing:border-box!important;
+  font-size:10px!important;white-space:nowrap!important;
+}
+#modal-lead #cya-hybrid-curp-line #lead-curp-actions .cya-curp-copy-icon{
+  width:34px!important;min-width:34px!important;max-width:34px!important;padding:0!important;
+}
+#modal-lead #cya-hybrid-fields-identidad #cya-hybrid-review-row{
+  grid-column:1/-1!important;grid-row:3;
+  display:flex;align-items:center;min-height:24px;padding:0 0 2px;
+}
+#modal-lead #cya-hybrid-review-row #cya-mark-review-sent{
+  display:inline-flex;align-items:center;justify-content:flex-start;min-height:28px;
+  font-size:11px!important;line-height:1.25;white-space:normal!important;
+}
+#modal-lead #cya-hybrid-review-row #cya-mark-review-sent:disabled{
+  background:none!important;color:#20bf74!important;
+  border-color:transparent!important;opacity:1!important;
+  padding:2px 0!important;cursor:default;
+}
+#modal-lead:has(#cya-hybrid-lead-root) #cya-client-message-actions,
+#modal-lead:has(#cya-hybrid-lead-root) #cya-wa-center-actions{
+  display:none!important;
+}
+#modal-lead #cya-hybrid-fields-identidad #cya-meta-name-helper,
+#modal-lead #cya-hybrid-fields-identidad #lead-curp-warning{
+  font-size:9px!important;line-height:1.25!important;margin-top:3px!important;
+}
+@media(max-width:900px){
+  #modal-lead #cya-hybrid-fields-identidad{
+    grid-template-columns:repeat(6,minmax(0,1fr))!important;
+  }
+  #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-nombre){grid-column:span 3!important;grid-row:auto}
+  #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-curp){grid-column:span 3!important;grid-row:auto}
+  #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-colaborador){grid-column:span 2!important;grid-row:auto}
+  #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-tel){grid-column:span 2!important;grid-row:auto}
+  #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-email){grid-column:span 2!important;grid-row:auto}
+  #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-domicilio){grid-column:span 4!important;grid-row:auto}
+  #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-ciudad){grid-column:span 2!important;grid-row:auto}
+  #modal-lead #cya-hybrid-fields-identidad #cya-hybrid-review-row{grid-row:auto}
+  #modal-lead #cya-hybrid-lead-root .cya-hybrid-wa{margin-right:12px!important}
+}
+@media(max-width:640px){
+  #modal-lead:has(#cya-hybrid-lead-root) .modal.modal-lg{
+    width:100%!important;max-width:100%!important;max-height:100dvh!important;
+  }
+  #modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading{
+    grid-template-columns:1fr!important;
+    row-gap:10px!important;
+  }
+  #modal-lead #cya-hybrid-lead-root .cya-hybrid-wa{justify-self:start!important;margin-right:0!important}
+  #modal-lead #cya-hybrid-fields-identidad{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+  #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-nombre),
+  #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-curp),
+  #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-colaborador),
+  #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-email),
+  #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-domicilio){
+    grid-column:1/-1!important;grid-row:auto!important;
+  }
+  #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-tel),
+  #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-ciudad){grid-column:span 1!important;grid-row:auto!important}
+}
+
+
+/* Aprobación Elegibilidad 13/11/2026.
+ * Five aligned, centered uppercase cards; only Retiro por desempleo uses
+ * the approved compact eligibility grid. Native forms remain the sole source
+ * of values and oninput/onchange calculations. */
+#modal-lead .cya-hybrid-lead-cards{
+  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  gap:7px!important;
+}
+#modal-lead .cya-hybrid-lead-card{
+  align-items:center!important;justify-content:center!important;
+  text-align:center!important;gap:4px!important;min-width:0;
+}
+#modal-lead .cya-hybrid-lead-card .cya-hybrid-card-title{
+  display:block!important;width:100%;text-align:center!important;
+  font-size:10px!important;line-height:1.3!important;
+  text-transform:uppercase!important;letter-spacing:.025em;
+  overflow-wrap:break-word;
+}
+#modal-lead .cya-hybrid-lead-card small[data-hybrid-summary]{
+  display:block;width:100%;text-align:center;
+  font-size:9px!important;line-height:1.25;
+}
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"]{
+  display:grid!important;grid-template-columns:repeat(12,minmax(0,1fr))!important;
+  gap:9px 10px!important;align-items:start!important;min-width:0;
+}
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"]>.form-section{
+  grid-column:1/-1!important;margin:1px 0 3px!important;
+  padding:0 0 6px!important;font-size:10px!important;
+  color:var(--text-muted)!important;letter-spacing:.045em!important;
+  border-bottom:1px solid var(--border)!important;min-height:0!important;
+}
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] #lead-elegibilidad-container,
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] #lead-elegibilidad-container>.form-row{
+  display:contents!important;
+}
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group{
+  display:block;min-width:0!important;max-width:100%!important;
+  margin:0!important;padding:0!important;box-sizing:border-box!important;
+}
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-el-semanas){
+  grid-column:span 3!important;order:1;
+}
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-el-cotiza){
+  grid-column:span 3!important;order:2;
+}
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-el-retiro){
+  grid-column:span 4!important;order:3;
+}
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-el-fecha-retiro){
+  grid-column:span 2!important;order:4;
+}
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-nss){
+  grid-column:span 3!important;order:5;
+}
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-afore){
+  grid-column:span 4!important;order:6;
+}
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-banco){
+  grid-column:span 5!important;order:7;
+}
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] #lead-initial-criteria{
+  grid-column:1/-1!important;order:8;margin:4px 0 0!important;
+  padding:0!important;width:100%;min-width:0;
+}
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-label{
+  display:block!important;min-width:0;font-size:10px!important;
+  line-height:1.25!important;margin:0 0 4px!important;white-space:normal;
+}
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] input.form-input,
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] select.form-select{
+  width:100%!important;max-width:100%!important;min-width:0!important;
+  height:38px!important;min-height:38px!important;
+  padding:6px 9px!important;box-sizing:border-box!important;
+  font-size:11px!important;line-height:1.25!important;
+}
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] #lead-initial-criteria .criteria-alert{
+  border-radius:8px!important;padding:9px 11px!important;
+  margin:0!important;font-size:11px!important;line-height:1.35!important;
+}
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] #lead-initial-criteria .form-helper{
+  padding:9px 11px!important;margin:0!important;font-size:11px!important;
+  background:var(--bg-secondary);border:1px solid var(--border);border-radius:8px;
+}
+#modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .cya-lead-bank-original{
+  grid-column:span 5!important;
+}
+@media(max-width:900px){
+  #modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"]{
+    grid-template-columns:repeat(6,minmax(0,1fr))!important;
+  }
+  #modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-el-semanas),
+  #modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-el-cotiza),
+  #modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-el-retiro),
+  #modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-el-fecha-retiro),
+  #modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-nss),
+  #modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-afore),
+  #modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-banco){
+    grid-column:span 3!important;
+  }
+}
+@media(max-width:640px){
+  #modal-lead .cya-hybrid-lead-cards{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+  #modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"]{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+  #modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-el-semanas),
+  #modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-el-cotiza),
+  #modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-el-retiro),
+  #modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-el-fecha-retiro),
+  #modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-nss),
+  #modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-afore),
+  #modal-lead #cya-hybrid-fields-elegibilidad[data-eligibility-service="retiro_desempleo"] .form-group:has(#lead-banco){
+    grid-column:1/-1!important;
+  }
+}
+
+
+/* ORIGEN Y CAPTACIÓN — maqueta aprobada 13/11/2026.
+ * Accent gold belongs to the active content pane in all five tabs.
+ * Keep Meta qualification color independent from gold navigation accent.
+ * No business logic, customer data or field handlers are changed. */
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-section:not([hidden]){
+  border:1px solid var(--border,#343b47)!important;
+  border-left:4px solid #caa45e!important;
+  border-radius:10px!important;
+  background:var(--bg-card,#1a2232)!important;
+  padding:13px 14px!important;
+  box-sizing:border-box!important;
+  min-width:0!important;
+}
+#modal-lead #cya-hybrid-lead-root #cya-hybrid-fields-origen{
+  display:grid!important;
+  grid-template-columns:repeat(12,minmax(0,1fr))!important;
+  gap:12px 10px!important;
+  align-items:start!important;
+  min-width:0!important;
+}
+#modal-lead #cya-hybrid-fields-origen #cya-hybrid-qualification{
+  grid-column:1/-1!important;
+  order:0!important;
+  justify-items:center!important;
+  text-align:center!important;
+  gap:5px!important;
+  padding:12px 14px!important;
+  border:1px solid var(--border,#343b47)!important;
+  border-left:4px solid #e4a53c!important;
+  border-radius:8px!important;
+  background:var(--bg-secondary,#151c2b)!important;
+  min-width:0!important;
+}
+#modal-lead #cya-hybrid-fields-origen #cya-hybrid-qualification.is-green{
+  border-color:#2c694b!important;
+  border-left-color:#24a367!important;
+  background:rgba(26,133,80,.10)!important;
+}
+#modal-lead #cya-hybrid-fields-origen #cya-hybrid-qualification.is-red{
+  border-color:#a44747!important;
+  border-left-color:#df4646!important;
+  background:rgba(186,39,39,.10)!important;
+}
+#modal-lead #cya-hybrid-fields-origen #cya-hybrid-qualification.is-orange{
+  border-color:#97712c!important;
+  border-left-color:#df9b27!important;
+  background:rgba(191,127,35,.08)!important;
+}
+#modal-lead #cya-hybrid-fields-origen #cya-hybrid-qualification strong{
+  display:block!important;
+  width:100%!important;
+  text-align:center!important;
+  font-size:15px!important;
+  line-height:1.35!important;
+  font-weight:750!important;
+  text-transform:uppercase!important;
+  letter-spacing:.02em!important;
+  text-wrap:balance;
+  overflow-wrap:anywhere;
+}
+#modal-lead #cya-hybrid-fields-origen #cya-hybrid-qualification small{
+  display:block!important;
+  text-align:center!important;
+  font-size:12px!important;
+  line-height:1.4!important;
+}
+#modal-lead #cya-hybrid-fields-origen #cya-hybrid-qualification span{
+  display:block!important;
+  font-size:10px!important;
+  line-height:1.35!important;
+  text-align:center!important;
+}
+#modal-lead #cya-hybrid-fields-origen #cya-meta-questionnaire-panel:not([hidden]){
+  display:block!important;
+  grid-column:1/-1!important;
+  order:1!important;
+  min-width:0!important;
+  margin:0!important;
+  padding:0!important;
+}
+#modal-lead #cya-hybrid-fields-origen #cya-meta-questionnaire-panel .cya-meta-questionnaire-head{
+  display:none!important;
+}
+#modal-lead #cya-hybrid-fields-origen #cya-meta-questionnaire-panel .cya-meta-questionnaire-list{
+  display:grid!important;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  gap:9px!important;
+  align-items:stretch!important;
+  min-width:0!important;
+}
+#modal-lead #cya-hybrid-fields-origen .cya-meta-questionnaire-list .cya-meta-answer{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:flex-start!important;
+  gap:9px!important;
+  min-width:0!important;
+  min-height:107px!important;
+  padding:12px 10px!important;
+  border:1px solid var(--border,#343b47)!important;
+  border-radius:8px!important;
+  background:var(--bg-secondary,#161f2d)!important;
+  box-sizing:border-box!important;
+  overflow-wrap:anywhere;
+}
+#modal-lead #cya-hybrid-fields-origen .cya-meta-questionnaire-list .cya-meta-answer strong{
+  display:block!important;
+  width:100%!important;
+  min-height:32px!important;
+  padding:0 0 8px!important;
+  border-bottom:1px solid var(--border,#343b47)!important;
+  color:var(--text,#f5f6f8)!important;
+  text-transform:uppercase!important;
+  text-align:center!important;
+  text-wrap:balance;
+  font-size:12px!important;
+  line-height:1.25!important;
+  letter-spacing:.015em!important;
+  font-weight:750!important;
+}
+#modal-lead #cya-hybrid-fields-origen .cya-meta-questionnaire-list .cya-meta-answer span{
+  display:block!important;
+  width:100%!important;
+  text-align:center!important;
+  color:var(--text-secondary,#d9dee7)!important;
+  font-size:11px!important;
+  line-height:1.45!important;
+  overflow-wrap:anywhere;
+}
+#modal-lead #cya-hybrid-fields-origen .form-group:has(#lead-fuente){
+  display:block!important;
+  grid-column:1/span 6!important;
+  order:2!important;
+  margin:2px 0 0!important;
+  min-width:0!important;
+}
+#modal-lead #cya-hybrid-fields-origen .form-group:has(#lead-fuente) .form-label{
+  display:block!important;
+  margin-bottom:5px!important;
+  font-size:11px!important;
+  font-weight:700!important;
+  line-height:1.3!important;
+  text-transform:uppercase!important;
+}
+#modal-lead #cya-hybrid-fields-origen #lead-fuente{
+  width:100%!important;
+  max-width:100%!important;
+  min-height:38px!important;
+  height:38px!important;
+  box-sizing:border-box!important;
+  font-size:11px!important;
+}
+#modal-lead #cya-hybrid-fields-origen #cya-hybrid-origin-overview{
+  display:block;
+  grid-column:1/-1!important;
+  order:3!important;
+  padding:0!important;
+  margin:0!important;
+  border:1px solid var(--border,#343b47)!important;
+  border-radius:8px!important;
+  overflow:hidden!important;
+  background:var(--bg-secondary,#161f2d)!important;
+  min-width:0!important;
+}
+#modal-lead #cya-hybrid-fields-origen #cya-hybrid-origin-overview .cya-hybrid-source-title{
+  display:flex!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  gap:12px!important;
+  padding:12px 13px!important;
+  margin:0!important;
+  color:var(--text,#f5f6f8)!important;
+  font-size:12px!important;
+  line-height:1.3!important;
+  font-weight:700!important;
+  letter-spacing:.02em;
+  text-transform:uppercase!important;
+  cursor:pointer;
+}
+#modal-lead #cya-hybrid-fields-origen #cya-hybrid-origin-overview[open] .cya-hybrid-source-title{
+  border-bottom:1px solid var(--border,#343b47)!important;
+}
+#modal-lead #cya-hybrid-fields-origen #cya-hybrid-origin-overview .cya-hybrid-source-grid{
+  padding:12px!important;
+  gap:8px!important;
+}
+#modal-lead #cya-hybrid-fields-origen #cya-hybrid-origin-overview .cya-hybrid-source-note{
+  padding:0 12px 12px!important;
+  margin:0!important;
+}
+@media(max-width:640px){
+  #modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-section:not([hidden]){
+    padding:11px!important;
+  }
+  #modal-lead #cya-hybrid-fields-origen #cya-meta-questionnaire-panel .cya-meta-questionnaire-list{
+    grid-template-columns:1fr!important;
+  }
+  #modal-lead #cya-hybrid-fields-origen .cya-meta-questionnaire-list .cya-meta-answer{
+    min-height:0!important;
+  }
+  #modal-lead #cya-hybrid-fields-origen .form-group:has(#lead-fuente){
+    grid-column:1/-1!important;
+  }
+  #modal-lead #cya-hybrid-fields-origen #cya-hybrid-qualification strong{
+    font-size:14px!important;
+  }
+}
+
+
+/* 14/11/2026 — Prospectos con organización compacta de Clientes.
+   Pintar únicamente el expediente preparado evita el flash del formulario
+   original; si falla la carga, el loader restituye la presentación heredada. */
+html:not([data-cya-prospect-fallback="1"]) #modal-lead.open:not(:has(#cya-hybrid-lead-root)) .modal-body{
+ visibility:hidden!important;
+}
+html:not([data-cya-prospect-fallback="1"]) #modal-lead.open:not(:has(#cya-hybrid-lead-root)) .modal{
+ position:relative;
+}
+html:not([data-cya-prospect-fallback="1"]) #modal-lead.open:not(:has(#cya-hybrid-lead-root)) .modal:after{
+ content:"Preparando expediente…";
+ position:absolute;inset:40% 12px auto;z-index:2;text-align:center;
+ color:var(--text-secondary,var(--text));font-size:12px;
+ pointer-events:none;
+}
+#modal-lead:has(#cya-hybrid-lead-root) .modal.modal-lg{
+ width:min(1200px,calc(100vw - 24px))!important;max-width:1200px!important;
+}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-card.active{
+ border:1.5px solid #cda253!important;
+ box-shadow:inset 0 0 0 1px rgba(205,162,83,.11)!important;
+ background:rgba(205,162,83,.075)!important;
+}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-section:not([hidden]){
+ border:2px solid #cda253!important;
+ border-left:2px solid #cda253!important;
+ border-radius:12px!important;
+ padding:12px!important;
+ background:var(--bg-card,var(--surface-2))!important;
+}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-section:not([hidden])>.cya-hybrid-section-fields{
+ min-width:0!important;
+ padding:12px!important;
+ border:1px solid var(--border,#39465c)!important;
+ border-radius:9px!important;
+ background:var(--bg-secondary,var(--surface-2))!important;
+}
+#modal-lead #cya-hybrid-fields-identidad{
+ grid-template-columns:repeat(12,minmax(0,1fr))!important;
+ gap:9px!important;align-items:start!important;
+}
+#modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-nombre){
+ grid-column:span 3!important;grid-row:1!important;
+}
+#modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-curp){
+ grid-column:span 4!important;grid-row:1!important;
+}
+#modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-nss){
+ grid-column:span 2!important;grid-row:1!important;
+}
+#modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-tel){
+ grid-column:span 3!important;grid-row:1!important;
+}
+#modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-colaborador){
+ grid-column:span 3!important;grid-row:2!important;
+}
+#modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-email){
+ grid-column:span 3!important;grid-row:2!important;
+}
+#modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-domicilio){
+ grid-column:span 4!important;grid-row:2!important;
+}
+#modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-ciudad){
+ grid-column:span 2!important;grid-row:2!important;
+}
+#modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-nss) input{
+ font-family:ui-monospace,SFMono-Regular,Consolas,monospace!important;
+ width:100%!important;min-width:0!important;
+}
+#modal-lead .cya-hybrid-section-fields .form-group{
+ min-width:0!important;
+}
+#modal-lead .cya-hybrid-section-fields input.form-input,
+#modal-lead .cya-hybrid-section-fields select.form-select{
+ max-width:100%!important;min-width:0!important;
+ height:36px!important;min-height:36px!important;
+ padding:6px 8px!important;font-size:11px!important;
+ box-sizing:border-box!important;
+}
+#modal-lead #cya-hybrid-curp-line #lead-curp-actions button{
+ min-height:36px!important;height:36px!important;
+}
+#modal-lead #cya-hybrid-fields-identidad #lead-curp{
+ font-size:10px!important;letter-spacing:0!important;
+ font-family:ui-monospace,SFMono-Regular,Consolas,monospace!important;
+}
+#modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-curp){
+ min-width:0!important;
+}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-section-fields:not(#cya-hybrid-fields-identidad):not(#cya-hybrid-fields-origen){
+ gap:9px!important;
+}
+@media(max-width:1050px){
+ #modal-lead #cya-hybrid-fields-identidad{
+  grid-template-columns:repeat(6,minmax(0,1fr))!important;
+ }
+ #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-nombre){grid-column:span 3!important;grid-row:1!important}
+ #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-curp){grid-column:span 3!important;grid-row:1!important}
+ #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-nss){grid-column:span 2!important;grid-row:2!important}
+ #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-tel){grid-column:span 2!important;grid-row:2!important}
+ #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-colaborador){grid-column:span 2!important;grid-row:2!important}
+ #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-email){grid-column:span 3!important;grid-row:3!important}
+ #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-domicilio){grid-column:span 3!important;grid-row:3!important}
+ #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-ciudad){grid-column:span 3!important;grid-row:4!important}
+}
+@media(max-width:640px){
+ #modal-lead #cya-hybrid-fields-identidad{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-nombre),
+ #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-curp),
+ #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-domicilio){
+  grid-column:1/-1!important;grid-row:auto!important;
+ }
+ #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-nss),
+ #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-tel),
+ #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-colaborador),
+ #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-email),
+ #modal-lead #cya-hybrid-fields-identidad>.form-group:has(#lead-ciudad){
+  grid-column:span 1!important;grid-row:auto!important;
+ }
+ #modal-lead #cya-hybrid-curp-line{flex-wrap:wrap!important}
+ #modal-lead #cya-hybrid-curp-line #lead-curp-actions{flex-wrap:nowrap!important}
+}
+
+
+/* 14/11/2026 - always-visible compact prospect stage controls. */
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading{
+ display:flex!important;flex-wrap:nowrap!important;align-items:center!important;
+ gap:10px!important;
+}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-person{
+ flex:1 1 37%!important;max-width:47%!important;min-width:0!important;
+}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-wa{flex:0 0 auto!important;order:3!important}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading>#cya-prospect-stage-stepper{
+ flex:1 1 52%!important;min-width:0!important;order:2!important;
+ padding:0 0 0 11px!important;margin:0!important;
+ border:0!important;border-left:1px solid var(--border,#34465d)!important;
+ background:transparent!important;box-shadow:none!important;
+}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading #cya-prospect-stage-stepper .cya-prospect-stage-caption,
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading #cya-prospect-stage-stepper .cya-prospect-stage-note{
+ display:none!important;
+}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading .cya-prospect-stage-steps{
+ display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;
+ align-items:stretch!important;gap:5px!important;margin:0!important;
+}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading .cya-prospect-stage-step{
+ display:flex!important;align-items:center!important;justify-content:center!important;
+ gap:3px!important;min-width:0!important;min-height:36px!important;
+ padding:5px 3px!important;margin:0!important;border-radius:6px!important;
+ font-size:10px!important;line-height:1.2!important;font-weight:650!important;
+ background:var(--surface-2,#152033)!important;
+ border:1px solid var(--border,#374a62)!important;
+}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading .cya-prospect-stage-step.active{
+ border-color:#18bb83!important;background:rgba(17,155,103,.17)!important;
+ color:#55dfac!important;
+}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading .cya-prospect-stage-dot{
+ display:none!important;
+}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading .cya-prospect-stage-step.active .cya-prospect-stage-dot{
+ display:inline!important;color:#29d399!important;flex:0 0 auto!important;
+}
+#modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading .cya-prospect-stage-label{
+ font-size:10px!important;line-height:1.2!important;text-align:center!important;
+ overflow-wrap:normal!important;white-space:normal!important;
+}
+.cya-prospect-unsaved-dialog[hidden]{display:none!important}
+.cya-prospect-unsaved-dialog{
+ position:fixed;inset:0;z-index:12000;background:rgba(2,8,19,.7);
+ display:flex;align-items:center;justify-content:center;padding:16px;
+}
+.cya-prospect-unsaved-box{
+ width:min(430px,100%);padding:20px 18px;border-radius:12px;
+ background:var(--surface,#1c2739);color:var(--text,#f1f5fb);
+ border:1px solid #d0a052;box-shadow:0 18px 50px rgba(0,0,0,.35);
+}
+.cya-prospect-unsaved-box h3{font-size:16px;margin:0 0 8px}
+.cya-prospect-unsaved-box p{font-size:12px;line-height:1.5;margin:0 0 17px}
+.cya-prospect-unsaved-actions{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:7px}
+.cya-prospect-unsaved-actions button{font-size:11px;min-height:35px}
+@media(max-width:780px){
+ #modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading{
+  flex-wrap:wrap!important;
+ }
+ #modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-person{flex:1 1 100%!important;max-width:100%!important}
+ #modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading>#cya-prospect-stage-stepper{
+  flex:1 1 auto!important;border-left:0!important;padding:0!important;
+ }
+}
+@media(max-width:430px){
+ #modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading .cya-prospect-stage-steps{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ }
+}
+
+/* Etapa activa: únicamente borde/recuadro verde, sin círculo ni palomita. */
+#modal-lead #cya-hybrid-lead-root .cya-prospect-stage-step .cya-prospect-stage-dot,
+#modal-lead #cya-hybrid-lead-root .cya-prospect-stage-step.active .cya-prospect-stage-dot{
+ display:none!important;
+}
+#modal-lead #cya-hybrid-lead-root .cya-prospect-stage-step.active{
+ border:1.5px solid #18bb83!important;
+ background:rgba(17,155,103,.17)!important;
+ color:#55dfac!important;
+}
+
+/* Prospectos · simulador comercial aprobado, compacto y solo para retiro por desempleo. */
+#modal-lead #cya-hybrid-fields-elegibilidad #cya-prospect-commercial{
+ grid-column:1/-1!important;order:20!important;min-width:0!important;
+ display:grid;gap:9px;margin-top:7px;
+}
+#modal-lead #cya-prospect-commercial[hidden]{display:none!important}
+#modal-lead #cya-prospect-commercial .cya-com-group{
+ min-width:0;padding:10px 11px;border:1px solid var(--border,#34445c);
+ border-radius:8px;background:var(--bg-secondary,#152033);
+}
+#modal-lead #cya-prospect-commercial .cya-com-heading{
+ font-size:10px!important;font-weight:750;letter-spacing:.035em;
+ color:var(--text-muted,#a1b2c9);line-height:1.25;
+}
+#modal-lead #cya-prospect-commercial .cya-com-work{
+ display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,.75fr) minmax(0,1fr);
+ gap:9px;margin-top:9px;align-items:end;
+}
+#modal-lead #cya-prospect-commercial .cya-com-headrow{
+ display:flex;justify-content:space-between;align-items:center;gap:9px;
+ flex-wrap:wrap;
+}
+#modal-lead #cya-prospect-commercial .cya-com-values{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+ gap:9px;margin-top:9px;align-items:end;
+}
+#modal-lead #cya-prospect-commercial .cya-com-field{min-width:0}
+#modal-lead #cya-prospect-commercial .cya-com-field label,
+#modal-lead #cya-prospect-commercial .cya-com-period-label{
+ display:block;color:var(--text-muted,#a4b6cb)!important;
+ font-size:10px!important;font-weight:500!important;line-height:1.2;
+ margin:0 0 4px!important;white-space:normal;
+}
+#modal-lead #cya-prospect-commercial .cya-com-field .form-input{
+ display:block;min-width:0!important;width:100%!important;max-width:100%!important;
+ height:33px!important;min-height:33px!important;
+ padding:6px 8px!important;border-radius:5px!important;
+ font-size:11px!important;line-height:1.2;
+}
+#modal-lead #cya-prospect-commercial .cya-com-field input[readonly]{
+ background:var(--bg-card,#172235)!important;
+}
+#modal-lead #cya-prospect-commercial #lead-com-comparacion{
+ color:#26bd80!important;font-weight:800!important;
+}
+#modal-lead #cya-prospect-commercial .cya-com-period-label{
+ display:flex;align-items:center;gap:7px;margin:0!important;
+}
+#modal-lead #cya-prospect-commercial #lead-com-periodo{
+ width:94px;height:30px;min-height:30px;font-size:10px;
+ padding:4px 7px;border-radius:5px;
+}
+#modal-lead #cya-prospect-commercial .cya-com-note,
+#modal-lead #cya-prospect-commercial .cya-com-disclaimer{
+ font-size:10px!important;line-height:1.35!important;
+ color:var(--text-muted,#9eaec7);margin:8px 0 0!important;
+}
+#modal-lead #cya-prospect-commercial .cya-com-disclaimer{
+ padding:7px 9px;background:rgba(60,120,200,.08);
+ border-left:2px solid #5d89c7;border-radius:4px;
+}
+@media(max-width:900px){
+ #modal-lead #cya-prospect-commercial .cya-com-values{
+  grid-template-columns:repeat(3,minmax(0,1fr));
+ }
+}
+@media(max-width:620px){
+ #modal-lead #cya-prospect-commercial .cya-com-work,
+ #modal-lead #cya-prospect-commercial .cya-com-values{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+ }
+}
+@media(max-width:390px){
+ #modal-lead #cya-prospect-commercial .cya-com-work{
+  grid-template-columns:1fr;
+ }
+}
+
+/* Three compact options above the four financial fields. */
+#modal-lead #cya-prospect-commercial .cya-com-controls{display:flex;align-items:center;gap:7px 18px;flex-wrap:wrap;margin:10px 0 5px}
+#modal-lead #cya-prospect-commercial .cya-com-choice{display:inline-flex;align-items:center;min-height:28px;gap:6px;max-width:133px;color:var(--text-secondary,#afbed2);font-size:11px;line-height:1.2}
+#modal-lead #cya-prospect-commercial .cya-com-choice input{flex:none;width:15px;height:15px;margin:0;accent-color:#3b82f6}
+#modal-lead #cya-prospect-commercial .cya-com-choice.cya-com-use{max-width:240px}
+#modal-lead #cya-prospect-commercial .cya-com-choice input:disabled+span{opacity:.67}
+
+#modal-lead #cya-prospect-commercial .cya-com-breakdown{display:flex;align-items:center;gap:7px 12px;flex-wrap:wrap;margin-left:auto}
+#modal-lead #cya-prospect-commercial .cya-com-breakdown label{display:grid;grid-template-columns:minmax(66px,94px) 88px;align-items:center;gap:5px;color:var(--text-secondary,#afbed2);font-size:11px;line-height:1.2}
+#modal-lead #cya-prospect-commercial .cya-com-breakdown .form-input{min-width:0;width:100%;height:32px;font-size:11px}
+@media(max-width:680px){#modal-lead #cya-prospect-commercial .cya-com-breakdown{margin-left:0}}

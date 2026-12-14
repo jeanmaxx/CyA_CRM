@@ -1,0 +1,76 @@
+.cya-qc-dialog{position:fixed;inset:0;margin:auto;width:min(860px,calc(100% - 24px));max-width:none;max-height:90dvh;color:var(--text-primary);background:var(--bg-card);border:1px solid var(--border);padding:0;overflow:auto}
+.cya-qc-dialog:not([open]){display:none}
+.cya-qc-dialog::backdrop{background:#050a13bd}
+.cya-qc-dialog .modal-footer{position:sticky;bottom:0;background:var(--bg-card)}
+#cya-qc-fieldset{border:0;margin:0;padding:0;min-width:0}
+.cya-qc-row{border:1px solid var(--border);border-radius:9px;padding:10px;margin:0 0 10px}
+.cya-qc-fields,.cya-qc-assignment{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr) minmax(0,.9fr);gap:8px}
+.cya-qc-fields .form-group,.cya-qc-assignment .form-group{margin:0;min-width:0}
+.cya-qc-fields .form-input,.cya-qc-fields .form-select{max-width:100%}
+.cya-qc-assignment{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));max-width:540px}
+.cya-qc-assignment small{display:block;color:var(--text-muted);margin-top:3px}
+.cya-qc-row details{margin:8px 0 0}
+.cya-qc-row details>.cya-qc-fields{padding-top:8px}
+.cya-qc-row>.btn{margin-top:8px}
+.cya-qc-error,#cya-qc-status{margin:7px 0 0}
+.cya-qc-error{color:var(--danger,#d85e59)}
+.cya-qc-row [aria-invalid=true]{outline:1px solid var(--danger,#d85e59)}
+.cya-qc-empty-row{display:none!important}
+.cya-qc-full{margin-right:auto}
+.cya-qc-client-card{border:1px solid var(--border-strong);border-radius:8px;padding:10px;margin-bottom:14px}
+.cya-qc-client-card .cya-qc-assignment{margin-top:9px}
+.cya-qc-client-card .cya-qc-assignment .form-group{min-width:0}
+.cya-qc-client-card .form-helper{margin-top:3px}
+.cya-qc-client-extra-fields #fc-domicilio{width:100%}
+.cya-qc-client-extra-fields>.form-group:has(#fc-domicilio){grid-column:1/-1}
+.cya-qc-client-extra{margin:11px 0 0;padding:8px 0 0;border-top:1px solid var(--border)}
+.cya-qc-client-extra[open] .cya-qc-client-extra-fields{padding-top:8px}
+@media(max-width:580px){.cya-qc-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.cya-qc-fields>label:has([data-field=curp]),.cya-qc-fields>label:has([data-field=domicilio]){grid-column:1/-1}.cya-qc-dialog .modal-body{padding:10px}}
+
+@media(max-width:580px){.cya-qc-client-basics>.form-group:has(#fc-curp){grid-column:1/-1}}
+
+.cya-qc-prospect-basics{grid-template-columns:minmax(0,1.65fr) minmax(0,1.30fr) minmax(0,.9fr)}
+.cya-qc-curp-line{display:flex;align-items:stretch;gap:4px;min-width:0}
+.cya-qc-curp-line .form-input{min-width:0;flex:1 1 0;width:0;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;padding-inline:6px}
+.cya-qc-curp-line .cya-curp-actions{display:flex;flex:none;align-items:stretch;gap:4px;margin:0;flex-wrap:nowrap}
+.cya-qc-curp-line .cya-curp-actions .btn{display:flex;align-items:center;justify-content:center;width:auto;padding:4px 7px;white-space:nowrap;font-size:10px}
+.cya-qc-curp-line .cya-curp-actions .cya-curp-copy-icon{width:30px;padding:0}
+#cya-qc-status[data-kind="warn"]{color:var(--danger,#d85e59)}
+@media(max-width:680px){
+ .cya-qc-prospect-basics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cya-qc-prospect-basics>.form-group:has([data-field=curp]){grid-column:1/-1}
+}
+.cya-qc-paste-input{position:relative;display:block;min-width:0}
+.cya-qc-curp-line .cya-qc-paste-input{flex:1 1 0}
+.cya-qc-paste-input .form-input{width:100%;padding-right:29px}
+.cya-qc-paste{position:absolute;right:2px;top:2px;bottom:2px;width:26px;display:grid;place-items:center;color:var(--text-secondary);background:transparent;border:0;border-radius:4px;cursor:pointer}
+.cya-qc-paste:hover,.cya-qc-paste:focus-visible{color:var(--accent-blue);background:var(--bg-hover)}
+.cya-qc-paste:focus-visible{outline:1px solid var(--accent-blue);outline-offset:-1px}
+@media(max-width:730px){
+ .cya-qc-prospect-basics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cya-qc-prospect-basics>.form-group:has([data-field=curp]){grid-column:1/-1}
+}
+/* The manual client form uses the same compact shell, without the legacy tabs. */
+#modal-cliente.cya-qc-new-client>.client-edit-modal{width:min(860px,100%);max-width:860px}
+#modal-cliente.cya-qc-new-client #modal-tabs,
+#modal-cliente.cya-qc-new-client #tab-contacto>:not(.cya-qc-client-card){display:none!important}
+#modal-cliente.cya-qc-new-client .modal-body{padding:16px 18px}
+.cya-qc-client-card{margin:0}
+#modal-lead #cya-hybrid-curp-line>.cya-meta-paste-input{flex:1 1 0;min-width:0}
+#modal-lead #cya-hybrid-fields-identidad #cya-hybrid-curp-line .cya-meta-paste-input #lead-curp{width:100%!important;padding-right:28px!important}
+#modal-lead #cya-hybrid-fields-identidad .cya-meta-paste-input #lead-nombre{padding-right:29px!important}
+/* Share the prospect grid and controls, keeping only the extra required service. */
+#modal-cliente.cya-qc-new-client .modal-body{padding:20px}
+.cya-qc-row.cya-qc-client-card{margin:0;border-color:var(--border)}
+.cya-qc-client-card .cya-qc-client-assignment{max-width:none;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:8px}
+.cya-qc-client-card .cya-qc-client-extra{margin:8px 0 0;padding:0;border:0}
+.cya-qc-client-card .cya-qc-client-extra-fields>.form-group:has(#fc-domicilio){grid-column:auto}
+#modal-cliente.cya-qc-new-client #fc-curp{padding-right:29px}
+@media(max-width:730px){
+ .cya-qc-client-card .cya-qc-client-assignment{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cya-qc-client-card .cya-qc-client-assignment>.form-group:has(#fc-servicio){grid-column:1/-1}
+ .cya-qc-client-card .cya-qc-client-extra-fields>.form-group:has(#fc-domicilio){grid-column:1/-1}
+}
+@media(max-width:580px){#modal-cliente.cya-qc-new-client .modal-body{padding:10px}}
+
+#modal-cliente.cya-qc-new-client{background:#050a13bd}

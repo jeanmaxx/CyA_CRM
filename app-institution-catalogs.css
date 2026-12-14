@@ -1,0 +1,7 @@
+.cya-catalog-control{position:relative;display:flex;align-items:stretch;gap:4px;min-width:0}
+.cya-catalog-control>input{width:100%;min-width:0}
+.cya-catalog-control>.btn{padding-inline:10px}
+.cya-catalog-options{position:absolute;top:100%;left:0;right:0;z-index:20;max-height:220px;overflow:auto;background:var(--bg-card,#fff);border:1px solid var(--border,#a5aec0);border-radius:8px;box-shadow:0 5px 18px #0003}
+.cya-catalog-options[hidden]{display:none}
+.cya-catalog-options>button{display:block;width:100%;padding:8px;text-align:left;border:0;background:none;color:var(--text-primary,#142d50);cursor:pointer}
+.cya-catalog-options>button:is(:focus,:hover){background:var(--bg-hover,#e8eef7);color:var(--text-primary,#142d50);outline:1px solid currentColor;outline-offset:-1px}

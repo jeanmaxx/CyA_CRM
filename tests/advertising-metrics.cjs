@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict');
+const {summarize}=require('../app-advertising-metrics.js');
+const base={advisorId:'a',accountId:'account-a',from:'2026-11-01',to:'2026-11-30',commission:c=>c.amount,isPaid:c=>c.paid,isClosed:c=>c.closed};
+const lead=(id,extras={})=>({id,asesorId:'a',metaLead:{externalId:id,campaignId:'c1',createdTime:'2026-11-10'},...extras});
+const client=(id,origin,extras={})=>({id,asesorId:'a',origenLeadId:origin,amount:3000,paid:true,closed:true,...extras});
+const spend=(extras={})=>({advisorId:'a',accountId:'account-a',campaignId:'c1',date:'2026-11-10',currency:'MXN',spend:100,leads:4,...extras});
+const data={...base,leads:[lead('l1'),lead('l2',{estado:'archivado',causaArchivo:'Retiro previo'}),lead('l3'),lead('l4',{asesorId:'b'}),lead('l5',{metaLead:{externalId:'l5',campaignId:'c2',createdTime:'2026-10-10'}})],clients:[client('c1','l1'),client('c1','l1'),client('c2','l3',{asesorId:'b'})],spendRows:[spend(),spend(),spend({advisorId:'b',spend:900})]};
+const m=summarize(data);
+assert.equal(m.crmLeads,3);assert.equal(m.converted,1);assert.equal(m.discarded,1);assert.equal(m.followup,1);assert.equal(m.causes['Retiro previo'],1);assert.equal(m.closed,1);assert.equal(m.collected,3000);assert.equal(m.pending,0);assert.equal(m.spend,100);assert.equal(m.platformLeads,4);assert.equal(m.cpl,25);assert.equal(m.conversionRate,33.33);
+assert.equal(summarize({...data,spendRows:[]}).spend,null);
+assert.equal(summarize({...data,spendRows:[spend(),spend({spend:101})]}).spend,null);
+assert.equal(summarize({...data,campaignId:'c2'}).crmLeads,0);
+assert.equal(summarize({...data,clients:[client('c1','l1',{paid:false})]}).pending,3000);
+assert.equal(summarize({...data,clients:[client('c1','l1',{amount:null})]}).unknownCommission,1);
+assert.equal(summarize({...data,clients:[client('c1','l1'),client('c2','l1')]}).ambiguous,1);
+assert.throws(()=>summarize({...data,advisorId:''}),/scope/);
+assert.throws(()=>summarize({...data,from:'2026-12-01'}),/dates/);
+console.log('Advertising metrics tests passed');
