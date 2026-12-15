@@ -271,6 +271,32 @@ async function run(){
    equal(record.record_payload.origenNombreVerificado,'RENAPO_MANUAL');
    equal(record.record_payload.estado,'semanas');
   });
+  const migrations=join(__dirname,'..','supabase','migrations');
+  const selectorMigration=require('node:fs').readdirSync(migrations).find(f=>f.endsWith('_advisor_edit_own_prospect_collaborator.sql'));
+  await db.exec(process.env.CYA_SELECTOR_MIGRATION?readFileSync(process.env.CYA_SELECTOR_MIGRATION,'utf8'):read(selectorMigration));
+  await as(advisor,async()=>{
+   const statusSource={fuenteContacto:'Meta Ads',metaLead:{adId:'synthetic-ad'}};
+   for(const stage of ['semanas','aprobado']){
+    const id='collaborator-'+stage;
+    const edit=(c,expected)=>{const op=make('leads',id,{directory:advisor,account:advisor,c,expected,payload:{...statusSource,estado:stage}});op.row.status=stage;return op;};
+    await save(edit(null,null));
+    let previous=await fetchRow('leads',id);
+    await deny(()=>save(edit('col-other',previous.updated_at)),'22023');
+    await save(edit('col-advisor',previous.updated_at));
+    previous=await fetchRow('leads',id);
+    equal([previous.collaborator_id,previous.advisor_id,previous.commercial_advisor_id,previous.status,previous.payload.metaLead.adId],['col-advisor',advisor,advisor,stage,'synthetic-ad']);
+    await save(edit(null,previous.updated_at));
+    const saved=await fetchRow('leads',id);
+    equal([saved.collaborator_id,saved.payload.colaboradorId,saved.payload.fuenteContacto],[null,null,'Meta Ads']);
+   }
+   const client=await fetchRow('clients','conversion');
+   await deny(()=>save(make('clients','conversion',{directory:advisor,account:advisor,c:null,expected:client.updated_at})),'42501');
+   const own=await fetchRow('leads','linked');
+   await deny(()=>save(make('leads','linked',{directory:other,account:other,expected:own.updated_at})),'42501');
+  });
+  await as(other,async()=>{
+   equal(await fetchRow('leads','collaborator-semanas'),undefined);
+  });
   console.log(`PASS: actual transactional CRM save, unlinked owner, actor audit, rollback and role isolation (${proofs} checks)`);
  }finally{await db.close();}
 }

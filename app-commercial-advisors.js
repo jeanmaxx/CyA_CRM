@@ -6,6 +6,7 @@
 })(typeof globalThis==='object'?globalThis:this,function(){
 'use strict';
 const str=x=>String(x??'').trim();
+const advisor=r=>['asesor','advisor'].includes(r);
 const admin=r=>['admin','tech_admin'].includes(r);
 const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const own=(r,org)=>!r?.organization_id&&!r?.organizationId||str(r.organization_id??r.organizationId)===org;
@@ -27,7 +28,7 @@ function adaptDirectory(rows,organizationId){
 function collaborate(collaborators,advisorId,org){
  return (collaborators||[]).filter(c=>own(c,org)&&str(c?.asesorId)===advisorId&&c.activo!==false&&str(c.id));
 }
-function resolveCapture({actor,organizationId,directory=[],profiles=[],collaborators=[],selection,collaboratorId,record,origin,expectsOrigin=false}={}){
+function resolveCapture({actor,organizationId,directory=[],profiles=[],collaborators=[],selection,collaboratorId,record,origin,expectsOrigin=false,editProspectCollaborator=false}={}){
  if(!str(actor?.id)||!organizationId)return fail('session','Inicia sesión antes de guardar.');
  const isAdmin=admin(actor.rol??actor.role);
  if(expectsOrigin&&!origin)return fail('missing_origin','No se encontró el prospecto de origen. No se guardaron cambios.');
@@ -35,7 +36,13 @@ function resolveCapture({actor,organizationId,directory=[],profiles=[],collabora
   const existing=record||origin, advisorId=str(existing.asesorId), commercialAdvisorId=str(existing.asesorComercialId);
   if((!advisorId&&!commercialAdvisorId)||!own(existing,organizationId))return fail('missing_owner','No se pudo verificar al asesor del expediente.');
   if(!isAdmin&&advisorId!==str(actor.id))return fail('not_owner','No puedes guardar expedientes de otro asesor.');
-  return {ok:true,advisorId:advisorId||null,collaboratorId:existing.colaboradorId||null,locked:true,
+  const allowCollaborator=editProspectCollaborator&&Boolean(record)&&!origin&&advisor(actor.rol??actor.role)&&advisorId===str(actor.id);
+  const currentCollaborator=str(existing.colaboradorId);
+  const nextCollaborator=allowCollaborator?str(collaboratorId):currentCollaborator;
+  if(nextCollaborator&&nextCollaborator!==currentCollaborator&&
+     !collaborate(collaborators,advisorId,organizationId).some(c=>str(c.id)===nextCollaborator))
+   return fail('wrong_collaborator','El colaborador no corresponde a tu equipo o ya no está activo.');
+  return {ok:true,advisorId:advisorId||null,collaboratorId:nextCollaborator||null,locked:true,
    ...(commercialAdvisorId?{commercialAdvisorId,advisorName:existing.asesorNombre||undefined}:{})};
  }
  let advisorId=str(actor.id), commercialAdvisorId, advisorName;
@@ -197,21 +204,24 @@ function install(w){
   const locked=Boolean(m.record||m.origin||m.expectsOrigin);
   const chosen=current.rows.find(d=>d.id===str(byId(p.select)?.value)&&d.organizationId===organizationId()&&d.active);
   const owner=locked?str((m.record||m.origin)?.asesorId):isAdmin()?str(chosen?.profileId):str(actor()?.id);
-  return {owner,locked,existing:m.record||m.origin};
+  const canEditCollaborator=kind==='lead'&&Boolean(m.record)&&!m.origin&&
+   advisor(actor()?.rol??actor()?.role)&&Boolean(owner)&&owner===str(actor()?.id)&&own(m.record,organizationId());
+  return {owner,locked,canEditCollaborator,existing:m.record||m.origin};
  }
  function populateCollaborators(kind,{keep=false}={}){
   if(!flag())return false;
   const p=captureFields[kind],m=mounts[kind],sel=byId(p?.collab);
   if(!m||m.key!==fresh().key||!sel)return false;
-  const {owner,locked,existing}=values(kind), old=keep?(sel.value||''):'';
+  const {owner,locked,canEditCollaborator,existing}=values(kind), old=keep?(sel.value||''):'';
   const list=owner?collaborate(crm().colaboradores,owner,organizationId()):[];
   // Never rewrite a legacy collaborator on edit or conversion, even if inactive.
   const fixed=locked?str(existing?.colaboradorId):'';
   if(fixed&&!list.some(c=>str(c.id)===fixed))list.push({id:fixed,nombre:'Colaborador actual'});
   sel.innerHTML='<option value="">— Sin colaborador —</option>'+
    list.map(c=>'<option value="'+safe(c.id)+'">'+safe(c.nombre)+'</option>').join('');
-  sel.value=fixed||(!locked&&list.some(c=>str(c.id)===old)?old:'');
-  sel.disabled=locked||!owner;
+  const editable=!locked||canEditCollaborator;
+  sel.value=editable&&keep&&(!old||list.some(c=>str(c.id)===old))?old:fixed;
+  sel.disabled=!editable||!owner;
   return true;
  }
  async function openReassignment(kind,record){
@@ -321,7 +331,7 @@ function install(w){
    notify(err.message);return err;
   }
   const r=resolveCapture({actor:actor(),organizationId:organizationId(),directory:current.rows,profiles:crm().asesores,
-   collaborators:crm().colaboradores,selection:byId(p?.select)?.value,collaboratorId:byId(p?.collab)?.value,...params});
+   collaborators:crm().colaboradores,selection:byId(p?.select)?.value,collaboratorId:byId(p?.collab)?.value,...params,editProspectCollaborator:kind==='lead'});
   if(!r.ok){notify(r.message);byId(p?.select)?.focus();}
   return r;
  }

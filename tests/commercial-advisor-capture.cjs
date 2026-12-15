@@ -187,6 +187,24 @@ async function runTest(){
   assert.deepEqual([...by('lead-colaborador').options].map(x=>x.value),['','col-a']);
   val('lead-nombre','CAPTURA PROPIA FICTICIA');await run('guardarLead()');
   assert.equal(run("store.leads.at(-1).asesorId"),A);
+  const ownLead=run('store.leads.at(-1).id');
+  for(const stage of ['semanas','aprobado']){
+   run('store.leads.find(l=>l.id==='+JSON.stringify(ownLead)+').estado='+JSON.stringify(stage)+';openModalLead('+JSON.stringify(ownLead)+')');
+   assert.equal(by('lead-colaborador').disabled,false);
+   assert.deepEqual([...by('lead-colaborador').options].map(x=>x.value),['','col-a']);
+   select('lead-colaborador','col-a');
+   assert.equal(await run('guardarLead()'),true);
+   assert.equal(run('store.leads.at(-1).colaboradorId'),'col-a');
+   run('openModalLead('+JSON.stringify(ownLead)+')');
+   assert.equal(by('lead-colaborador').value,'col-a');
+   select('lead-colaborador','');
+   assert.equal(await run('guardarLead()'),true);
+   assert.equal(run('store.leads.at(-1).colaboradorId'),null);
+   assert.equal(run('store.leads.at(-1).asesorId'),A);
+   assert.equal(run('store.leads.at(-1).estado'),stage);
+  }
+  assert.equal(resolveCapture({...base,actor:{id:A,rol:'asesor'},editProspectCollaborator:true,record:{asesorId:A},collaboratorId:'col-b'}).code,'wrong_collaborator');
+  assert.equal(resolveCapture({...base,actor:{id:B,rol:'asesor'},editProspectCollaborator:true,record:{asesorId:B},collaboratorId:'col-old'}).code,'wrong_collaborator');
   const remote=new JSDOM('<main></main>',{url:'https://crm.example.invalid',runScripts:'outside-only'});
   try{
    remote.window.CA_CLOUD_CONFIG={commercialDirectoryPreview:true};
