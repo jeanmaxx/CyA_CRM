@@ -593,7 +593,7 @@ button,input,select,textarea{font-family:var(--font)}
   border-radius:13px!important;
 }
 .finance-row{
-  padding:14px 0!important;
+  padding:14px clamp(12px, 2vw, 16px)!important;
 }
 .finance-date{color:var(--muted)!important}
 .finance-amount{font-family:var(--display)!important}

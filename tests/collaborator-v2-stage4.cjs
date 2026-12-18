@@ -54,5 +54,39 @@ w.caV2OpenActivity('a','app');
 assert.match(w.document.getElementById('ca-v2-activity-content').textContent,/Actividad completada/);
 w.caV2OpenActivity('a','banco');
 assert.ok(w.document.getElementById('ca-v2-activity-form'));
+
+const pendingWithDate={id:'pending-request',name:'Solicitud de prueba',serviceId:'retiro_desempleo',
+ stage:'afore_actualizada',requestDate:'2026-12-22',activities:{}};
+const cases=[
+ [pendingWithDate,false,'A date from an older response is not a completed request'],
+ [{...pendingWithDate,requestCompleted:false},false,'Planned/manual date'],
+ [{...pendingWithDate,requestCompleted:true},true,'Real confirmed date without legacy stage advancement'],
+ [{...pendingWithDate,activities:{solicitud:{done:true}}},true,'Canonical completion in older response'],
+ [{...pendingWithDate,stage:'solicitud_realizada'},true,'Confirmed legacy stage'],
+ [{...pendingWithDate,stage:'deposito_recibido'},true,'Later legacy stage'],
+ [{...pendingWithDate,stage:'solicitud_rechazada'},false,'Rejection is not inferred as complete'],
+];
+for(const [fixture,expected,reason] of cases)
+ assert.equal(w.caV2ActivityCompleted(fixture,'solicitud'),expected,reason);
+w.caV2Dates={toMX:value=>value,bind:()=>{}};
+w.state.bootstrap.clients.push(pendingWithDate);
+w.navigate('clientes');
+const requestControl=w.document.querySelector('button[aria-label^="Solicitud en aplicación de Solicitud de prueba:"]');
+assert.equal(requestControl.textContent,'○');
+assert.equal(requestControl.classList.contains('is-done'),false);
+w.caV2OpenActivity(pendingWithDate.id,'solicitud');
+assert.equal(w.document.getElementById('ca-v2-date').value,'','The form must not present an estimated date as the real date');
+const edgeRequest=backend.match(/function requestCompleted\(stage:string,p:any\)\{[\s\S]*?\n\}/)?.[0];
+assert.ok(edgeRequest);
+const computeRequest=new Function(edgeRequest.replace('stage:string,p:any','stage,p')+';return requestCompleted;')();
+assert.equal(computeRequest('afore_actualizada',{fechaSolicitudManual:'2026-12-22'}),false);
+assert.equal(computeRequest('afore_actualizada',{fechaSolicitudRealizada:'2026-12-22'}),true);
+assert.equal(computeRequest('afore_actualizada',{etapasOperativasV2:{solicitud:{done:true}}}),true);
+assert.equal(computeRequest('afore_actualizada',{portalActividades:{solicitud:{done:true}}}),true);
+assert.equal(computeRequest('solicitud_rechazada',{}),false);
+assert.equal(computeRequest('concluido',{}),true);
+assert.match(backend,/9:requestCompleted\(stage,p\)/);
+assert.match(backend,/requestCompleted:serviceId==='retiro_desempleo'&&requestCompleted\(row.stage,p\)/);
+
 dom.window.close();
 console.log('PASS: table, service isolation, official completed states, external verifier choices, financial state separation and form UI.');

@@ -23,6 +23,10 @@
  const rank=s=>stages.indexOf(String(s||''));
  function done(c,key){
   const activities=c.activities||{},record=activities[key],stage=rank(c.stage);
+  // A scheduled/manual date is not evidence of a submitted application.
+  if(key==='solicitud')return typeof c.requestCompleted==='boolean'
+   ? c.requestCompleted
+   : record?.done===true||stage>=5;
   if(key==='honorarios')return (Boolean(record?.done||record?.verifiedExternally)&&c.collected===true)||stage>=7;
   if(record?.done===true)return true;
   if(key==='contrato')return Boolean(c.contract?.available);
@@ -34,7 +38,6 @@
   if(key==='cita')return Boolean(c.appointment?.date);
   if(key==='documentos')return ['curp','csf','acta'].every(k=>c.documentChecks?.[k]===true);
   if(key==='expediente')return stage>=4;
-  if(key==='solicitud')return Boolean(c.requestDate)||stage>=5&&c.stage!=='solicitud_rechazada';
   if(key==='deposito')return stage>=6||Boolean(activities.deposito?.done);
   return false;
  }
@@ -94,7 +97,7 @@
   if(key==='app')return '<label class="ca-v2-form-field">¿La aplicación AforeMóvil está instalada?<select id="ca-v2-installed" required><option value="">Seleccionar</option><option value="si">Sí</option></select></label>';
   if(key==='banco')return field('Banco','ca-v2-bank','text',c.bank,'maxlength="100" required')+'<label class="ca-v2-form-field">Nivel de cuenta<select id="ca-v2-level" required><option value="">Seleccionar</option><option value="4">Nivel 4 confirmado</option></select></label>';
   if(key==='cita')return field('Fecha de la cita','ca-v2-date','date',c.appointment?.date,'required')+field('Hora de la cita','ca-v2-time','time',c.appointment?.time,'required')+field('Sucursal de AFORE','ca-v2-branch','text',c.appointment?.branch,'maxlength="180" required')+field('AFORE (opcional)','ca-v2-afore','text',c.afore,'maxlength="100"');
-  if(key==='solicitud')return field('Fecha de solicitud en aplicación','ca-v2-date','date',c.requestDate,'required');
+  if(key==='solicitud')return field('Fecha de solicitud en aplicación','ca-v2-date','date',c.requestCompleted===true?c.requestDate:'','required');
   return '<p>Confirma que el expediente fue actualizado en AFORE.</p>';
  }
  function dataFor(key){
