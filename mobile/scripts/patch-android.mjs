@@ -25,7 +25,7 @@ for(const name of ['CyaMobilePlugin.java','RenapoActivity.java','NotificationRec
 // version that is applied to build.gradle below.
 const mobilePlugin=path.join(javaDir,'CyaMobilePlugin.java');
 let mobilePluginText=read(mobilePlugin);
-mobilePluginText=mobilePluginText.replace(/result\.put\("appVersion",\s*"[^"]+"\);/,'result.put("appVersion", "1.3.0");');
+mobilePluginText=mobilePluginText.replace(/result\.put\("appVersion",\s*"[^"]+"\);/,'result.put("appVersion", "1.3.1");');
 write(mobilePlugin,mobilePluginText);
 
 fs.mkdirSync(path.join(resDir,'xml'),{recursive:true});
@@ -81,8 +81,8 @@ let gradleText=read(gradle);
 if(!gradleText.includes('androidx.biometric:biometric:1.1.0')){
   gradleText=gradleText.replace(/dependencies\s*\{/,`dependencies {\n    implementation "androidx.biometric:biometric:1.1.0"`);
 }
-gradleText=gradleText.replace(/versionCode\s+\d+/, 'versionCode 5');
-gradleText=gradleText.replace(/versionName\s+["'][^"']+["']/, 'versionName "1.3.0"');
+gradleText=gradleText.replace(/versionCode\s+\d+/, 'versionCode 6');
+gradleText=gradleText.replace(/versionName\s+["'][^"']+["']/, 'versionName "1.3.1"');
 write(gradle,gradleText);
 
-console.log('Android 1.3.0 native patch applied');
+console.log('Android 1.3.1 native patch applied');
