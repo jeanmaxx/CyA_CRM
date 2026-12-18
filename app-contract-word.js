@@ -182,6 +182,7 @@ renderContratos=function(){
         <span id="ct-guardado-badge" class="form-helper" style="display:none">Guardado en historial</span>
         <button type="button" class="btn" id="btn-word" onclick="descargarContratoWord()" style="display:none">Descargar Word</button>
         <button type="button" class="btn" id="btn-contract-download" onclick="descargarContratoPDF()" style="display:none">Descargar PDF</button>
+        <button type="button" class="btn" id="btn-contract-share" onclick="descargarContratoPDF(true)" style="display:none">Compartir PDF</button>
         <button type="button" class="btn" id="btn-imprimir" onclick="imprimirContrato()" style="display:none">Imprimir / PDF</button>
         <button type="button" class="btn btn-primary" id="btn-guardar-historial" onclick="guardarContratoHistorial()" style="display:none">Guardar en historial</button>
       </div></div><div id="ct-visor"><p class="form-helper">Selecciona un cliente para preparar el contrato.</p></div>
@@ -242,7 +243,8 @@ actualizarFechaPagare=function(){
 function invalidarContratoActual(){
   wordContractCurrent=null;
   const badge=document.getElementById('ct-guardado-badge');if(badge)badge.style.display='none';
-  for(const id of ['btn-word','btn-imprimir','btn-guardar-historial','btn-contract-download']){const btn=document.getElementById(id);if(btn)btn.style.display='none';}
+  cyaCurrentShare=null;
+  for(const id of ['btn-word','btn-imprimir','btn-guardar-historial','btn-contract-download','btn-contract-share']){const btn=document.getElementById(id);if(btn)btn.style.display='none';}
   const title=document.getElementById('ct-visor-title');if(title)title.textContent='Vista previa';
   const visor=document.getElementById('ct-visor');if(visor){visor.classList.remove('contract-word-host');visor.innerHTML='<p class="form-helper">Pulsa Generar contrato para preparar la versión con los datos actuales.</p>';}
 }
@@ -424,31 +426,36 @@ guardarContratoHistorial=async function(){
   const entry=prior||{...window.CyaContractStage6?.identityForNew(c.historialContratos),id:version.id,fecha:new Date().toISOString(),servicio:getSvcLabel('retiro_desempleo'),generadoPor:sesionActiva?.nombre||'',generadoPorId:sesionActiva?.id,estado:'Generado',docxPath:path,templateVersion:version.templateVersion,campos:{...version.vars}};
   c.historialContratos||=[];
   if(!c.historialContratos.some(h=>h.id===entry.id)){c.historialContratos.push(entry);addHist(c,'contrato','Contrato y pagaré generados · '+(window.CyaContractStage6?.historyLabel(entry,c.historialContratos)||('versión '+version.id.slice(0,8))));}
-  try{await cloudSyncNow({throwOnError:true});version.saved=true;if(version===wordContractCurrent){const pdf=document.getElementById('btn-contract-download');if(pdf)pdf.style.display='';}version.issueNumber=entry.issueNumber;version.documentVersion=entry.documentVersion;const b=document.getElementById('ct-guardado-badge');if(b){b.style.display='';b.textContent='✓ Versión guardada en historial';}const btn=document.getElementById('btn-guardar-historial');if(btn)btn.style.display='none';}
+  try{await cloudSyncNow({throwOnError:true});version.saved=true;if(version===wordContractCurrent){for(const id of ['btn-contract-download','btn-contract-share']){const btn=document.getElementById(id);if(btn)btn.style.display='';}}version.issueNumber=entry.issueNumber;version.documentVersion=entry.documentVersion;const b=document.getElementById('ct-guardado-badge');if(b){b.style.display='';b.textContent='✓ Versión guardada en historial';}const btn=document.getElementById('btn-guardar-historial');if(btn)btn.style.display='none';}
   catch(e){const b=document.getElementById('btn-guardar-historial');if(b)b.style.display='';throw new Error('El documento se generó, pero el historial está pendiente de guardar. Pulsa Guardar en historial.');}
 };
 function descargarBytesWord(bytes,nombre){const url=URL.createObjectURL(new Blob([bytes],{type:DOCX_MIME}));const a=document.createElement('a');a.href=url;a.download=nombre;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
-let cyaDirectPdfBusy=false;
-async function descargarContratoPDF(){
+let cyaDirectPdfBusy=false,cyaCurrentShare=null;
+async function descargarContratoPDF(share=false){
   const version=wordContractCurrent,api=window.CyaContractDownload;
   if(cyaDirectPdfBusy||!version?.saved)return;
-  if(!api)return showToast('La descarga directa no está disponible. Usa Imprimir / PDF.','warn');
+  if(!api)return showToast('Recarga el CRM para abrir el PDF.','warn');
   const id=version.clienteId,owner=sesionActiva?.id,org=typeof CA_ORG_ID!=='undefined'?CA_ORG_ID:null;
   if(!owner||!org||id!==selectedClienteId)return;
-  const button=document.getElementById('btn-contract-download');
+  const current=()=>wordContractCurrent===version&&sesionActiva?.id===owner&&CA_ORG_ID===org&&selectedClienteId===id;
+  const button=document.getElementById(share?'btn-contract-share':'btn-contract-download');
   cyaDirectPdfBusy=true;
   if(button){button.disabled=true;button.textContent='Preparando PDF…';}
   try{
+    if(!cyaCurrentShare?.current())cyaCurrentShare=null;
     const name=api.fileName(version.vars.CLIENTE_NOMBRE);
-    const result=await api.render(version.bytes);
-    if(wordContractCurrent!==version||sesionActiva?.id!==owner||CA_ORG_ID!==org||selectedClienteId!==id)return;
-    api.save(result.blob,name);
-    showToast('PDF listo para descargar.','success');
-  }catch(e){
-    if(wordContractCurrent===version&&sesionActiva?.id===owner)showToast('No se pudo descargar directamente. Usa Imprimir / PDF.','warn');
+    const blob=(share&&cyaCurrentShare?.blob)||(await api.render(version.bytes)).blob;
+    if(!current())return;
+    const result=await cyaTransferContract(blob,name,current,{share,api});
+    if(current()){
+      cyaCurrentShare=result==='retry'?{blob,current}:null;
+      cyaContractTransferNotice(result);
+    }
+  }catch(_){
+    if(current())showToast('No se pudo preparar el PDF. El Word original sigue disponible.','warn');
   }finally{
     cyaDirectPdfBusy=false;
-    if(button?.isConnected){button.disabled=false;button.textContent='Descargar PDF';}
+    if(button?.isConnected){button.disabled=false;button.textContent=share?'Compartir PDF':'Descargar PDF';}
   }
 }
 async function descargarContratoWord(){if(!wordContractCurrent)return;try{await guardarContratoHistorial();descargarBytesWord(wordContractCurrent.bytes,'Contrato-y-pagare-'+(wordContractCurrent.documentVersion&&wordContractCurrent.issueNumber?wordContractCurrent.documentVersion+'-emision-'+String(wordContractCurrent.issueNumber).padStart(3,'0')+'-':'')+wordContractCurrent.id.slice(0,8)+'.docx');}catch(e){showToast(e.message,'warn');}}
@@ -459,23 +466,60 @@ async function descargarVersionWord(clienteId,id){
 }
 // The exact saved Word bytes back the preview and both downloads.
 let cyaHistoryViewSequence=0;
-async function cyaGuardarPdfHistorico(api,blob,name,stillOpen){
+function cyaContractMobile(){
   const cap=window.Capacitor;
-  if(cap?.registerPlugin&&(cap.isNativePlatform?.()||cap.getPlatform?.()==='android')){
+  const native=Boolean(cap&&(cap.isNativePlatform?.()||cap.getPlatform?.()==='android'))
+    ||new URLSearchParams(location.search).get('native')?.startsWith('android');
+  return {native,mobile:native&&(cap?.registerPlugin?.('CyaMobile')||cap?.Plugins?.CyaMobile)};
+}
+async function cyaTransferContract(blob,name,stillOpen,{share=false,api}={}){
+  if(!stillOpen())return 'cancelled';
+  const {native,mobile}=cyaContractMobile();
+  if(share&&typeof navigator.share==='function'&&typeof File==='function'){
+    const files=[new File([blob],name,{type:blob.type})];
+    if(navigator.canShare?.({files})){
+      if(navigator.userActivation?.isActive===false)return 'retry';
+      try{await navigator.share({files});return 'opened';}
+      catch(e){if(e.name==='AbortError')return 'cancelled';if(!native)return 'shareUnavailable';}
+    }
+  }
+  if(native){
+    const method=share?'shareContractPdf':'saveBase64File';
+    if(typeof mobile?.[method]!=='function')return share?'shareUnavailable':'nativeError';
     try{
       const dataUrl=await new Promise((resolve,reject)=>{
         const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;
         reader.readAsDataURL(blob);
       });
-      if(!stillOpen())return false;
-      const mobile=cap.registerPlugin('CyaMobile');
-      const result=await mobile.saveBase64File({dataUrl,fileName:name,mimeType:'application/pdf'});
-      if(result?.saved)return true;
-    }catch(_){/* Preserve the browser download fallback. */}
+      if(!stillOpen())return 'cancelled';
+      let result;
+      try{
+        const args={dataUrl,fileName:name,mimeType:blob.type};
+        const info=!share&&typeof mobile.getPlatformInfo==='function'?await mobile.getPlatformInfo().catch(()=>null):null;
+        if(!stillOpen())return 'cancelled';
+        if(info?.sdk<29&&mobile.saveContractAs)result=await mobile.saveContractAs(args);
+        else result=await mobile[method](args);
+      }
+      catch(e){
+        if(share||!mobile.saveContractAs||!stillOpen())throw e;
+        result=await mobile.saveContractAs({dataUrl,fileName:name,mimeType:blob.type});
+      }
+      if(result?.cancelled)return 'cancelled';
+      if(share?result?.opened:result?.saved)return share?'opened':'saved';
+    }catch(_){/* Android DownloadManager cannot open a WebView blob: URL. */}
+    return share?'shareUnavailable':'nativeError';
   }
-  if(!stillOpen())return false;
-  api.save(blob,name);
-  return true;
+  if(share)return 'shareUnavailable';
+  if(api)api.save(blob,name);
+  else descargarBytesWord(blob,name);
+  return 'download';
+}
+function cyaContractTransferNotice(result){
+  if(result==='retry')showToast('PDF preparado. Toca Compartir PDF de nuevo y elige WhatsApp.','success');
+  if(result==='saved')showToast('Archivo guardado en el teléfono.','success');
+  if(result==='download')showToast('Descarga solicitada. Revisa Descargas.','success');
+  if(result==='nativeError')showToast('La app no pudo guardar el archivo. Actualiza la app o abre el CRM en Chrome.','warn');
+  if(result==='shareUnavailable')showToast('No se pudo abrir Compartir. Descarga el PDF y adjúntalo desde WhatsApp.','warn');
 }
 verVersionContrato=async function(clienteId,id){
   const request=++cyaHistoryViewSequence;
@@ -496,27 +540,42 @@ verVersionContrato=async function(clienteId,id){
     if(error)throw error;
     const bytes=new Uint8Array(await data.arrayBuffer());
     if(!visible())return;
-    body.innerHTML='<div class="contract-word-actions"><button type="button" class="btn btn-primary" id="cya-history-pdf-download">Descargar PDF</button><button type="button" class="btn" id="cya-history-word-download">Descargar Word</button></div><div id="history-word-preview"></div>';
+    body.innerHTML='<div class="contract-word-actions"><button type="button" class="btn btn-primary" id="cya-history-pdf-download">Descargar PDF</button><button type="button" class="btn" id="cya-history-word-download">Descargar Word</button><button type="button" class="btn" id="cya-history-pdf-share">Compartir PDF</button></div><div id="history-word-preview"></div>';
     const pdf=body.querySelector('#cya-history-pdf-download'),word=body.querySelector('#cya-history-word-download'),preview=body.querySelector('#history-word-preview');
     const stillOpen=()=>visible()&&pdf.isConnected;
-    word.onclick=()=>{if(stillOpen())descargarBytesWord(bytes,'Contrato-y-pagare-'+String(id).slice(0,8)+'.docx');};
+    const share=body.querySelector('#cya-history-pdf-share');
+    word.onclick=async()=>{
+      if(word.disabled||!stillOpen())return;
+      word.disabled=true;
+      try{
+        const result=await cyaTransferContract(new Blob([bytes],{type:DOCX_MIME}),'Contrato-y-pagare-'+String(id).slice(0,8)+'.docx',stillOpen);
+        if(stillOpen())cyaContractTransferNotice(result);
+      }finally{word.disabled=false;}
+    };
     const clientName=String(entry.campos?.CLIENTE_NOMBRE||'').trim()||c.nombre;
-    pdf.onclick=async()=>{
+    let preparedShare=null;
+    const transfer=async shouldShare=>{
       if(pdf.disabled||!stillOpen())return;
-      const api=window.CyaContractDownload;
-      if(!api)return showToast('Recarga el CRM para descargar el PDF. También puedes descargar el Word original.','warn');
-      pdf.disabled=true;pdf.textContent='Preparando PDF…';
+      const api=window.CyaContractDownload,button=shouldShare?share:pdf;
+      if(!api)return showToast('Recarga el CRM para abrir el PDF. También puedes descargar el Word original.','warn');
+      pdf.disabled=share.disabled=true;button.textContent='Preparando PDF…';
       try{
         const name=api.fileName(clientName);
-        const result=await api.render(bytes);
-        if(await cyaGuardarPdfHistorico(api,result.blob,name,stillOpen))
-          if(stillOpen())showToast('PDF listo para descargar.','success');
-      }catch(e){
-        if(stillOpen())showToast('No se pudo convertir esta versión a PDF. El Word original sigue disponible.','warn');
+        const blob=(shouldShare&&preparedShare)||(await api.render(bytes)).blob;
+        if(!stillOpen())return;
+        const result=await cyaTransferContract(blob,name,stillOpen,{share:shouldShare,api});
+        if(stillOpen()){
+          preparedShare=result==='retry'?blob:null;
+          cyaContractTransferNotice(result);
+        }
+      }catch(_){
+        if(stillOpen())showToast('No se pudo preparar esta versión en PDF. El Word original sigue disponible.','warn');
       }finally{
-        if(pdf.isConnected){pdf.disabled=false;pdf.textContent='Descargar PDF';}
+        pdf.disabled=share.disabled=false;button.textContent=shouldShare?'Compartir PDF':'Descargar PDF';
       }
     };
+    pdf.onclick=()=>transfer(false);
+    share.onclick=()=>transfer(true);
     try{await renderWordBytes(bytes,preview);}
     catch(_){if(stillOpen())preview.textContent='La vista previa no está disponible. Puedes descargar la versión guardada.';}
   }catch(e){

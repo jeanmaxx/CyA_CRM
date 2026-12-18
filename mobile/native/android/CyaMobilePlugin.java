@@ -37,6 +37,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.util.UUID;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.Executor;
@@ -263,6 +264,7 @@ public class CyaMobilePlugin extends Plugin {
             call.reject("El archivo no contiene datos válidos");
             return;
         }
+        Uri pending = null;
         try {
             String base64 = dataUrl.substring(dataUrl.indexOf(',') + 1);
             byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
@@ -274,6 +276,7 @@ public class CyaMobilePlugin extends Plugin {
                 values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/CyA CRM");
                 values.put(MediaStore.MediaColumns.IS_PENDING, 1);
                 Uri uri = getContext().getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                pending = uri;
                 if (uri == null) throw new IllegalStateException("Android no pudo crear el archivo");
                 try (OutputStream out = getContext().getContentResolver().openOutputStream(uri)) {
                     if (out == null) throw new IllegalStateException("Android no pudo abrir el archivo");
@@ -281,7 +284,10 @@ public class CyaMobilePlugin extends Plugin {
                 }
                 values.clear();
                 values.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                getContext().getContentResolver().update(uri, values, null, null);
+                if (getContext().getContentResolver().update(uri, values, null, null) != 1) {
+                    throw new IllegalStateException("Android no pudo finalizar el archivo");
+                }
+                pending = null;
                 result.put("uri", uri.toString());
                 result.put("location", "Downloads/CyA CRM/" + fileName);
             } else {
@@ -296,7 +302,121 @@ public class CyaMobilePlugin extends Plugin {
             result.put("fileName", fileName);
             call.resolve(result);
         } catch (Exception error) {
+            if (pending != null) {
+                try { getContext().getContentResolver().delete(pending, null, null); }
+                catch (Exception ignored) {}
+            }
             call.reject("No se pudo guardar el archivo: " + error.getMessage());
+        }
+    }
+
+    private static String contractMime(PluginCall call) {
+        String mime = call.getString("mimeType", "");
+        if ("application/pdf".equals(mime) ||
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document".equals(mime)) return mime;
+        throw new IllegalArgumentException("Formato de documento no admitido");
+    }
+
+    private static String contractName(PluginCall call, String mime) {
+        String extension = "application/pdf".equals(mime) ? ".pdf" : ".docx";
+        String name = call.getString("fileName", "").replaceAll("[^\\p{L}\\p{N} ._-]", "_").trim();
+        if (name.length() <= extension.length() || !name.endsWith(extension) || name.startsWith(".")) return "Contrato" + extension;
+        if (name.length() > 150) name = name.substring(0, 145) + extension;
+        return name;
+    }
+
+    private static byte[] contractBytes(PluginCall call, String mime) {
+        String dataUrl = call.getString("dataUrl", "");
+        String prefix = "data:" + mime + ";base64,";
+        if (!dataUrl.startsWith(prefix) || dataUrl.length() > 36 * 1024 * 1024) {
+            throw new IllegalArgumentException("Archivo inválido o demasiado grande");
+        }
+        byte[] bytes = Base64.decode(dataUrl.substring(prefix.length()), Base64.DEFAULT);
+        boolean valid = bytes.length >= 5 && ("application/pdf".equals(mime)
+            ? bytes[0] == 37 && bytes[1] == 80 && bytes[2] == 68 && bytes[3] == 70 && bytes[4] == 45
+            : bytes[0] == 80 && bytes[1] == 75 && bytes[2] == 3 && bytes[3] == 4);
+        if (!valid) throw new IllegalArgumentException("El archivo no corresponde al formato indicado");
+        return bytes;
+    }
+
+    @PluginMethod
+    public void saveContractAs(PluginCall call) {
+        try {
+            String mime = contractMime(call);
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType(mime);
+            intent.putExtra(Intent.EXTRA_TITLE, contractName(call, mime));
+            startActivityForResult(call, intent, "saveContractResult");
+        } catch (Exception error) {
+            call.reject("No se pudo abrir el selector de archivos");
+        }
+    }
+
+    @ActivityCallback
+    private void saveContractResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        Uri uri = data == null ? null : data.getData();
+        if (result.getResultCode() != android.app.Activity.RESULT_OK || uri == null) {
+            JSObject response = new JSObject();
+            response.put("cancelled", true);
+            call.resolve(response);
+            return;
+        }
+        try {
+            byte[] bytes = contractBytes(call, contractMime(call));
+            try (OutputStream out = getContext().getContentResolver().openOutputStream(uri, "wt")) {
+                if (out == null) throw new IllegalStateException("No se pudo abrir el archivo");
+                out.write(bytes);
+            }
+            JSObject response = new JSObject();
+            response.put("saved", true);
+            call.resolve(response);
+        } catch (Exception error) {
+            call.reject("No se pudo guardar el documento seleccionado");
+        }
+    }
+
+    @PluginMethod
+    public void shareContractPdf(PluginCall call) {
+        try {
+            String mime = contractMime(call);
+            if (!"application/pdf".equals(mime)) throw new IllegalArgumentException("Se requiere PDF");
+            byte[] bytes = contractBytes(call, mime);
+            File share = new File(getContext().getCacheDir(), "share");
+            File[] previous = share.listFiles();
+            if (previous != null) for (File folder : previous) {
+                if (!folder.isDirectory() || !folder.getName().startsWith("contract-") ||
+                    System.currentTimeMillis() - folder.lastModified() < 60 * 60 * 1000L) continue;
+                File[] files = folder.listFiles();
+                if (files != null) for (File file : files) file.delete();
+                folder.delete();
+            }
+            File directory = new File(share, "contract-" + UUID.randomUUID());
+            if (!directory.mkdirs()) throw new IllegalStateException("No se pudo preparar el archivo");
+            File file = new File(directory, contractName(call, mime));
+            try (FileOutputStream out = new FileOutputStream(file)) { out.write(bytes); }
+            Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".files", file);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType(mime);
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.setClipData(ClipData.newUri(getContext().getContentResolver(), "Contrato y pagaré", uri));
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            getActivity().runOnUiThread(() -> {
+                try {
+                    getActivity().startActivity(Intent.createChooser(send, "Compartir PDF"));
+                    JSObject response = new JSObject();
+                    response.put("opened", true);
+                    call.resolve(response);
+                } catch (Exception error) {
+                    file.delete();
+                    directory.delete();
+                    call.reject("Android no pudo abrir el menú para compartir");
+                }
+            });
+        } catch (Exception error) {
+            call.reject("No se pudo preparar el PDF para compartir");
         }
     }
 

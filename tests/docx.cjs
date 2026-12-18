@@ -112,7 +112,40 @@ await run('verVersionContrato("test-client",'+JSON.stringify(version)+')');
 await d.querySelector('#cya-history-pdf-download').onclick();
 assert.equal(mobileFilename,'CONTRATO Y PAGARE DE CLIENTE DE PRUEBA.pdf');
 assert.equal(savedFile,null,'Native success does not download a second copy');
+// Older Capacitor builds expose Plugins rather than registerPlugin; never
+// hand a blob: URL to Android's HTTP download handler on native failure.
+let attached=null;
+w.Capacitor={getPlatform:()=> 'android',Plugins:{CyaMobile:{
+  saveBase64File:async()=>{throw new Error('native storage failure');},
+  shareContractPdf:async args=>{attached=args;return {opened:true};}
+}}};
+await d.querySelector('#cya-history-pdf-download').onclick();
+assert.equal(savedFile,null);
+await d.querySelector('#cya-history-pdf-share').onclick();
+assert.equal(attached.mimeType,'application/pdf');
+assert.match(attached.dataUrl,/^data:application\/pdf;base64,/);
+assert.equal(attached.fileName,mobileFilename);
+w.Capacitor.Plugins.CyaMobile.saveContractAs=async args=>{
+  assert.match(args.dataUrl,/^data:application\/pdf;base64,/);
+  return {saved:true};
+};
+await d.querySelector('#cya-history-pdf-download').onclick();
+assert.equal(savedFile,null);
 delete w.Capacitor;
+// Browser share launches from a fresh tap if PDF rendering took too long.
+let browserShared;
+w.navigator.canShare=({files})=>files[0].type==='application/pdf';
+w.navigator.share=async data=>{browserShared=data;};
+Object.defineProperty(w.navigator,'userActivation',{configurable:true,value:{isActive:false}});
+await d.querySelector('#cya-history-pdf-share').onclick();
+assert.equal(browserShared,undefined);
+w.navigator.userActivation.isActive=true;
+await d.querySelector('#cya-history-pdf-share').onclick();
+assert.equal(browserShared.files[0].name,mobileFilename);
+assert.equal(browserShared.url,undefined,'Share the actual PDF without exposing a public link');
+w.navigator.share=async()=>{throw new w.DOMException('Cancelled','AbortError');};
+await d.querySelector('#cya-history-pdf-share').onclick();
+assert.equal(savedFile,null,'Cancelling share never silently downloads a file');
 run("store.clientes[0].historialContratos.push({id:'legacy-html',htmlSnapshot:'<p>Instantánea previa</p>',servicio:'Prueba',fecha:'2026-01-01'});");
 await run('verVersionContrato("test-client","legacy-html")');
 assert.match(d.querySelector('#visor-contrato-body').textContent,/Instantánea previa/);
