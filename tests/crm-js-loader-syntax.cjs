@@ -31,7 +31,7 @@ const app=fs.readFileSync('app/index.html','utf8');
 const meta=fs.readFileSync('app-meta-leads-workflow.js','utf8');
 assert.match(meta,/function fillQuestionnaireTab\(l\)/);
 assert(!meta.includes('\\\\n  function fillQuestionnaireTab'),'Backslash n literals must never break Meta JS');
-assert.match(recovery,/app-meta-leads-workflow\.js\?v=20261207-meta-cliente-compacto/);
+assert.match(recovery,/app-meta-leads-workflow\.js\?v=20261219-prospect-stage-live/);
 assert.match(loader,/app-prospect-hybrid-v2\.js\?v=20261207-cliente-igual-prospecto/);
 assert.match(loader,/script\.src=['"]\/app-whatsapp-message-center\.js\?v=[\w.-]+['"]/);
 const worker=fs.readFileSync('_worker.js','utf8');

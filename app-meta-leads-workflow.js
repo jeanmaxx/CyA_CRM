@@ -325,21 +325,45 @@
       modal.classList.add('open');date.focus();
     });
   }
+  function refreshProspectStageBoard(){
+    if(typeof currentPage!=='undefined'&&currentPage!=='leads')return;
+    const wrap=document.querySelector('#main-content .leads-scroll-wrap');
+    if(!wrap||typeof renderPage!=='function')return;
+    const scrollLeft=wrap.scrollLeft;
+    const expanded=[...document.querySelectorAll('#main-content .cya-compact-stage.is-expanded')].map(col=>col.dataset.cyaStage);
+    try{
+      renderPage('leads');
+      applyMetaNewColumn();
+      const next=document.querySelector('#main-content .leads-scroll-wrap');
+      if(next)next.scrollLeft=scrollLeft;
+      for(const col of document.querySelectorAll('#main-content .cya-compact-stage')){
+        if(!expanded.includes(col.dataset.cyaStage))continue;
+        col.classList.add('is-expanded');
+        col.querySelector('.lead-col-header')?.setAttribute('aria-expanded','true');
+      }
+    }catch(error){console.error('No se pudo actualizar visualmente el tablero de prospectos',error);}
+  }
+
   async function persistReconsulta(lead,stage,info){
-    const previous={estado:lead.estado,reconsulta:lead.reconsulta,historialReconsultas:lead.historialReconsultas};
+    const previous={estado:lead.estado,reconsulta:lead.reconsulta,historialReconsultas:lead.historialReconsultas,metaEtapaAsignada:lead.metaEtapaAsignada};
+    // An imported lead can already have the underlying "semanas" state.
+    // Moving it out of intake is not the same as marking a review as sent.
+    if(useSeparateMetaColumn()&&isMetaNewLead(lead))lead.metaEtapaAsignada=true;
     lead.estado=stage;
     if(info){
       lead.reconsulta=info;
       lead.historialReconsultas=[...(lead.historialReconsultas||[]),info];
     }
+    refreshProspectStageBoard();
     try{
-      if(typeof saveStore==='function')saveStore();
-      if(typeof cloudSyncNow==='function')await cloudSyncNow({throwOnError:true});
+      if(typeof cloudSyncNow==='function'&&await cloudSyncNow({throwOnError:true})===false)throw Error('CRM no conectado');
+      if(typeof cloudSyncNow!=='function'&&typeof saveStore==='function')saveStore();
       return true;
     }catch(e){
-      Object.assign(lead,previous);
-      try{if(typeof saveStore==='function')saveStore();}catch(_){}
-      showToast?.('No se pudo sincronizar; se restauró la etapa anterior','warn');
+      for(const [key,value] of Object.entries(previous)){
+        if(value===undefined)delete lead[key];else lead[key]=value;
+      }
+      refreshProspectStageBoard();
       return false;
     }
   }
@@ -349,34 +373,37 @@
   async function setProspectStage(value){
     ensureReconsultaOption();
     const select=document.getElementById('lead-estado');
-    if(!select||select.disabled||cyaStageSaving||![...select.options].some(o=>o.value===value))return;
+    const modal=document.getElementById('modal-lead');
+    if(!modal?.classList.contains('open')||!select||select.disabled||cyaStageSaving||![...select.options].some(o=>o.value===value))return;
     const oldValue=select.value;
-    if(oldValue===value)return;
     const lead=currentLead();
     if(!lead){showToast?.('No se encontró el prospecto abierto; vuelve a abrir su expediente','warn');return;}
     const oldStage=lead.estado;
-    const reconsultaInfo=value==='reconsulta'?await askReconsulta(lead):null;
-    if(value==='reconsulta'&&!reconsultaInfo)return;
+    const needsPlacement=useSeparateMetaColumn()&&isMetaNewLead(lead);
+    if(oldValue===value&&oldStage===value&&!needsPlacement)return;
+    const sameEditor=()=>modal.classList.contains('open')&&currentLead()===lead;
     cyaStageSaving=true;
-    select.value=value;
-    select.dispatchEvent(new Event('change',{bubbles:true}));
-    renderProspectStageStepper();
     try{
-      const ok=await persistReconsulta(lead,value,reconsultaInfo);
-      if(!ok)throw new Error('No se pudo guardar la nueva etapa');
-      showToast?.('Etapa guardada: '+(CYA_STAGES[value]||value),'success');
-      // Only after a confirmed stage change. Open an editable WhatsApp preview;
-      // never transmit the message automatically. Reconsultas use their own flow.
-      const group={semanas:'revision',sindos:'sindos',aprobado:'aprobado'}[value];
-      if(group&&oldStage!==value)window.cyaAbrirWhatsAppProspectoPorId?.(lead.id,group);
-      document.dispatchEvent(new CustomEvent('cya:prospect-stage-saved',{detail:{id:lead.id,stage:value}}));
-    }catch(err){
-      lead.estado=oldStage;
-      select.value=oldValue;
+      const reconsultaInfo=value==='reconsulta'?await askReconsulta(lead):null;
+      if((value==='reconsulta'&&!reconsultaInfo)||!sameEditor())return;
+      select.value=value;
       select.dispatchEvent(new Event('change',{bubbles:true}));
       renderProspectStageStepper();
-      try{if(typeof saveStore==='function')saveStore();}catch(_){}
-      showToast?.('No se pudo guardar el cambio de etapa; se restauró la anterior','warn');
+      if(!await persistReconsulta(lead,value,reconsultaInfo)){
+        if(sameEditor()){
+          select.value=oldValue;
+          select.dispatchEvent(new Event('change',{bubbles:true}));
+          renderProspectStageStepper();
+        }
+        showToast?.('No se pudo guardar el cambio de etapa; se restauró la anterior','warn');
+        return;
+      }
+      showToast?.('Etapa guardada: '+(CYA_STAGES[value]||value),'success');
+      if(!sameEditor())return;
+      document.dispatchEvent(new CustomEvent('cya:prospect-stage-saved',{detail:{id:lead.id,stage:value}}));
+      // Opening an editable preview does not mark NSS review sent or send a message.
+      const group={semanas:'revision',sindos:'sindos',aprobado:'aprobado'}[value];
+      if(group&&(oldStage!==value||needsPlacement))window.cyaAbrirWhatsAppProspectoPorId?.(lead.id,group);
     }finally{cyaStageSaving=false;}
   }
   function ensureProspectStageStepper(){
@@ -392,8 +419,8 @@
         const btn=e.target.closest('[data-cya-stage-select]');
         if(!btn)return;
         if(cyaStageClickTimer)clearTimeout(cyaStageClickTimer);
-        const target=btn.dataset.cyaStageSelect;
-        cyaStageClickTimer=setTimeout(()=>{cyaStageClickTimer=null;void setProspectStage(target);},280);
+        const target=btn.dataset.cyaStageSelect,lead=currentLead();
+        cyaStageClickTimer=setTimeout(()=>{cyaStageClickTimer=null;if(currentLead()===lead)void setProspectStage(target);},280);
       });
       stepper.addEventListener('dblclick',e=>{
         const btn=e.target.closest('[data-cya-stage-select]');
@@ -688,7 +715,7 @@
   const useSeparateMetaColumn=()=>window.CyaAdvertisingWorkspaceBridge?.showMetaColumn()!==false;
   function isMetaNewLead(l){
     const source=String(l?.fuenteContacto||l?.origen?.fuente||'').toLowerCase();
-    return l?.estado!=='archivado'&&l?.estado!=='aprobado'&&l?.estado!=='reconsulta'&&!l?.revisionSolicitada&&isMetaLead(l);
+    return l?.estado!=='archivado'&&l?.estado!=='aprobado'&&l?.estado!=='reconsulta'&&!l?.revisionSolicitada&&!l?.metaEtapaAsignada&&isMetaLead(l);
   }
 
 
@@ -828,7 +855,7 @@
   async function moveProspectStage(id,stage){
     if(cyaMoving||!Object.hasOwn(CYA_STAGES,stage))return;
     const lead=leadById(id);
-    if(!lead||lead.estado==='archivado'||lead.estado===stage)return;
+    if(!lead||lead.estado==='archivado'||(lead.estado===stage&&!(useSeparateMetaColumn()&&isMetaNewLead(lead))))return;
     cyaMoving=true;
     const previous=lead.estado;
     const info=stage==='reconsulta'?await askReconsulta(lead):null;
@@ -836,13 +863,10 @@
     try{
       if(!await persistReconsulta(lead,stage,info))throw new Error('No se pudo sincronizar');
       showToast?.('Etapa actualizada: '+CYA_STAGES[stage],'success');
-      renderPage('leads');
       if(stage==='aprobado'&&previous!=='aprobado'&&typeof window.cyaAbrirCentroMensajesWhatsApp==='function')window.cyaAbrirCentroMensajesWhatsApp('aprobado');
       if(stage==='sindos'&&previous!=='sindos')window.cyaAbrirWhatsAppProspectoPorId?.(lead.id,'sindos');
     }catch(e){
-      lead.estado=previous;
       showToast?.('No se pudo sincronizar el movimiento; se conservó la etapa anterior','warn');
-      renderPage('leads');
     }finally{cyaMoving=false;}
   }
   window.cyaMoverProspectoEtapa=function(id){
