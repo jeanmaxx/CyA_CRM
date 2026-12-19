@@ -39,7 +39,7 @@
   }
 
   const core=document.createElement('script');
-  core.src='/app-ui-profile-polish-core.js?v=20261207-contrato-simple';
+  core.src='/app-ui-profile-polish-core.js?v=20261219-prospect-stage-live';
   core.async=false;
   core.dataset.cyaProfilePolishCore='1';
   core.onload=waitForStage1ThenLoadStage2;
