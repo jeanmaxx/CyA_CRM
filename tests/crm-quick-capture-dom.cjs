@@ -72,6 +72,28 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   set(b,'curp','');ctrl(b,'Verificar CURP en RENAPO').click();await tick();
   assert.equal(opened.length,1);assert.match(q('#cya-qc-status').textContent,/Captura una CURP/);
 
+  w.Capacitor={getPlatform:()=> 'android'};
+  const nativeCalls=[];
+  let finish;
+  w.cyaMobileOpenRenapo=curp=>{nativeCalls.push(curp);return new Promise(resolve=>{finish=resolve;});};
+  set(b,'curp','XEXX010101MNERXX08');
+  ctrl(b,'Verificar CURP en RENAPO').click();
+  assert.deepEqual(nativeCalls,['XEXX010101MNERXX08']);
+  assert.equal(opened.length,1,'Android must not open an external browser');
+  finish({name:'Persona De Prueba',curp:'XEXX010101MNERXX08',verified:true});await tick();
+  assert.equal(b.querySelector('[data-field=nombre]').value,'Persona De Prueba');
+  assert.equal(a.querySelector('[data-field=nombre]').value,'');
+  assert.equal(writes.length,0,'Native return must not auto-save');
+  ctrl(b,'Verificar CURP en RENAPO').click();
+  set(b,'curp','XAXX010101HNERXX09');
+  finish({name:'Nombre De Otro Registro',curp:'XEXX010101MNERXX08',verified:true});await tick();
+  assert.equal(b.querySelector('[data-field=nombre]').value,'Persona De Prueba');
+  ctrl(b,'Verificar CURP en RENAPO').click();
+  finish({cancelled:true});await tick();
+  assert.equal(b.querySelector('[data-field=nombre]').value,'Persona De Prueba');
+  assert.equal(legacy.value,'LEGACY-NOT-SELECTED');
+  delete w.Capacitor;delete w.cyaMobileOpenRenapo;
+
   for(const r of [a,b]){set(r,'curp','XAXX010101HNERXX09');set(r,'nombre','Persona ficticia');set(r,'telefono','+52 442 000 0101');}
   q('#cya-qc-save').click();await tick();assert.equal(writes.length,0);assert.match(b.textContent,/CURP repetida/);
   set(b,'curp','XEXX010101MNERXX08');set(b,'afore','Coppel');change(b.querySelector('[data-colab]'),'__none');

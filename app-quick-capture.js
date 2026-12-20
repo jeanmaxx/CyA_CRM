@@ -32,8 +32,22 @@ function mountCurpActions(container){
  const shared=w.CyaProspectCurpActions;if(!shared)return;
  for(const line of container.querySelectorAll('.cya-qc-curp-line')){
   if(line.querySelector('.cya-curp-actions'))continue;
+  const panel=line.closest('dialog');
+  const name=line.closest('.cya-qc-row')?.querySelector('[data-field=nombre]');
   line.append(shared.createActions(line.querySelector('[data-field=curp]'),{
-   compact:true,notify:(message,kind)=>{
+   compact:true,prepareNativeName:()=>{
+    const owner=token(),org=CA_ORG_ID,previousName=name?.value;
+    return (value,curp)=>{
+    if(panel!==dlg||!panel.open||!line.isConnected||!name?.isConnected||saving||
+       !enabled()||owner!==token()||org!==CA_ORG_ID||name.value!==previousName)return;
+    const parsed=parsePaste('nombre',value);
+    if(!parsed.ok){feedback(parsed.message);return;}
+    name.value=parsed.value;
+    name.dispatchEvent(new w.Event('input',{bubbles:true}));
+    pendingRenapo.set(name.closest('.cya-qc-row'),{curp,name:name.value});
+    feedback('Nombre verificado cargado desde RENAPO. Pulsa Guardar para registrar el prospecto.','success');
+    };
+   },notify:(message,kind)=>{
     const form=line.closest('dialog');
     if(!form?.open||!line.isConnected)return;
     const feedback=form.querySelector('#cya-qc-status');

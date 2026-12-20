@@ -58,7 +58,7 @@
     clearInterval(timer);
     if(document.querySelector('script[data-cya-curp-client-eligibility]'))return;
     const script=document.createElement('script');
-    script.src='/app-curp-client-eligibility.js?v=20261207-curp-compartida';
+    script.src='/app-curp-client-eligibility.js?v=20261219-renapo-mobile';
     script.async=false;
     script.dataset.cyaCurpClientEligibility='1';
     document.head.appendChild(script);
