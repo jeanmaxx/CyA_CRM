@@ -36,7 +36,7 @@ assert.match(loader,/app-prospect-hybrid-v2\.js\?v=20261207-cliente-igual-prospe
 assert.match(loader,/script\.src=['"]\/app-whatsapp-message-center\.js\?v=[\w.-]+['"]/);
 const worker=fs.readFileSync('_worker.js','utf8');
 assert.match(worker,/app-wa-sindos-template\.js\?v=20261113-whatsapp-wide1/);
-assert.match(app,/app-prospect-hybrid-v2\.css\?v=20261206-desglose-aforemovil/);
+assert.match(app,/app-prospect-hybrid-v2\.css\?v=20261219-renapo-mobile/);
 assert.match(loader,/app-afore-followup\.js\?v=20261115-afore-citas1/);
 assert.match(app,/app-afore-followup\.css\?v=20261115-afore-citas1/);
 assert.match(loader,/script\.src=['"]\/app-prospect-share-eligibility\.js\?v=[\w.-]+['"]/);

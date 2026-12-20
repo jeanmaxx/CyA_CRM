@@ -57,9 +57,18 @@
     const ok=await copyInput(curp,input);
     notify(ok?'CURP copiada al portapapeles':'No fue posible copiar automáticamente. Selecciona la CURP y cópiala manualmente.',ok?'success':'warn');
   }
-  function verifyCurp(input,notify=notifyToast){
+  function verifyCurp(input,notify=notifyToast,onNativeName){
     const curp=valueOf(input);
     if(!curp){notify('Captura una CURP antes de verificar','warn');return;}
+    const cap=window.Capacitor;
+    if(onNativeName&&(typeof window.cyaMobileOpenRenapo==='function'||cap?.isNativePlatform?.()||cap?.getPlatform?.()==='android')){
+      if(!/^[A-ZÑ0-9]{18}$/.test(curp)){notify('Captura una CURP válida de 18 caracteres antes de verificar','warn');return;}
+      if(typeof window.cyaMobileOpenRenapo!=='function'){notify('RENAPO aún no está disponible dentro de la app. Vuelve a intentarlo.','warn');return;}
+      return window.cyaMobileOpenRenapo(curp).then(result=>{
+        if(!result?.verified||!result.name||valueOf(input)!==curp||String(result.curp||'').toUpperCase()!==curp)return;
+        onNativeName(result.name,curp);
+      }).catch(()=>notify('No se pudo abrir RENAPO dentro de la app.','warn'));
+    }
     // Open synchronously from the user click so browsers do not block the popup.
     const tab=window.open(RENAPO_CURP_URL,'_blank');
     if(tab)try{tab.opener=null;}catch(_){ }
@@ -72,7 +81,7 @@
   window.cyaCopiarCurpProspecto=()=>copyCurp(document.getElementById('lead-curp'));
   window.cyaVerificarCurpProspecto=()=>verifyCurp(document.getElementById('lead-curp'));
 
-  function createActions(input,{notify=notifyToast,compact=false,legacy=false}={}){
+  function createActions(input,{notify=notifyToast,compact=false,legacy=false,prepareNativeName=null}={}){
     const actions=document.createElement('div');
     actions.className='cya-curp-actions';
     const copy=document.createElement('button');copy.className='btn cya-curp-copy-icon';copy.type='button';
@@ -81,7 +90,7 @@
     verify.setAttribute('aria-label','Verificar CURP en RENAPO');verify.textContent=compact?'RENAPO':'✓ Verificar en RENAPO';
     copy.onclick=()=>legacy?window.cyaCopiarCurpProspecto():copyCurp(input,notify);
     // Preserve the native application's existing override on the legacy editor.
-    verify.onclick=()=>legacy?window.cyaVerificarCurpProspecto():verifyCurp(input,notify);
+    verify.onclick=()=>legacy?window.cyaVerificarCurpProspecto():verifyCurp(input,notify,prepareNativeName?.());
     actions.append(copy,verify);
     return actions;
   }
