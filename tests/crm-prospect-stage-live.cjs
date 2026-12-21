@@ -23,6 +23,13 @@ Object.assign(w,{store:{leads:[lead,meta],colaboradores:[],plantillas:[]},editin
  },
  renderPage:page=>{assert.equal(page,'leads');assert.equal(mode,'leads');navigate++;q('#main-content').innerHTML=w.renderLeads();}
 });
+const core=fs.readFileSync('app-core-06.js','utf8');
+w.eval(core.slice(core.indexOf('function cyaPriorizarEntradaAprobado()'),core.indexOf('function eliminarLeadDefinitivo()')));
+w.CA_ORG_ID='ca000000-0000-4000-8000-000000000001';
+w.store.leads.push(
+ {id:'legacy-approved',nombre:'Aprobación previa sin fecha',estado:'aprobado',fechaInicio:'2026-12-20'},
+ {id:'recent-approved',nombre:'Aprobación previa con fecha',estado:'aprobado',fechaInicio:'2026-12-10',fechaEntradaAprobado:new Date(Date.now()-3600000).toISOString()}
+);
 const openFixture=w.openModalLead;
 w.eval(fs.readFileSync('app-prospect-workflow.js','utf8'));
 w.openModalLead=openFixture;
@@ -36,6 +43,27 @@ const count=key=>q(`[data-cya-drop-stage="${key}"] .lead-col-header>span:nth-chi
   await pause(150);
   assert.equal(stage('meta'),'meta');
   assert.equal(stage('manual'),'semanas');
+  const approvedCol=()=>q('[data-cya-drop-stage="aprobado"]');
+  const approvedIds=()=>[...approvedCol().querySelectorAll('[data-lead-id]')].map(node=>node.dataset.leadId);
+  assert.deepEqual(approvedIds(),['recent-approved','legacy-approved']);
+  assert.equal(approvedCol().querySelector('[data-sort="priority"]'),null);
+  assert(approvedCol().querySelector('[data-sort="date"]'));
+  assert(q('[data-cya-drop-stage="semanas"] [data-sort="priority"]'),'Other columns keep priority');
+  Object.assign(w,{
+    setVal:(id,value)=>{d.getElementById(id).value=value;},
+    setFechaMX:()=>{},closeModal:()=>{},toggleLeadOtros:()=>{},
+    fechaISOLocal:()=> '2026-12-21',sumarMesesISO:()=> '2030-01-01'
+  });
+  w.editingLeadId='recent-approved';
+  w.archivarLead();
+  assert.equal(q('#lead-causa-archivo').value,'aprobado_no_contesta');
+  assert.equal(w.store.leads.find(l=>l.id==='recent-approved').estado,'aprobado','Opening archive does not archive');
+  q('#lead-causa-archivo').value='no_quiso';
+  assert.equal(q('#lead-causa-archivo').value,'no_quiso','The preselected reason can be changed');
+  w.editingLeadId='manual';
+  w.archivarLead();
+  assert.notEqual(q('#lead-causa-archivo').value,'aprobado_no_contesta','Do not default other stages to approved');
+  q('#modal-archivar-lead').classList.remove('open');
   w.openModalLead('manual');await pause(40);
   q('#lead-notas').value='Borrador sin guardar';
   clickStage('sindos');await pause(330);
@@ -47,9 +75,19 @@ const count=key=>q(`[data-cya-drop-stage="${key}"] .lead-col-header>span:nth-chi
   assert.equal(preview,0,'No preview before confirmed save');
   sync(true);await pause(20);assert.equal(preview,1);
   clickStage('aprobado');await pause(330);assert.equal(stage('manual'),'aprobado');
+  assert(lead.fechaEntradaAprobado);
+  assert.deepEqual(approvedIds(),['manual','recent-approved','legacy-approved']);
   sync(false);await pause(20);
   assert.equal(stage('manual'),'sindos','Failed sync puts card back');
+  assert.equal(lead.fechaEntradaAprobado,undefined,'Failed sync restores the prior timestamp');
   assert.equal(q('#lead-estado').value,'sindos');assert.equal(preview,1);
+  clickStage('aprobado');await pause(330);sync(true);await pause(20);
+  const logged=lead.fechaEntradaAprobado;
+  assert(logged);
+  w.cyaRegistrarEntradaAprobado(lead,'aprobado');
+  assert.equal(lead.fechaEntradaAprobado,logged,'Edits in approved do not reset the approval date');
+  w.renderPage('leads');await pause(20);
+  assert.equal(q('.aprobado [data-lead-id]').dataset.leadId,'manual','Initial render preserves the approval date ordering');
   w.openModalLead('meta');await pause(40);
   clickStage('semanas');await pause(330);
   assert.equal(stage('meta'),'semanas','Meta intake can move to its underlying NSS state');

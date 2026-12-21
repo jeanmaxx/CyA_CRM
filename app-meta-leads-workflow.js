@@ -345,11 +345,12 @@
   }
 
   async function persistReconsulta(lead,stage,info){
-    const previous={estado:lead.estado,reconsulta:lead.reconsulta,historialReconsultas:lead.historialReconsultas,metaEtapaAsignada:lead.metaEtapaAsignada};
+    const previous={estado:lead.estado,reconsulta:lead.reconsulta,historialReconsultas:lead.historialReconsultas,metaEtapaAsignada:lead.metaEtapaAsignada,fechaEntradaAprobado:lead.fechaEntradaAprobado};
     // An imported lead can already have the underlying "semanas" state.
     // Moving it out of intake is not the same as marking a review as sent.
     if(useSeparateMetaColumn()&&isMetaNewLead(lead))lead.metaEtapaAsignada=true;
     lead.estado=stage;
+    window.cyaRegistrarEntradaAprobado?.(lead,previous.estado);
     if(info){
       lead.reconsulta=info;
       lead.historialReconsultas=[...(lead.historialReconsultas||[]),info];
@@ -932,11 +933,14 @@
       if(!body||!header)continue;
       const stage=col.id==='cya-meta-new-column'?'meta':col.id==='cya-reconsulta-column'?'reconsulta':col.dataset.cyaDropStage||columnLabel(col);
       if(!stage)continue;
+      const aprobadosPorEntrada=stage==='aprobado'&&window.cyaPriorizarEntradaAprobado?.()===true;
       let actions=header.querySelector('.cya-column-sort-actions');
       if(!actions){
         actions=document.createElement('span');
         actions.className='cya-column-sort-actions';
-        actions.innerHTML='<button type="button" class="cya-sort-action" data-sort="date" title="Ordenar por fecha (más recientes primero)" aria-label="Ordenar por fecha">📅</button><button type="button" class="cya-sort-action" data-sort="priority" title="Ordenar por prioridad: verde, naranja, rojo" aria-label="Ordenar por prioridad">☷</button>';
+        actions.innerHTML=aprobadosPorEntrada
+          ?'<button type="button" class="cya-sort-action" data-sort="date" title="Fecha de entrada a Aprobados (más recientes primero)" aria-label="Ordenar por fecha de aprobación">📅</button>'
+          :'<button type="button" class="cya-sort-action" data-sort="date" title="Ordenar por fecha (más recientes primero)" aria-label="Ordenar por fecha">📅</button><button type="button" class="cya-sort-action" data-sort="priority" title="Ordenar por prioridad: verde, naranja, rojo" aria-label="Ordenar por prioridad">☷</button>';
         actions.addEventListener('click',e=>{
           const button=e.target.closest('[data-sort]');
           if(!button)return;
@@ -952,12 +956,14 @@
   function applyColumnSort(col,stage){
     const body=col.querySelector('.lead-col-body');
     if(!body)return;
-    const mode=cyaSortMode[stage]||'priority';
+    const aprobadosPorEntrada=stage==='aprobado'&&window.cyaPriorizarEntradaAprobado?.()===true;
+    const mode=aprobadosPorEntrada?'date':cyaSortMode[stage]||'priority';
     for(const button of col.querySelectorAll('.cya-sort-action'))button.classList.toggle('active',button.dataset.sort===mode);
     const cards=[...body.querySelectorAll(':scope > .lead-card[data-lead-id]')];
     if(cards.length<2)return;
     const leads=cards.map(card=>({card,lead:leadById(card.dataset.leadId)})).filter(item=>item.lead);
     const ordered=leads.sort((a,b)=>{
+      if(aprobadosPorEntrada)return cyaCompararEntradaAprobado(a.lead,b.lead);
       if(mode==='priority'){
         const diff=cyaPriority[metaQualification(a.lead).tone]-cyaPriority[metaQualification(b.lead).tone];
         if(diff)return diff;
