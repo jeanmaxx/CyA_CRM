@@ -2,14 +2,18 @@
 (function(w){
  'use strict';
  const transition='2026-12-18'; // 2027-02-01 minus 45 calendar days.
+ const cyaOrg='ca000000-0000-4000-8000-000000000001';
+ const isCya=()=>typeof CA_ORG_ID!=='undefined'&&CA_ORG_ID===cyaOrg;
  const validDate=raw=>{
   const s=String(raw||'').slice(0,10),d=new Date(s+'T00:00:00Z');
   return /^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(+d)&&d.toISOString().slice(0,10)===s?s:'';
  };
  const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Mexico_City'}).format(new Date());
  function reference(signedDate,asOf=today()){
-  const date=validDate(signedDate)||validDate(asOf)||today(),next=date>=transition;
-  return {date,period:next?'2027':'2026',amount:next?37193:35193,provisional:next,signed:Boolean(validDate(signedDate))};
+  const signed=validDate(signedDate),date=signed||validDate(asOf)||today(),next=date>=transition;
+  // Only quotes for unsigned CyA prospects use the new operational figure.
+  // Previously signed references and other organizations retain their original schedule.
+  return {date,period:next?'2027':'2026',amount:next?(!signed&&isCya()?37200:37193):35193,provisional:next,signed:Boolean(signed)};
  }
  function eligibility(lead,doc=w.document){
   const field=id=>doc.getElementById(id);
@@ -75,7 +79,8 @@
   const captured=using&&!!source&&!fromBreakdown;
   const derived=using&&fromBreakdown&&parts.total!==null;
   const indicative=!pending&&mode==='reference'&&tone==='green';
-  const raw=fromBreakdown?(parts.total===null?'':String(parts.total/100)):amount?.value;
+  const raw=indicative&&isCya()?String(reference(lead?.fechaFirmaContrato||lead?.fechaFirma).amount):
+   fromBreakdown?(parts.total===null?'':String(parts.total/100)):amount?.value;
   const calc=stage?.calculate(raw,{verified:captured||indicative||derived,
    manual:field('lead-com-honorarios')?.dataset.manual?field('lead-com-honorarios').value:null});
   return {pending,source,captured,indicative,derived,fromBreakdown,parts,tone,calc,raw,input:stage?.cents(raw)??null};

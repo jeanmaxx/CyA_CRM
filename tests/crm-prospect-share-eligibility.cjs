@@ -88,5 +88,24 @@ assert.equal(d.getElementById('cya-share-phone').value,'524427654321','Canonical
 d.getElementById('cya-share-whatsapp').click();
 assert(url.startsWith('https://wa.me/524427654321?text='),'Direct share uses collaborator WhatsApp stored in profile');
 
+share.close();
+const DateOriginal=w.Date;
+w.Date=class extends DateOriginal{constructor(...args){super(...(args.length?args:['2026-12-21T23:00:00Z']));}};
+w.CA_ORG_ID='ca000000-0000-4000-8000-000000000001';
+w.store.leads[0].fechaCaptura='2026-10-01';
+d.getElementById('lead-com-source').value='reference';
+d.getElementById('lead-com-verificado').checked=false;
+share.open();
+assert.equal(share.snapshot().amount,37200);
+assert.equal(d.getElementById('cya-share-net').textContent,'$27,200.00');
+assert.match(d.getElementById('cya-share-text').value,/27,200/);
+assert.equal(d.getElementById('lead-com-retiro').value,'35193','Preview never modifies the form');
+share.close();
+d.getElementById('lead-com-source').value='afore';
+d.getElementById('lead-com-verificado').checked=true;
+share.open();
+assert.equal(share.snapshot().amount,35193,'Confirmed manually consulted amount remains intact');
+assert.equal(d.getElementById('cya-share-net').textContent,'$25,193.00');
+assert.equal(opens,4,'Neither refreshed preview sends WhatsApp');
 dom.window.close();
 console.log('PASS sharing eligibility snapshot, 30% fee cap, net, editable message, collaborator WhatsApp and parent close isolation');
