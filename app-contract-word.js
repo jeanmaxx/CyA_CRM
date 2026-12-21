@@ -1,9 +1,17 @@
 /* Native Word template: every saved version includes its immutable DOCX and captured fields. */
 const CONTRACT_TEMPLATE_VERSION='retiro-contrato-pagare-v3';
+const CONTRACT_UNKNOWN_TEMPLATE_VERSION='retiro-contrato-pagare-sin-importe-v1';
+const CONTRACT_CYA_ORG='ca000000-0000-4000-8000-000000000001';
 const DOCX_MIME='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const WORD_NS='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 let wordContractCurrent=null;
 let privateContractTemplate=null;
+let privateContractUnknownTemplate=null;
+function cyaContractUnknownAvailable(){
+  return typeof CA_ORG_ID!=='undefined'&&CA_ORG_ID===CONTRACT_CYA_ORG&&
+    privateContractUnknownTemplate?.organization_id===CA_ORG_ID&&
+    privateContractUnknownTemplate?.active===true&&Boolean(privateContractUnknownTemplate.content_base64);
+}
 let wordGenerationBusy=false;
 const renderContratosAnterior=renderContratos;
 const generarContratoAnterior=generarContrato;
@@ -64,7 +72,8 @@ function cyaContractSync(source){
       const hint=document.getElementById('ct-contract-cap');
       if(hint)hint.hidden=mode!=='porcentaje';
       const generate=document.getElementById('ct-generate');
-      if(generate)generate.disabled=!client||mode==='pendiente'||(mode==='porcentaje'&&cyaContractCalculatedFee()===null);
+      if(generate)generate.disabled=!client||(mode==='pendiente'&&(!editable||!cyaContractUnknownAvailable()))||
+        (mode==='porcentaje'&&cyaContractCalculatedFee()===null);
     }
     if(typeof invalidarContratoActual==='function')invalidarContratoActual();
   }finally{cyaContractSyncBusy=false;}
@@ -86,12 +95,19 @@ function cyaContractInitAmounts(c){
   cyaContractSync('monto');
 }
 function cyaContractValidateMode(){
-  if(document.getElementById('ct-honorarios-modo')&&getVal('ct-servicio')==='retiro_desempleo'&&
+  if(cyaContractMode()!=='pendiente'&&document.getElementById('ct-honorarios-modo')&&getVal('ct-servicio')==='retiro_desempleo'&&
      cyaContractAmountNumber('ct-honorarios')>CYA_CONTRACT_STANDARD.fee)throw Error('Los honorarios no pueden superar $10,000 con la cobranza externa de $5,000.');
-  if(cyaContractMode()==='pendiente')throw Error('Sin cantidad definida: pendiente de la plantilla revisada. No se puede emitir.');
+  if(cyaContractMode()==='pendiente'){
+    const client=store.clientes.find(c=>c.id===selectedClienteId),shared=window.CyaClientFinancialRecord;
+    if(!cyaContractUnknownAvailable()||getVal('ct-servicio')!=='retiro_desempleo'||client?.servicio!=='retiro_desempleo')
+      throw Error('No está disponible el contrato sin cantidad definida.');
+    if(shared?.enabled()&&(!shared.allowed(client)||shared.blocked(client)))throw Error('El expediente está en solo lectura.');
+    return;
+  }
   if(cyaContractMode()==='porcentaje'&&cyaContractCalculatedFee()===null)throw Error('Indica el retiro y un porcentaje válido de 0 a 100 con hasta dos decimales.');
 }
 function cyaContractFinancialDraft(){
+  if(cyaContractMode()==='pendiente')return null; // Do not seed, reset, or save estimated financial figures.
   const shared=window.CyaClientFinancialRecord,c=store.clientes.find(item=>item.id===selectedClienteId);
   if(!c||!shared?.enabled()||!shared.allowed(c)||shared.blocked(c))return null;
   const f=shared.read(c),draft={};
@@ -178,7 +194,7 @@ renderContratos=function(){
           <div class="form-group"><label class="form-label" for="ct-pagare-fecha">Vence el pagaré</label><input class="form-input" id="ct-pagare-fecha" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" oninput="mascaraFechaMX(this)"></div>
           <div class="form-group" data-contract-amount><label class="form-label" for="ct-pagare-monto">Monto del pagaré</label><input class="form-input" id="ct-pagare-monto" type="number" readonly></div>
           <p id="ct-contract-cap" class="form-helper cya-contract-span" hidden>Honorarios con tope de $10,000. El contrato consigna el importe calculado.</p>
-          <p id="ct-contract-pending" class="form-helper cya-contract-span" role="status" hidden>Pendiente de la versión del licenciado. Esta opción no emite contrato ni pagaré.</p>
+          <p id="ct-contract-pending" class="form-helper cya-contract-span" role="status" hidden>${cyaContractUnknownAvailable()?'Honorarios del 30% de lo recuperado. Se genera el contrato y el pagaré sin registrar un retiro estimado.':'La plantilla de esta modalidad no está disponible.'}</p>
           <div id="ct-contract-financial" class="cya-contract-span" data-contract-amount></div>
         </div>
       </section>
@@ -296,6 +312,11 @@ function datosContratoWord(){
   cyaContractValidateMode();
   const vars={CLIENTE_NOMBRE:String(c.nombre||'').trim().toUpperCase(),CLIENTE_DOMICILIO:getVal('ct-word-domicilio').trim().toUpperCase(),EMPRESA_REPRESENTANTE:getVal('ct-word-representante').trim().toUpperCase(),EMPRESA_DOMICILIO:getVal('ct-word-empresa-dom').trim(),CIUDAD_CONTRATO:getVal('ct-word-ciudad').trim(),ESTADO_OFICINA:estadoOficinaContrato(),FECHA_CONTRATO:fechaContratoLarga(fecha),PAGARE_VENCIMIENTO:fechaContratoLarga(vence)};
   for(const v of Object.values(vars))if(!v)throw new Error('Completa nombre, domicilios, representante, lugar y fechas del documento');
+  if(cyaContractMode()==='pendiente'){
+    vars.FORMA_COBRO='Sin cantidad definida';
+    vars.PORCENTAJE_HONORARIOS='30%';
+    return vars;
+  }
   const withdrawal=cyaContractAmountNumber('ct-monto');
   if(c&&window.CyaClientFinancialRecord?.enabled()){
     const f=window.CyaClientFinancialRecord.read(c);
@@ -390,24 +411,30 @@ function documentarCalculoPorcentual(xml,vars){
   return new XMLSerializer().serializeToString(doc);
 }
 async function crearDocxContrato(vars,templateBytes){
-  if(!templateBytes){if(!privateContractTemplate?.content_base64)throw new Error('La plantilla Word no está disponible en esta sesión');templateBytes=Uint8Array.from(atob(privateContractTemplate.content_base64),c=>c.charCodeAt(0));}
+  const unknown=vars.FORMA_COBRO==='Sin cantidad definida';
+  if(unknown&&!cyaContractUnknownAvailable())throw Error('No está disponible el contrato sin cantidad definida.');
+  if(!templateBytes){
+    const template=unknown?privateContractUnknownTemplate:privateContractTemplate;
+    if(!template?.content_base64)throw Error('La plantilla Word no está disponible en esta sesión');
+    templateBytes=Uint8Array.from(atob(template.content_base64),c=>c.charCodeAt(0));
+  }
   const zip=await JSZip.loadAsync(templateBytes);
   for(const name of Object.keys(zip.files).filter(n=>/^word\/(document|header\d+|footer\d+)\.xml$/.test(n))){
     let xml=await zip.file(name).async('string');
-    if(name==='word/document.xml')xml=documentarCalculoPorcentual(xml,vars);
+    if(!unknown&&name==='word/document.xml')xml=documentarCalculoPorcentual(xml,vars);
     let filled=xml.replace(/\{\{([A-Z_]+)\}\}/g,(_,key)=>{if(vars[key]===undefined)throw new Error('Falta el campo '+key);return escapeXML(vars[key]);});
-    if(name==='word/document.xml'){
+    if(!unknown&&name==='word/document.xml'){
       filled=reemplazarCodigoCivilContrato(filled,vars.ESTADO_OFICINA);
       filled=ajustarMaquetacionContratoWord(filled);
     }
-    if(/^word\/header\d+\.xml$/.test(name)&&vars.EMPRESA_DOMICILIO){
+    if(!unknown&&/^word\/header\d+\.xml$/.test(name)&&vars.EMPRESA_DOMICILIO){
       const logo=filled.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/)?.[0];
       if(logo&&logo.includes('<w:drawing>')){
         const table='<w:tbl><w:tblPr><w:tblW w:w="9360" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2600"/><w:gridCol w:w="6760"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="2600" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>'+logo+'</w:tc><w:tc><w:tcPr><w:tcW w:w="6760" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="0"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>'+escapeXML(vars.EMPRESA_DOMICILIO)+'</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:pPr><w:spacing w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>';
         filled=filled.replace(/(<w:hdr\b[^>]*>)[\s\S]*<\/w:hdr>/,'$1'+table+'</w:hdr>');
       }
     }
-    if(/^word\/footer\d+\.xml$/.test(name))filled=filled.replace(/(<w:ftr\b[^>]*>)[\s\S]*<\/w:ftr>/,'$1<w:p/></w:ftr>');
+    if(!unknown&&/^word\/footer\d+\.xml$/.test(name))filled=filled.replace(/(<w:ftr\b[^>]*>)[\s\S]*<\/w:ftr>/,'$1<w:p/></w:ftr>');
     zip.file(name,filled);
   }
   return zip.generateAsync({type:'uint8array',compression:'DEFLATE'});
@@ -431,7 +458,7 @@ generarContrato=async function(){
   fields.forEach(({el})=>el.disabled=true);
   try{
     const vars=datosContratoWord();const bytes=await crearDocxContrato(vars);
-    wordContractCurrent={id:crypto.randomUUID(),clienteId,vars,bytes,saved:false,templateVersion:CONTRACT_TEMPLATE_VERSION};
+    wordContractCurrent={id:crypto.randomUUID(),clienteId,vars,bytes,saved:false,templateVersion:vars.FORMA_COBRO==='Sin cantidad definida'?CONTRACT_UNKNOWN_TEMPLATE_VERSION:CONTRACT_TEMPLATE_VERSION};
     try{await renderWordBytes(bytes,document.getElementById('ct-visor'));}catch(previewError){document.getElementById('ct-visor').textContent='Vista previa no disponible. Puedes descargar el Word. '+previewError.message;}
     document.getElementById('ct-visor-title').textContent='Contrato y pagaré · Word';
     for(const id of ['ct-acciones-bar','btn-imprimir','btn-word'])document.getElementById(id).style.display='';

@@ -4,7 +4,7 @@ const html=fs.readFileSync('app/index.html','utf8').replace(/<script\b[^>]*>[\s\
 const dom=new JSDOM(html,{url:'https://crm.example.invalid/',runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc});const w=dom.window,d=w.document;const run=s=>vm.runInContext(s,dom.getInternalVMContext());
 w.matchMedia=()=>({matches:false,addEventListener(){},addListener(){}});w.HTMLElement.prototype.scrollIntoView=function(){};w.HTMLElement.prototype.scrollTo=function(){};w.scrollTo=()=>{};w.Chart=function(){this.destroy=()=>{}};w.Uint8Array=Uint8Array;w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;
 for(const f of ['app-core-01.js','app-core-02a.js','app-core-02b.js','app-core-03.js','app-core-04.js','app-core-05.js','app-core-06.js','app-core-07.js'])run(fs.readFileSync(f,'utf8').replace('\ninitResponsiveShell();','\n'));
-run(fs.readFileSync('tests/fixtures.js','utf8').replace('__ROLE__','admin').replace("actualizarSidebarSesion();updateRolUI();navigate('clientes');",''));
+run(fs.readFileSync('tests/fixtures.js','utf8').replace("const CA_ORG_ID='test-org'","let CA_ORG_ID='test-org'").replace('__ROLE__','admin').replace("actualizarSidebarSesion();updateRolUI();navigate('clientes');",''));
 w.JSZip=require('jszip');
 for(const f of ['vendor/docx-preview-0.3.6.min.js','app-workflow.js','app-prospect-workflow.js','app-contract-word.js','app-operations.js'])run(fs.readFileSync(f,'utf8'));
 w.console=console;run("showToast=(...args)=>console.log('TOAST',...args)");w.JSZip=require('jszip');
@@ -150,5 +150,43 @@ run("store.clientes[0].historialContratos.push({id:'legacy-html',htmlSnapshot:'<
 await run('verVersionContrato("test-client","legacy-html")');
 assert.match(d.querySelector('#visor-contrato-body').textContent,/Instantánea previa/);
 assert.equal(d.querySelector('#cya-history-pdf-download'),null,'Do not recreate legacy HTML with the new template');
+// Variable-amount issue must use a separate private template and leave finances intact.
+const unknownFixture=process.env.QA_UNKNOWN_DOCX
+  ? fs.readFileSync(process.env.QA_UNKNOWN_DOCX)
+  : await (async()=>{
+      const z=await w.JSZip.loadAsync(Buffer.from(fixtureBase64,'base64'));
+      z.file('word/document.xml',`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>{{CLIENTE_NOMBRE}} · {{CLIENTE_DOMICILIO}} · {{FECHA_CONTRATO}}</w:t></w:r></w:p><w:p><w:r><w:t>30% · POR DEFINIR · {{PAGARE_VENCIMIENTO}} · $5,000.00 · $4,000.00</w:t></w:r></w:p></w:body></w:document>`);
+      return z.generateAsync({type:'nodebuffer'});
+    })();
+w.unknownFixture=unknownFixture.toString('base64');
+run(`privateContractUnknownTemplate={organization_id:CONTRACT_CYA_ORG,version:CONTRACT_UNKNOWN_TEMPLATE_VERSION,active:true,content_base64:window.unknownFixture}`);
+assert.equal(run('cyaContractUnknownAvailable()'),false,'Other organizations cannot use this template');
+run(`CA_ORG_ID=CONTRACT_CYA_ORG; store.clientes.push({id:'synthetic-unknown',nombre:'CARLA PRUEBA & ASOCIADOS',domicilio:'CALLE FICTICIA 10',servicio:'retiro_desempleo'});navigate('contratos');preseleccionarCliente('synthetic-unknown')`);
+d.getElementById('ct-honorarios-modo').value='pendiente';
+run(`cyaContractSync('modo')`);
+assert.equal(d.getElementById('ct-generate').disabled,false);
+assert.equal(d.querySelector('[data-contract-amount]').hidden,true);
+assert.equal(d.getElementById('ct-contract-rate').hidden,true);
+assert.equal(d.getElementById('ct-pagare-monto').value,'');
+const financeBefore=run(`JSON.stringify(store.clientes.at(-1),['honorarios','montoRetiro','montoAfore','comision'])`);
+let financeOpenCalls=0;
+w.CyaClientFinancialRecord={enabled:()=>true,allowed:()=>true,blocked:()=>false,read:()=>{throw Error('Must not load financial amounts for unknown issue');},open:()=>{financeOpenCalls++;}};
+await run('generarContrato()');
+delete w.CyaClientFinancialRecord;
+assert.equal(financeOpenCalls,0);
+assert.equal(run(`JSON.stringify(store.clientes.at(-1),['honorarios','montoRetiro','montoAfore','comision'])`),financeBefore);
+const unknownEntry=run('store.clientes.at(-1).historialContratos[0]');
+assert.equal(unknownEntry.templateVersion,'retiro-contrato-pagare-sin-importe-v1');
+assert.equal(unknownEntry.campos.PORCENTAJE_HONORARIOS,'30%');
+for(const k of ['MONTO_RETIRO','HONORARIOS','PAGARE_MONTO']) assert.equal(unknownEntry.campos[k],undefined);
+const unknownBytes=Buffer.from(run('wordContractCurrent.bytes'));
+if(process.env.QA_UNKNOWN_OUTPUT)fs.writeFileSync(process.env.QA_UNKNOWN_OUTPUT,unknownBytes);
+const unknownOut=await w.JSZip.loadAsync(unknownBytes);
+const unknownText=d.getElementById('ct-visor').textContent;
+for(const value of ['CARLA PRUEBA & ASOCIADOS','CALLE FICTICIA 10','30%','POR DEFINIR','$5,000.00','$4,000.00'])assert(unknownText.includes(value),value);
+for(const n of Object.keys(unknownOut.files).filter(n=>/^word\/(document|header\d+|footer\d+)\.xml$/.test(n)))assert.doesNotMatch(await unknownOut.file(n).async('string'),/\{\{[A-Z_]+\}\}/);
+const savedUnknown=await run(`new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsArrayBuffer(cloudFiles.get(store.clientes.at(-1).historialContratos[0].docxPath));})`);
+assert.deepEqual(Buffer.from(savedUnknown),unknownBytes);
+assert.deepEqual(Buffer.from(w.storedHistoryBytes),firstBytes);
 assert.deepEqual(errors,[]);console.log('PASS: Standard fallback without private DOCX, Word v3 rendering with private template, header/footer, immutable history and invalidation after editing.');clearTimeout(deadline);dom.window.close();
 })().catch(e=>{clearTimeout(deadline);console.error(e);console.log(d.querySelector('#toast')?.textContent);dom.window.close();process.exitCode=1;});
