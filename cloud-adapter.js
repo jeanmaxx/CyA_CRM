@@ -196,6 +196,8 @@ async function cloudLoadStore(){
   ]);
 
   privateContractTemplate=contractTemplates.find(t=>t.version===CONTRACT_TEMPLATE_VERSION&&t.active)||null;
+  privateContractUnknownTemplate=CA_ORG_ID===CONTRACT_CYA_ORG?contractTemplates.find(t=>
+    t.organization_id===CA_ORG_ID&&t.version===CONTRACT_UNKNOWN_TEMPLATE_VERSION&&t.active)||null:null;
   const settingsPayload=cloudCleanObject(settings[0]?.payload || {});
   cloudLegacyAdvisors=(settingsPayload.__legacyAdvisors || []).map(a=>({...a,pin:''}));
   delete settingsPayload.__legacyAdvisors;
@@ -583,7 +585,7 @@ cerrarSesion=async function(){
   CA_ORG_ID=window.CA_CLOUD_CONFIG.organizationId;
   cloudEntitlements={plan_id:null,plan_name:'',seat_limit:null,modules:null,status:null};
   window.CA_TENANT_ENTITLEMENTS=cloudEntitlements;
-  sesionActiva=null;privateContractTemplate=null;wordContractCurrent=null;
+  sesionActiva=null;privateContractTemplate=null;privateContractUnknownTemplate=null;wordContractCurrent=null;
   store={clientes:[],servicios:[],agenda:[],asesores:[],colaboradores:[],leads:[],configuracion:{...cloudDefaults.configuracion}};
   cloudPrepareLogin();
 };

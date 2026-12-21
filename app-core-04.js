@@ -248,6 +248,9 @@ function generarContrato(){
   };
 
   let texto=s.plantilla||'Sin plantilla definida';
+  if(typeof CA_ORG_ID!=='undefined'&&CA_ORG_ID==='ca000000-0000-4000-8000-000000000001'&&svcId==='retiro_desempleo'){
+    texto=texto.replace(/(\[NEGRITA\]SEXTA\.-\[\/NEGRITA\][^\n]*?penalizacion de )\$3,500\.00/i,(_,clause)=>clause+'$4,000.00');
+  }
   Object.entries(vars).forEach(([k,v])=>{ texto=texto.split(k).join(v); });
   const htmlContrato=renderMarcadores(texto,false);
 
