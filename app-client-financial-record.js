@@ -144,7 +144,9 @@
    if(dirty()){showToast('Guarda tus otros cambios antes de actualizar importes.','warn');return;}
    const expected=syncVersions.clients?.[id],who=scope();
    if(!expected){showToast('Recarga el expediente antes de editar sus importes.','warn');return;}
-   const f=read(c),keys=contract?['montoRetiro','honorarios']:Object.keys(fields).filter(k=>k!=='colPct'||c.colaboradorId);
+   const f=read(c),keys=contract?(contract.includeSplit
+     ?['montoRetiro','honorarios','comision',...(c.colaboradorId?['colPct']:[])]
+     :['montoRetiro','honorarios']):Object.keys(fields).filter(k=>k!=='colPct'||c.colaboradorId);
    const dlg=w.document.createElement('dialog');if(typeof dlg.showModal!=='function')return;
    modal=dlg;dlg.className='card';
    dlg.style.cssText='width:min(690px,calc(100% - 24px));padding:18px;max-height:90vh;overflow:auto;background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border)';
@@ -170,6 +172,9 @@
          if(input.value===String(f[k]??''))continue;
          changes[k]=parseChange(k,input.value);
        }
+       if(contract?.includeSplit&&Object.hasOwn(changes,'comision')&&
+          changes.comision>(changes.honorarios??f.honorarios??0))
+         throw new Error('La comisión total no puede superar los honorarios del contrato.');
      }catch(err){status.textContent=err.message;return;}
      const edits=Object.entries(changes);if(!edits.length){status.textContent='No hay importes modificados.';return;}
      if(reason.length<5||reason.length>300){status.textContent='Indica un motivo de 5 a 300 caracteres.';return;}

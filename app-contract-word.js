@@ -15,6 +15,17 @@ const onContratoServicioAnterior=onContratoServicioChange;
 const actualizarFechaPagareAnterior=actualizarFechaPagare;
 
 const CYA_CONTRACT_STANDARD=Object.freeze({withdrawal:35193,fee:10000,external:5000,noteMax:15000,pct:30});
+// This is a contract-creation default, not the eligibility reference or the editable signing date.
+const CYA_CONTRACT_DECEMBER=Object.freeze({since:'2026-12-18',withdrawal:37200,fee:10000,commission:4000,collaboratorPct:50});
+function cyaContractDecemberRate(c,createdAt=new Date()){
+  if(typeof CA_ORG_ID==='undefined'||CA_ORG_ID!=='ca000000-0000-4000-8000-000000000001'||
+     c?.servicio!=='retiro_desempleo'||c.archivado||c.descartado||c.devueltoAProspectos)return null;
+  // Do not seed figures on a previously issued or signed contract when reopened.
+  if(c.contratoFirmado===true||c.fechaFirmaContrato||c.contratoGenerado||
+     (Array.isArray(c.historialContratos)&&c.historialContratos.length))return null;
+  const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Mexico_City'}).format(createdAt);
+  return date>=CYA_CONTRACT_DECEMBER.since?CYA_CONTRACT_DECEMBER:null;
+}
 let cyaContractSyncBusy=false;
 function cyaContractAmountNumber(id){const value=document.getElementById(id)?.value;return value===''||value==null?NaN:Number(value);}
 function cyaContractMode(){return getVal('ct-honorarios-modo')||'fijo';}
@@ -65,9 +76,10 @@ function cyaContractInitAmounts(c){
   if(c.servicio==='retiro_desempleo'){
     const shared=window.CyaClientFinancialRecord;
     const standard=shared?.enabled()?shared.read(c):null;
+    const defaults=cyaContractDecemberRate(c)||CYA_CONTRACT_STANDARD;
     if(!shared?.enabled()||shared.allowed(c)&&!shared.blocked(c)){
-      if(!Number.isFinite(cyaContractAmountNumber('ct-monto')))setVal('ct-monto',standard?.montoRetiro??CYA_CONTRACT_STANDARD.withdrawal);
-      if(!Number.isFinite(cyaContractAmountNumber('ct-honorarios')))setVal('ct-honorarios',standard?.honorarios??CYA_CONTRACT_STANDARD.fee);
+      if(!Number.isFinite(cyaContractAmountNumber('ct-monto')))setVal('ct-monto',standard?.montoRetiro??defaults.withdrawal);
+      if(!Number.isFinite(cyaContractAmountNumber('ct-honorarios')))setVal('ct-honorarios',standard?.honorarios??defaults.fee);
     }
   }
   if(honor)honor.dataset.fixedFee=honor.value;
@@ -81,7 +93,7 @@ function cyaContractValidateMode(){
 }
 function cyaContractFinancialDraft(){
   const shared=window.CyaClientFinancialRecord,c=store.clientes.find(item=>item.id===selectedClienteId);
-  if(!c||!shared?.enabled())return null;
+  if(!c||!shared?.enabled()||!shared.allowed(c)||shared.blocked(c))return null;
   const f=shared.read(c),draft={};
   for(const [key,id] of [['montoRetiro','ct-monto'],['honorarios','ct-honorarios']]){
     const field=document.getElementById(id);
@@ -91,15 +103,24 @@ function cyaContractFinancialDraft(){
     const value=shared.parseChange(key,raw);
     if(value!==f[key])draft[key]=value;
   }
-  return {c,draft};
+  const rule=cyaContractMode()==='fijo'&&getVal('ct-servicio')==='retiro_desempleo'?cyaContractDecemberRate(c):null;
+  // A flat collaborator amount from the old workflow is a saved override, too.
+  const flatSaved=tieneMontoFinanciero(c.colComision);
+  const includeSplit=Boolean(rule&&!flatSaved);
+  const fee=draft.honorarios??f.honorarios;
+  if(includeSplit&&f.comision===null&&fee!==null&&fee>=rule.commission){
+    draft.comision=rule.commission;
+    if(c.colaboradorId&&!tieneMontoFinanciero(c.colPct))draft.colPct=rule.collaboratorPct;
+  }
+  return {c,draft,includeSplit};
 }
 function cyaContractSaveAmounts(){
   try{
     cyaContractValidateMode();
     const pending=cyaContractFinancialDraft();
-    if(!pending||!Object.keys(pending.draft).length){showToast('No hay cambios de importe que guardar','info');return;}
-    const {c,draft}=pending, target=document.getElementById('ct-monto');
-    window.CyaClientFinancialRecord.open(c.id,{draft,confirmOnly:cyaContractMode()==='porcentaje',onApplied:(next)=>{
+    if(!pending||(!Object.keys(pending.draft).length&&!pending.includeSplit)){showToast('No hay cambios de importe que guardar','info');return;}
+    const {c,draft,includeSplit}=pending, target=document.getElementById('ct-monto');
+    window.CyaClientFinancialRecord.open(c.id,{draft,includeSplit,confirmOnly:cyaContractMode()==='porcentaje',onApplied:(next)=>{
       if(selectedClienteId!==next.id||!target?.isConnected)return;
       const f=window.CyaClientFinancialRecord.read(next);
       setVal('ct-monto',f.montoRetiro??'');setVal('ct-honorarios',f.honorarios??'');
