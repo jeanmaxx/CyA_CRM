@@ -12,7 +12,15 @@
 
   const LEGACY_WITHDRAWAL_QUESTIONNAIRE_TEXT="¡Hola, {{NOMBRE}}!\n\nAl revisar las respuestas que nos compartiste en el cuestionario, observamos que anteriormente realizaste un retiro por desempleo de tu AFORE.\n\nDe acuerdo con la información que nos proporcionaste, *tu último retiro fue hace menos de 5 años*.\n\nPor el momento no es posible continuar con el trámite, ya que es necesario que hayan transcurrido al menos 5 años desde el retiro anterior.\n\n*¿No recuerdas con exactitud cuándo realizaste ese retiro?* Házmelo saber y con gusto podemos realizar una revisión más detallada para confirmar la fecha y determinar si ya puedes iniciar nuevamente el trámite.\n\nAgradecemos tu confianza y quedamos a tus órdenes.\n\n¡Saludos!";
 
+  const CYA_ORGANIZATION='ca000000-0000-4000-8000-000000000001';
+  const APPROVED_NO_CLOSE_ID='pl_wa_aprobados_sin_cierre_1';
+  const isCasillas=()=>typeof CA_ORG_ID!=='undefined'&&CA_ORG_ID===CYA_ORGANIZATION;
+
   const TEMPLATE_DEFAULTS=[
+    {
+      id:APPROVED_NO_CLOSE_ID,nombre:'Aprobados sin cierre',etapa:'aprobado',tipo:'whatsapp',icono:'',cyaGrupo:'aprobados_sin_cierre',cyaOrden:1,
+      texto:'Hola, {{NOMBRE}}. {{SALUDO}}.\n\nEn la revisión de su caso vimos que sí es elegible para el retiro por desempleo. *¿Le interesa continuar con nosotros?*\n\nSi desea seguir, dígame qué día y a qué hora le queda bien una llamada breve para explicarle el siguiente paso. Si ya inició el trámite con alguien más o prefiere no continuar por ahora, basta con que me lo confirme para cerrar el seguimiento.\n\nSi no recibo respuesta, cerraré el seguimiento por ahora. Si más adelante desea retomarlo, con gusto le atiendo.\n\nSaludos,\n{{ASESOR}} | Casillas & Asociados'
+    },
     {
       id:'pl_wa_bienvenida_1',nombre:'WhatsApp · Bienvenida / requisitos (1/2)',etapa:'perfilamiento',tipo:'whatsapp',icono:'',cyaGrupo:'bienvenida',cyaOrden:1,
       texto:'¡Hola, {{NOMBRE}}! {{SALUDO}}.\n\nTe saluda *{{ASESOR}}*, _Consultor Previsional_ de *Casillas & Asociados*.\n\nComo viste en nuestra publicidad, para tramitar tu *Retiro por Desempleo de AFORE* es necesario cumplir con 3 puntos clave:\n\n*1. Contar con al menos 1 semana sin cotizar ante el IMSS* (baja laboral).\n*2. Haber cotizado aproximadamente 2 años o más ante el IMSS* a lo largo de tu vida laboral.\n*3. No haber tramitado retiro por desempleo en los últimos 5 años.*'
@@ -106,6 +114,17 @@
     {key:'sin_semanas',label:'Sin semanas suficientes',kind:'reject',ids:['pl_wa_sin_semanas_1']},
     {key:'alta_15',label:'Seguimiento alta',kind:'reject',ids:['pl_wa_alta_15_1']}
   ];
+
+  function availableGroups(){
+    if(!isCasillas())return GROUPS;
+    return GROUPS.map(group=>{
+      if(group.key==='aprobado')return {...group,
+        ids:['pl_wa_aprobado_corto_1',...group.ids],
+        tabs:['Aprobado corto','Aprobado largo 1','Aprobado largo 2']};
+      if(group.key==='aprobado_corto')return {...group,key:'aprobados_sin_cierre',label:'Aprobados sin cierre',ids:[APPROVED_NO_CLOSE_ID],tabs:['Aprobados sin cierre']};
+      return group;
+    });
+  }
 
   let currentGroupKey='';
   let currentMessageIndex=0;
@@ -212,6 +231,7 @@
       const obsolete=arr.findIndex(p=>p?.id==='pl_meta_revision_en_proceso');
       if(obsolete>=0){arr.splice(obsolete,1);changed=true;}
       for(const tpl of TEMPLATE_DEFAULTS){
+        if(tpl.id===APPROVED_NO_CLOSE_ID&&!isCasillas())continue;
         if(!arr.some(p=>p.id===tpl.id)){arr.push({...tpl});changed=true;}
       }
       const questionnaire=TEMPLATE_DEFAULTS.find(tpl=>tpl.id==='pl_wa_retiro_5_cuestionario');
@@ -389,16 +409,16 @@
     const reject=document.getElementById('cya-wa-reject-buttons');
     if(!main||!reject)return;
     const button=g=>'<button class="btn'+(g.key===currentGroupKey?' active':'')+'" type="button" aria-pressed="'+(g.key===currentGroupKey?'true':'false')+'" data-cya-wa-group="'+safe(g.key)+'">'+safe(g.label)+'</button>';
-    main.innerHTML=GROUPS.filter(g=>g.kind==='main').map(button).join('');
-    reject.innerHTML=GROUPS.filter(g=>g.kind==='reject').map(button).join('');
+    main.innerHTML=availableGroups().filter(g=>g.kind==='main').map(button).join('');
+    reject.innerHTML=availableGroups().filter(g=>g.kind==='reject').map(button).join('');
     const notice=document.getElementById('cya-wa-selected-note');
-    const group=GROUPS.find(g=>g.key===currentGroupKey);
+    const group=availableGroups().find(g=>g.key===currentGroupKey);
     if(notice)notice.innerHTML='<span aria-hidden="true">✧</span> '+(selectionSuggested?'Selección sugerida según etapa actual: ':'Categoría seleccionada: ')+'<strong>'+safe(group?.label||'')+'</strong>';
     document.querySelectorAll('#cya-wa-message-center [data-cya-wa-group]').forEach(el=>el.onclick=()=>selectGroup(el.dataset.cyaWaGroup));
   }
 
   function currentTemplates(){
-    const group=GROUPS.find(g=>g.key===currentGroupKey)||GROUPS[0];
+    const group=availableGroups().find(g=>g.key===currentGroupKey)||GROUPS[0];
     return group.ids.map(templateById).filter(Boolean);
   }
 
@@ -409,7 +429,7 @@
   }
 
   function renderSelectedGroup(){
-    const group=GROUPS.find(g=>g.key===currentGroupKey)||GROUPS[0];
+    const group=availableGroups().find(g=>g.key===currentGroupKey)||GROUPS[0];
     const contact=activeContact();
     const list=document.getElementById('cya-wa-block-list');if(!list||!contact)return;
     const templates=currentTemplates();
@@ -423,7 +443,7 @@
       :group.key==='alta_15'?'Esta plantilla es para seguimiento posterior al alta de clientes. Confirma la etapa antes de utilizarla.':'';
     const tabs=templates.map((item,index)=>
       '<button class="cya-wa-part'+(index===currentMessageIndex?' active':'')+'" type="button" data-cya-wa-part="'+index+'" aria-pressed="'+(index===currentMessageIndex?'true':'false')+'">'+
-      safe((group.key==='retiro_5'||group.key==='imss_activo')?(index===0?'Mensaje actual':'De cuestionario'):(index+1)+' / '+templates.length+' · '+item.nombre)+'</button>'
+      safe(group.tabs?.[index]??((group.key==='retiro_5'||group.key==='imss_activo')?(index===0?'Mensaje actual':'De cuestionario'):(index+1)+' / '+templates.length+' · '+item.nombre))+'</button>'
     ).join('');
     const text=tpl?(Object.prototype.hasOwnProperty.call(currentDrafts,tpl.id)?currentDrafts[tpl.id]:renderText(tpl,contact)):'';
     list.innerHTML=(altaNote?'<div class="cya-wa-alta-status" role="status">'+safe(altaNote)+'</div>':'')+
@@ -447,7 +467,7 @@
   };
 
   function selectGroup(key){
-    if(!GROUPS.some(g=>g.key===key))return;
+    if(!availableGroups().some(g=>g.key===key))return;
     saveMessageDraft();
     currentGroupKey=key;
     currentMessageIndex=0;
@@ -460,7 +480,8 @@
     ensureTemplates();ensureStyles();ensureCenterModal();
     messageContactType=type;
     messageContactId=contact.id;
-    const validGroup=GROUPS.some(g=>g.key===groupKey);
+    if(isCasillas()&&groupKey==='aprobado_corto')groupKey='aprobado';
+    const validGroup=availableGroups().some(g=>g.key===groupKey);
     selectionSuggested=!validGroup;
     currentGroupKey=validGroup?groupKey:(type==='client'?recommendedClientGroup(contact):recommendedGroup(contact));
     currentMessageIndex=0;
@@ -589,6 +610,15 @@
       const wrapped=function(){const area=document.getElementById(id);if(area)area.value=sanitizeWhatsAppText(area.value);return base.apply(this,arguments);};
       wrapped.__cyaEmojiSanitized=true;window[name]=wrapped;
     }
+  }
+
+  // Opening Plantillas directly after cloud data has loaded also exposes the new default.
+  if(typeof renderPlantillas==='function'){
+    const renderTemplates=renderPlantillas;
+    renderPlantillas=function(){
+      if(isCasillas())ensureTemplates();
+      return renderTemplates.apply(this,arguments);
+    };
   }
 
   ensureStyles();ensureTemplates();ensureProspectButton();
