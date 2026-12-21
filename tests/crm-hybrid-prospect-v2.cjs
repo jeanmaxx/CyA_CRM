@@ -51,6 +51,10 @@ w.guardarLead=async()=>{
 w.cyaAbrirCentroMensajesWhatsApp=()=>{wa++};
 w.confirm=()=>confirmNext;
 d.getElementById('guardar-prospecto').onclick=()=>w.guardarLead();
+// Deterministic cutoff; old registration does not determine a new quote.
+const RealDate=w.Date;
+w.Date=class extends RealDate{constructor(...args){super(...(args.length?args:['2026-12-21T23:00:00Z']));}};
+w.CA_ORG_ID='ca000000-0000-4000-8000-000000000001';
 w.eval(fs.readFileSync('app-contract-stage6.js','utf8'));
 w.eval(fs.readFileSync('app-eligibility-reference.js','utf8'));
 w.eval(code);
@@ -90,7 +94,19 @@ w.eval(code);
  sbc.value='200';sbc.dispatchEvent(new w.Event('input',{bubbles:true}));
  assert.match(d.getElementById('lead-com-referencia').value,/6,000/,'SBC times thirty');
  assert.equal(fee.value,'10000');
- assert.match(d.getElementById('lead-com-neto').value,/25,193/);
+ assert.equal(ret.value,'37200');
+ assert.match(d.getElementById('lead-com-neto').value,/27,200/);
+ assert.match(d.getElementById('lead-fecha-registro').value,/12\/11\/2026/);
+ const originalLead=w.store.leads[0];
+ assert.equal(originalLead.simulacionComercial,undefined,'Opening an old prospect never writes financial data');
+ ret.value='35193'; // A stale form value must not reach the card if it is still in reference mode.
+ assert.equal(w.CyaEligibilityReference.read(d,originalLead).calc.net,27200);
+ ret.dispatchEvent(new w.Event('input',{bubbles:true}));
+ assert.equal(w.CyaEligibilityReference.read(d,originalLead).calc.net,25193,'An explicitly consulted amount is preserved');
+ // Return to reference before testing the yellow transition.
+ d.getElementById('lead-com-source').value='reference';
+ delete d.getElementById('lead-com-source').dataset.chosen;
+ sbc.dispatchEvent(new w.Event('input',{bubbles:true}));
  assert.equal(ret.disabled,false,'Automatic green reference can be replaced by a manually consulted amount');
  assert.equal(d.getElementById('lead-com-verificado').checked,false,'Reference is never treated as verified');
  const weeks=d.getElementById('lead-el-semanas');weeks.value='54';weeks.dispatchEvent(new w.Event('input',{bubbles:true}));
@@ -100,6 +116,12 @@ w.eval(code);
  for(const id of ['lead-com-verificado','lead-com-retiro','lead-com-honorarios','lead-com-neto','lead-com-comparacion'])assert.equal(d.getElementById(id).disabled,true,id+' blocked');
  pending.click();assert.equal(ret.disabled,false);
  assert.equal(d.getElementById('lead-com-neto').value,'');assert.equal(d.getElementById('lead-com-comparacion').value,'');
+ const reference=w.CyaEligibilityReference.reference;
+ assert.equal(reference(undefined,'2026-12-17').amount,35193);
+ assert.equal(reference(undefined,'2026-12-18').amount,37200);
+ const org=w.CA_ORG_ID;w.CA_ORG_ID='otro-inquilino';
+ assert.equal(reference(undefined,'2026-12-18').amount,37193);
+ w.CA_ORG_ID=org;
  assert.equal(w.CyaEligibilityReference.reference('2026-12-17').amount,35193);
  assert.equal(w.CyaEligibilityReference.reference('2026-12-18').amount,37193);
  assert.equal(w.CyaEligibilityReference.reference('2027-01-31').provisional,true);
