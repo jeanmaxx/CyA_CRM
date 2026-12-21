@@ -308,7 +308,7 @@ window.CA_TENANT_PUBLIC_BRAND=null;
 (function loadProfileVisualPolish(){
   if(document.querySelector('script[data-cya-profile-polish]'))return;
   const script=document.createElement('script');
-  script.src='/app-ui-profile-polish.js?v=20261219-renapo-mobile';
+  script.src='/app-ui-profile-polish.js?v=20261221-wa-aprobados';
   script.async=false;
   script.dataset.cyaProfilePolish='1';
   document.head.appendChild(script);

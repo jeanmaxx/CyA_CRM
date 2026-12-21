@@ -4,7 +4,7 @@ const mainJs=fs.readFileSync('app-whatsapp-message-center.js','utf8');
 const legacySindos=fs.readFileSync('app-wa-sindos-template.js','utf8');
 const css=fs.readFileSync('styles.css','utf8');
 (async()=>{
- const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CYA_CHROMIUM||undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   for(const sc of [
     {name:'desktop oscuro',w:1440,h:900,theme:'dark'},
@@ -23,6 +23,7 @@ const css=fs.readFileSync('styles.css','utf8');
    await page.evaluate(theme=>{
     document.documentElement.dataset.theme=theme;
     window.perfilClienteActivo='client1';
+    window.CA_ORG_ID='ca000000-0000-4000-8000-000000000001';
     window.store={
       leads:[{id:'lead1',nombre:'PROSPECTO DEMO',telefono:'4421234567',estado:'semanas'},
              {id:'lead2',nombre:'SINDOS DEMO',telefono:'4421234567',estado:'sindos'}],
@@ -79,6 +80,15 @@ const css=fs.readFileSync('styles.css','utf8');
    assert.equal(await page.locator('#cya-wa-message-center textarea').count(),1,sc.name+' only one editable textarea');
    assert.equal(await page.locator('#cya-wa-message-center .modal-footer button').count(),3,sc.name+' exactly three footer actions');
    assert.equal(await page.locator('#cya-wa-message-center .cya-wa-footer-copy').getAttribute('aria-label'),'Copiar mensaje');
+   await page.locator('[data-cya-wa-group="aprobado"]').click();
+   const approvalTabs=page.locator('#cya-wa-message-center .cya-wa-part');
+   assert.deepEqual(await approvalTabs.allTextContents(),['Aprobado corto','Aprobado largo 1','Aprobado largo 2']);
+   assert.equal(await approvalTabs.first().getAttribute('aria-pressed'),'true');
+   await approvalTabs.nth(2).click();
+   assert.match(await page.locator('#cya-wa-text-0').inputValue(),/Respaldo legal/);
+   await page.locator('[data-cya-wa-group="aprobados_sin_cierre"]').click();
+   assert.match(await page.locator('#cya-wa-text-0').inputValue(),/¿Le interesa continuar con nosotros\?/);
+   assert.equal(await page.evaluate(()=>window.__openedUrls.length),0);
    await page.locator('[data-cya-wa-group="bienvenida"]').click();
    assert.equal(await page.locator('#cya-wa-message-center .cya-wa-part').count(),2,sc.name+' one tab per welcome template');
    const area=page.locator('#cya-wa-text-0');
