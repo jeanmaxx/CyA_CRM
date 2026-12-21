@@ -12,7 +12,7 @@ async function test(){
  w.__cyaRecoveredCRMRefinementsInstalled=true;
  try{
   for(const f of ['01','02a','02b','03','04','05','06','07'])run(code('app-core-'+f+'.js').replace('\ninitResponsiveShell();','\n'));
-  run(code('tests/fixtures.js').replace('__ROLE__','admin').replace("actualizarSidebarSesion();updateRolUI();navigate('clientes');",''));
+  run(code('tests/fixtures.js').replace("const CA_ORG_ID='test-org'","let CA_ORG_ID='test-org'").replace('__ROLE__','admin').replace("actualizarSidebarSesion();updateRolUI();navigate('clientes');",''));
   for(const f of ['app-workflow.js','app-prospect-workflow.js','app-contract-word.js','app-operations.js','app-client-financial-record.js'])run(code(f));
   run(`
    supabaseClient.rpc=async()=>({data:true});
@@ -113,6 +113,61 @@ async function test(){
   run("store.clientes[0].asesorId=sesionActiva.id; store.clientes[0].estadoPago='Cobrado';openPerfil('stage5')");
   assert.equal(d.querySelector('#pd-finanzas [data-cya-financial-record]'),null);
   assert.equal(d.querySelector('#fin-estado-stage5').disabled,true);
+  // The rollout belongs only to CyA and uses creation time in Querétaro, not the document date.
+  run(`
+    CA_ORG_ID='ca000000-0000-4000-8000-000000000001';
+    const baseRateFixture={servicio:'retiro_desempleo'};
+  `);
+  assert.equal(run("cyaContractDecemberRate(baseRateFixture,new Date('2026-12-18T05:59:59Z'))"),null);
+  assert.equal(run("cyaContractDecemberRate(baseRateFixture,new Date('2026-12-18T06:00:00Z')).withdrawal"),37200);
+  assert.equal(run("cyaContractDecemberRate({...baseRateFixture,fechaFirmaContrato:'2026-12-17'},new Date('2026-12-22'))"),null);
+  assert.equal(run("cyaContractDecemberRate({...baseRateFixture,historialContratos:[{id:'issued'}]},new Date('2026-12-22'))"),null);
+  assert.equal(run("cyaContractDecemberRate({servicio:'pension_imss'},new Date('2026-12-22'))"),null);
+  run("CA_ORG_ID='test-org'");
+  assert.equal(run("cyaContractDecemberRate(baseRateFixture,new Date('2026-12-22'))"),null);
+  run(`
+    CA_ORG_ID='ca000000-0000-4000-8000-000000000001';
+    const NativeTestDate=Date;
+    Date=class extends NativeTestDate {
+       constructor(...args){super(...(args.length?args:['2026-12-18T06:00:00Z']));}
+    };
+    const decemberClient={...baseRateFixture,id:'december',nombre:'Persona ficticia nueva',
+      asesorId:'otro-asesor',colaboradorId:'collaborator',etapa:'contrato'};
+    store.clientes.push(decemberClient);
+    syncVersions.clients.december='vDec';syncBaseline.clients.december={id:'december'};
+    sesionActiva.rol='admin';
+  `);
+  await run("window.CyaClientFinancialRecord.load()");
+  run("navigate('contratos'); seleccionarClienteAuto('december','Persona ficticia nueva'); setVal('ct-fecha','17/12/2026')");
+  assert.equal(d.querySelector('#ct-monto').value,'37200');
+  assert.equal(d.querySelector('#ct-honorarios').value,'10000');
+  assert.equal(d.querySelector('#ct-pagare-monto').value,'15000.00');
+  assert.equal(run("JSON.stringify(cyaContractFinancialDraft().draft)"),
+    '{"montoRetiro":37200,"honorarios":10000,"comision":4000,"colPct":50}');
+  assert.equal(run("rpcWrites.length"),2,'Prefill never writes to CRM');
+  run("decemberClient.colaboradorId=null");
+  assert.equal(run("JSON.stringify(cyaContractFinancialDraft().draft)"),
+    '{"montoRetiro":37200,"honorarios":10000,"comision":4000}');
+  run("decemberClient.colaboradorId='collaborator'; decemberClient.colPct=0");
+  assert.equal(run("Object.hasOwn(cyaContractFinancialDraft().draft,'colPct')"),false);
+  run("delete decemberClient.colPct; decemberClient.colComision=1200");
+  assert.equal(run("Object.hasOwn(cyaContractFinancialDraft().draft,'comision')"),false,'Old flat split is kept');
+  run("delete decemberClient.colComision; decemberClient.comision=4800");
+  assert.equal(run("Object.hasOwn(cyaContractFinancialDraft().draft,'comision')"),false,'Saved commission is kept');
+  run("delete decemberClient.comision; cyaContractSaveAmounts()");
+  const decDialog=d.querySelector('dialog');
+  assert.equal(decDialog.querySelector('[data-financial-key=comision]').value,'4000');
+  assert.equal(decDialog.querySelector('[data-financial-key=colPct]').value,'50');
+  decDialog.querySelector('[data-financial-key=comision]').value='4200';
+  decDialog.querySelector('[data-financial-key=colPct]').value='45';
+  decDialog.querySelector('[data-reason]').value='Ajuste manual aprobado para el contrato';
+  decDialog.querySelector('form').dispatchEvent(new w.Event('submit',{cancelable:true}));
+  await new Promise(r=>w.setTimeout(r,0));
+  assert.equal(d.querySelector('dialog'),null);
+  assert.equal(run("JSON.stringify(rpcWrites.at(-1).p_changes)"),
+    '{"montoRetiro":37200,"honorarios":10000,"comision":4200,"colPct":45}');
+  assert.equal(run("store.clientes.find(c=>c.id==='december').estadoPago"),undefined);
+  assert.equal(run("Object.keys(cyaContractFinancialDraft().draft).length"),0);
   console.log('PASS stage 5 native surfaces: Finance, client comparison, new contract values and immutable paid controls');
  }finally{dom.window.close();}
 }
