@@ -2,7 +2,7 @@
 (function loadCollaboratorDraftRecovery(){
   if(document.querySelector('script[data-cya-sync-recovery]'))return;
   const script=document.createElement('script');
-  script.src='/app-sync-recovery.js?v=20261221-wa-aprobados';
+  script.src='/app-sync-recovery.js?v=20261221-approved-order';
   script.async=false;
   script.dataset.cyaSyncRecovery='1';
   document.head.appendChild(script);

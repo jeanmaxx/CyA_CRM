@@ -43,10 +43,12 @@ function renderLeads(){
     <div class="leads-kanban">
       ${colsActivos.map(estado=>{
         const cfg=LEAD_ESTADOS[estado];
-        const tarjetas=ordenarProspectos(leads.filter(l=>l.estado===estado),estado);
+        const aprobadosPorEntrada=estado==='aprobado'&&window.cyaPriorizarEntradaAprobado?.()===true;
+        const enColumna=leads.filter(l=>l.estado===estado);
+        const tarjetas=aprobadosPorEntrada?enColumna.sort(cyaCompararEntradaAprobado):ordenarProspectos(enColumna,estado);
         return `<div class="lead-col ${cfg.cls}">
           <div class="lead-col-header">
-            <span>${cfg.label} <button class="lead-order" onclick="alternarOrdenProspectos('${estado}')" title="Orden por fecha de registro: ${leadOrder[estado]==='desc'?'más recientes primero':'más antiguos primero'}" aria-label="Invertir orden de ${cfg.label}">${leadOrder[estado]==='desc'?'↓':'↑'}</button></span>
+            <span>${cfg.label}${aprobadosPorEntrada?'':` <button class="lead-order" onclick="alternarOrdenProspectos('${estado}')" title="Orden por fecha de registro: ${leadOrder[estado]==='desc'?'más recientes primero':'más antiguos primero'}" aria-label="Invertir orden de ${cfg.label}">${leadOrder[estado]==='desc'?'↓':'↑'}</button>`}</span>
             <span style="background:rgba(0,0,0,.2);padding:2px 8px;border-radius:10px;font-size:11px;">${tarjetas.length}</span>
           </div>
           <div class="lead-col-body">
@@ -266,6 +268,7 @@ async function guardarLead(){
     asesorId:commercial?commercial.advisorId:(leadAnterior?.asesorId||asesorDestinoVista()),
     ...(commercial?.commercialAdvisorId?{asesorComercialId:commercial.commercialAdvisorId,...(commercial.advisorName?{asesorNombre:commercial.advisorName}:{})}:{}),
   };
+  window.cyaRegistrarEntradaAprobado?.(lead,leadAnterior?.estado);
   if(editingLeadId){
     const idx=store.leads.findIndex(l=>l.id===editingLeadId);
     if(idx>=0){

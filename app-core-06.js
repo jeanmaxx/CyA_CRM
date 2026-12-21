@@ -662,7 +662,7 @@ function renderLeads(){
           </div>
           <div class="lead-col-body">
             ${tarjetas.length===0?`<div style="font-size:11px;color:var(--text-muted);text-align:center;padding:16px 0;">Sin prospectos</div>`
-            :tarjetas.sort((a,b)=>a.fechaInicio>b.fechaInicio?1:-1).map(l=>{
+            :tarjetas.sort(estado==='aprobado'&&cyaPriorizarEntradaAprobado()?cyaCompararEntradaAprobado:(a,b)=>a.fechaInicio>b.fechaInicio?1:-1).map(l=>{
               const dias=Math.floor((hoy-new Date(l.fechaInicio))/(1000*60*60*24));
               const limite=cfg.dias;
               const urgente=limite&&dias>=limite;
@@ -793,6 +793,7 @@ function guardarLead(){
     asesorId:commercial?commercial.advisorId:(leadAnterior?.asesorId||asesorDestinoVista()),
     ...(commercial?.commercialAdvisorId?{asesorComercialId:commercial.commercialAdvisorId,...(commercial.advisorName?{asesorNombre:commercial.advisorName}:{})}:{}),
   };
+  cyaRegistrarEntradaAprobado(lead,leadAnterior?.estado);
   if(editingLeadId){
     const idx=store.leads.findIndex(l=>l.id===editingLeadId);
     if(idx>=0){
@@ -823,6 +824,23 @@ function guardarLead(){
   renderPage('leads');
 }
 
+// Approval timestamps are set only on a transition, never on edits or refresh.
+function cyaPriorizarEntradaAprobado(){
+  return typeof CA_ORG_ID!=='undefined'&&CA_ORG_ID==='ca000000-0000-4000-8000-000000000001';
+}
+function cyaRegistrarEntradaAprobado(lead,estadoAnterior){
+  if(cyaPriorizarEntradaAprobado()&&lead.estado==='aprobado'&&estadoAnterior!=='aprobado'){
+    lead.fechaEntradaAprobado=new Date().toISOString();
+  }
+}
+function cyaCompararEntradaAprobado(a,b){
+  const aprobacion=lead=>Date.parse(lead?.fechaEntradaAprobado||'')||0;
+  const registro=lead=>Date.parse(lead?.fechaCaptura||lead?.fechaInicio||lead?.fechaRegistro||'')||0;
+  // Records without a logged approval retain a stable registration-date order.
+  return aprobacion(b)-aprobacion(a)||registro(b)-registro(a)||
+    String(a?.nombre||'').localeCompare(String(b?.nombre||''),'es');
+}
+
 function archivarLead(){
   if(!editingLeadId) return;
   leadParaArchivar=editingLeadId;
@@ -831,7 +849,8 @@ function archivarLead(){
   const elegRetiro=lead?.elegibilidad?.porServicio?.retiro_desempleo||lead?.elegibilidad||{};
   const fechaRetiro=elegRetiro.fechaRetiro||'';
   const requiereRecontacto=fechaRetiro&&fechaISOLocal(new Date())<sumarMesesISO(fechaRetiro,59);
-  const causaActual=requiereRecontacto?'retiro_menos_5':causaArchivoCodigo(lead);
+  const causaActual=cyaPriorizarEntradaAprobado()&&lead?.estado==='aprobado'?'aprobado_no_contesta':
+    requiereRecontacto?'retiro_menos_5':causaArchivoCodigo(lead);
   const titulo=document.getElementById('modal-archivar-lead-title');
   if(titulo) titulo.textContent=lead?.estado==='archivado'?'Cambiar causa de archivo':'Archivar prospecto';
   const btnConfirmar=document.getElementById('lead-confirmar-archivo-btn');
