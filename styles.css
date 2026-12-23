@@ -1182,3 +1182,57 @@ select:focus{outline:none;border-color:var(--accent-blue);}
   object-fit:contain!important;
   display:block;
 }
+
+/* Light mode: readable WhatsApp center and prospect stage controls.
+   The legacy modules use dark-only color fallbacks; keep these overrides
+   scoped to the actual controls, including CSS injected after this sheet. */
+html[data-theme="light"] #cya-wa-message-center{
+ --text:var(--text-primary);
+ --text-muted:var(--text-secondary);
+}
+html[data-theme="light"] #cya-wa-message-center .cya-wa-template-row .btn,
+html[data-theme="light"] #cya-wa-message-center .cya-wa-part,
+html[data-theme="light"] #cya-wa-message-center .cya-wa-close{
+ color:var(--text-primary)!important;
+ background:var(--bg-secondary)!important;
+ border-color:var(--border-strong)!important;
+}
+html[data-theme="light"] #cya-wa-message-center .cya-wa-template-row .btn.active{
+ color:#166534!important;
+ background:#dcfce7!important;
+ border-color:#16a34a!important;
+}
+html[data-theme="light"] #cya-wa-message-center .cya-wa-part.active{
+ color:#854d0e!important;
+ background:#fef3c7!important;
+ border-color:#b7791f!important;
+}
+html[data-theme="light"] #cya-wa-message-center .cya-wa-eyebrow,
+html[data-theme="light"] #cya-wa-message-center .cya-wa-selected-note strong{
+ color:#854d0e!important;
+}
+html[data-theme="light"] #cya-wa-message-center .cya-wa-block textarea{
+ color:var(--text-primary)!important;
+ background:var(--bg-secondary)!important;
+}
+html[data-theme="light"] #modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading .cya-prospect-stage-step{
+ background:var(--bg-secondary)!important;
+ border-color:var(--border-strong)!important;
+ color:var(--text-secondary)!important;
+}
+html[data-theme="light"] #modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading .cya-prospect-stage-step.active{
+ background:#dcfce7!important;
+ border-color:#16a34a!important;
+ color:#166534!important;
+}
+html[data-theme="light"] #modal-lead #cya-hybrid-lead-root .cya-hybrid-lead-heading .cya-prospect-stage-step .cya-prospect-stage-label{
+ color:inherit!important;
+}
+html[data-theme="light"] #cya-wa-message-center .cya-wa-direct{
+ background:#15803d!important;
+ border-color:#15803d!important;
+}
+html[data-theme="light"] #cya-wa-message-center .cya-wa-direct:hover{
+ background:#166534!important;
+ border-color:#166534!important;
+}
