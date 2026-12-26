@@ -62,7 +62,16 @@ const count=key=>q(`[data-cya-drop-stage="${key}"] .lead-col-header>span:nth-chi
   assert.equal(q('#lead-causa-archivo').value,'no_quiso','The preselected reason can be changed');
   w.editingLeadId='manual';
   w.archivarLead();
-  assert.notEqual(q('#lead-causa-archivo').value,'aprobado_no_contesta','Do not default other stages to approved');
+  assert.equal(q('#lead-causa-archivo').value,'imss_activo','NSS review defaults to IMSS active');
+  assert.equal(lead.estado,'semanas','Opening archive does not alter the record');
+  lead.estado='sindos';w.archivarLead();
+  assert.equal(q('#lead-causa-archivo').value,'imss_activo','SINDOS review defaults to IMSS active');
+  lead.estado='archivado';lead.causaArchivoId='no_contesta';w.archivarLead();
+  assert.equal(q('#lead-causa-archivo').value,'no_contesta','Previously archived cause remains unchanged');
+  delete lead.causaArchivoId;lead.estado='semanas';
+  w.CA_ORG_ID='other';w.archivarLead();
+  assert.notEqual(q('#lead-causa-archivo').value,'imss_activo','Other organizations unchanged');
+  w.CA_ORG_ID='ca000000-0000-4000-8000-000000000001';
   q('#modal-archivar-lead').classList.remove('open');
   w.openModalLead('manual');await pause(40);
   q('#lead-notas').value='Borrador sin guardar';

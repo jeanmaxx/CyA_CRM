@@ -849,8 +849,10 @@ function archivarLead(){
   const elegRetiro=lead?.elegibilidad?.porServicio?.retiro_desempleo||lead?.elegibilidad||{};
   const fechaRetiro=elegRetiro.fechaRetiro||'';
   const requiereRecontacto=fechaRetiro&&fechaISOLocal(new Date())<sumarMesesISO(fechaRetiro,59);
+  const sugerirImss=cyaPriorizarEntradaAprobado()&&['semanas','sindos'].includes(lead?.estado)&&
+    (!lead.servicio||lead.servicio==='retiro_desempleo')&&!lead.causaArchivoId&&!lead.causaArchivo;
   const causaActual=cyaPriorizarEntradaAprobado()&&lead?.estado==='aprobado'?'aprobado_no_contesta':
-    requiereRecontacto?'retiro_menos_5':causaArchivoCodigo(lead);
+    requiereRecontacto?'retiro_menos_5':sugerirImss?'imss_activo':causaArchivoCodigo(lead);
   const titulo=document.getElementById('modal-archivar-lead-title');
   if(titulo) titulo.textContent=lead?.estado==='archivado'?'Cambiar causa de archivo':'Archivar prospecto';
   const btnConfirmar=document.getElementById('lead-confirmar-archivo-btn');
