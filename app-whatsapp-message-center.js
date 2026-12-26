@@ -466,11 +466,21 @@
     renderSelectedGroup();
   };
 
+  // The questionnaire is CyA's usual first response for IMSS; the
+  // verified-status message remains available, without changing any record.
+  function defaultMessageIndex(){
+    if(isCasillas()&&messageContactType==='lead'&&currentGroupKey==='imss_activo'){
+      const index=currentTemplates().findIndex(template=>template.id==='pl_wa_imss_cuestionario');
+      if(index>=0)return index;
+    }
+    return 0;
+  }
+
   function selectGroup(key){
     if(!availableGroups().some(g=>g.key===key))return;
     saveMessageDraft();
     currentGroupKey=key;
-    currentMessageIndex=0;
+    currentMessageIndex=defaultMessageIndex();
     selectionSuggested=false;
     renderGroupButtons();
     renderSelectedGroup();
@@ -484,7 +494,7 @@
     const validGroup=availableGroups().some(g=>g.key===groupKey);
     selectionSuggested=!validGroup;
     currentGroupKey=validGroup?groupKey:(type==='client'?recommendedClientGroup(contact):recommendedGroup(contact));
-    currentMessageIndex=0;
+    currentMessageIndex=defaultMessageIndex();
     if(archivedMessageMode&&type==='lead'&&currentGroupKey==='retiro_5'&&contact.causaArchivoId==='retiro_5_cuestionario'){
       const questionnaireIndex=currentTemplates().findIndex(template=>template.id==='pl_wa_retiro_5_cuestionario');
       if(questionnaireIndex>=0)currentMessageIndex=questionnaireIndex;
