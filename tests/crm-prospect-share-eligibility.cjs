@@ -107,5 +107,57 @@ share.open();
 assert.equal(share.snapshot().amount,35193,'Confirmed manually consulted amount remains intact');
 assert.equal(d.getElementById('cya-share-net').textContent,'$25,193.00');
 assert.equal(opens,4,'Neither refreshed preview sends WhatsApp');
-dom.window.close();
+// Simulate the same data URL produced by the real canvas, and the APK's
+// existing native bridge. No prospect data is saved or sent.
+(async()=>{
+ const dataUrl='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2S8AAAAASUVORK5CYII=';
+ w.Image=class {constructor(){this.naturalWidth=170;this.naturalHeight=126;this.complete=true}};
+ const drawn=[];
+ w.HTMLCanvasElement.prototype.getContext=()=>({fillRect(){},fillText(t){drawn.push(t)},measureText(t){return {width:t.length*10}},drawImage(){}});
+ w.HTMLCanvasElement.prototype.toDataURL=(type)=>{assert.equal(type,'image/png');return dataUrl};
+ const downloads=[],nativeCalls=[];
+ w.HTMLAnchorElement.prototype.click=function(){downloads.push({name:this.download,href:this.href})};
+ const feedback=d.getElementById('cya-share-feedback');
+ const button=d.getElementById('cya-share-png');
+ const fileName='CYA_Elegibilidad_LEOBARDO_NIETO_CERVANTES.png';
+ let saveResult={saved:true,location:'Downloads/CyA CRM/'+fileName};
+ w.Capacitor={isNativePlatform:()=>true,getPlatform:()=>'android',registerPlugin(name){
+  assert.equal(name,'CyaMobile');
+  return {saveBase64File:async args=>{nativeCalls.push(args);return saveResult}};
+ }};
+ await share.downloadPNG();
+ assert.equal(nativeCalls.length,1);assert.equal(nativeCalls[0].mimeType,'image/png');
+ assert.equal(nativeCalls[0].fileName,fileName);assert.equal(nativeCalls[0].dataUrl,dataUrl);
+ assert.match(feedback.textContent,/Ficha PNG guardada en Downloads/);
+ assert.equal(downloads.length,0,'Webview never tries DownloadManager with data URL');
+ assert.equal(button.disabled,false);
+
+ // The exact follow-up card branch from the reported screenshot.
+ share.close();
+ d.getElementById('lead-el-retiro').value='si';
+ w.store.leads[0].elegibilidad={retiro5:'si',fechaRetiro:'2022-01-03'};
+ w.store.leads[0].fechaUltimoRetiro='2022-01-03';
+ w.store.leads[0].fechaRecontacto='2027-01-03';
+ share.open();assert.equal(share.snapshot().pendingRetiro5,true);
+ await share.downloadPNG();assert.equal(nativeCalls.length,2);
+ assert(drawn.includes('PRÓXIMA FECHA DE REVISIÓN'),'Follow-up branch draws the review card');
+ assert.equal(downloads.length,0);assert.match(feedback.textContent,/Ficha PNG guardada/);
+
+ saveResult={saved:false};w.console.error=()=>{};
+ await share.downloadPNG();assert.match(feedback.textContent,/No se pudo guardar/);
+ assert.equal(downloads.length,0);assert.equal(button.disabled,false);
+ saveResult={cancelled:true};
+ await share.downloadPNG();assert.match(feedback.textContent,/cancelada/);
+ assert.equal(downloads.length,0);
+ w.Capacitor={isNativePlatform:()=>true,registerPlugin:()=>({})};
+ await share.downloadPNG();assert.match(feedback.textContent,/Actualiza la APK/);
+ assert.equal(downloads.length,0);
+
+ delete w.Capacitor;
+ await share.downloadPNG();assert.deepEqual(downloads,[{name:fileName,href:dataUrl}]);
+ assert.match(feedback.textContent,/Descarga del PNG solicitada/);
+ assert.equal(opens,4,'Export never sends WhatsApp or opens another window');
+ dom.window.close();
+ console.log('PASS eligibility and follow-up PNG native save, failure/cancel, and browser download');
+})().catch(error=>{console.error(error);process.exitCode=1});
 console.log('PASS sharing eligibility snapshot, 30% fee cap, net, editable message, collaborator WhatsApp and parent close isolation');

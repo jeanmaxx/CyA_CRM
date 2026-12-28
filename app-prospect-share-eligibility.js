@@ -415,21 +415,49 @@ function drawCanvas(d,logo){
  drawBreakdown(855);
  return c;
 }
+function nativePngTarget(){
+ const cap=window.Capacitor;
+ const native=Boolean(cap&&(cap.isNativePlatform?.()||cap.getPlatform?.()==='android'))
+  ||Boolean(new URLSearchParams(location.search).get('native')?.startsWith('android'));
+ if(!native)return {native:false};
+ return {native:true,mobile:cap?.registerPlugin?.('CyaMobile')||cap?.Plugins?.CyaMobile};
+}
 async function downloadPNG(){
  const d=state.data;if(!d)return;
- const button=$('cya-share-png');if(button)button.disabled=true;
+ const button=$('cya-share-png');if(button?.disabled)return;
+ if(button)button.disabled=true;
+ const feedback=$('cya-share-feedback');
+ const stillOpen=()=>state.data===d&&$('cya-share-eligibility-dialog')?.hidden===false;
+ let rendered=false;
  try{
-  $('cya-share-feedback').textContent='Preparando ficha con logotipo institucional…';
+  feedback.textContent='Preparando ficha con logotipo institucional…';
   const logo=await loadBrandLogo();
+  if(!stillOpen())return;
   const canvas=drawCanvas(d,logo);
+  const fileName='CYA_Elegibilidad_'+d.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'_')+'.png';
+  const dataUrl=canvas.toDataURL('image/png');
+  if(!dataUrl.startsWith('data:image/png;base64,'))throw Error('PNG inválido');
+  rendered=true;
+  const {native,mobile}=nativePngTarget();
+  if(native){
+   // A WebView data: URL is not a downloadable HTTP URL. Use the installed
+   // Android file bridge, which writes to MediaStore (Downloads/CyA CRM).
+   if(typeof mobile?.saveBase64File!=='function')throw Error('Guardado nativo no disponible');
+   const result=await mobile.saveBase64File({dataUrl,fileName,mimeType:'image/png'});
+   if(!stillOpen())return;
+   if(result?.cancelled){feedback.textContent='Descarga cancelada.';return;}
+   if(result?.saved!==true)throw Error('Android no confirmó el guardado');
+   feedback.textContent='Ficha PNG guardada en '+(result.location||'Descargas / CyA CRM')+'. Adjunta el archivo en WhatsApp.';
+   return;
+  }
   const link=document.createElement('a');
-  link.download='CYA_Elegibilidad_'+d.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'_')+'.png';
-  link.href=canvas.toDataURL('image/png');
+  link.download=fileName;
+  link.href=dataUrl;
   document.body.appendChild(link);link.click();link.remove();
-  $('cya-share-feedback').textContent='Ficha PNG generada. Adjunta el archivo en WhatsApp.';
+  feedback.textContent='Descarga del PNG solicitada. Revisa Descargas para adjuntarlo en WhatsApp.';
  }catch(e){
   console.error('PNG de elegibilidad',e);
-  $('cya-share-feedback').textContent='No se pudo generar el PNG con el logotipo. Verifica la conexión e inténtalo nuevamente.';
+  if(stillOpen())feedback.textContent=rendered?'No se pudo guardar el PNG. Actualiza la APK o abre el CRM en Chrome e inténtalo nuevamente.':'No se pudo generar el PNG con el logotipo. Verifica la conexión e inténtalo nuevamente.';
  }finally{if(button)button.disabled=false;}
 }
 window.cyaAbrirCompartirElegibilidad=open;
