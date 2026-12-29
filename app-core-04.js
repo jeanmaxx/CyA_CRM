@@ -880,7 +880,7 @@ function colaboradorDeCliente(cliente){
 // solo aplica a importes automáticos a menos de $10 del total exacto esperado.
 function comisionCompartidaPorConciliar(cliente){
   const colaborador=colaboradorDeCliente(cliente);
-  if(cliente?.crmReasignacionComercial===true||cliente?.finanzasUnificadasV1===true||cliente?.tarifaComisionesVersion==='2026-11'||!colaborador||cliente?.comisionManual===true) return null;
+  if(cliente?.crmReasignacionComercial===true||cliente?.finanzasUnificadasV1===true||['2026-11','2026-12'].includes(cliente?.tarifaComisionesVersion)||!colaborador||cliente?.comisionManual===true) return null;
   const porcentaje=porcentajeComisionColaborador(cliente,colaborador);
   if(porcentaje<=0||porcentaje>=1) return null;
   const actual=tieneMontoFinanciero(cliente?.comision)?Number(cliente.comision):Number(cliente?.comisionCalc||0);
@@ -916,6 +916,8 @@ function calcComision(monto, servicioId, advisorId, cliente=null){
   if(!monto||monto<=0) return {honorarios:0,comision:0};
   // Tarifa nueva exclusivamente para expedientes creados desde noviembre de 2026.
   // La tarifa de expedientes anteriores y los demás servicios no se recalculan.
+  if(servicioId==='retiro_desempleo'&&cliente?.tarifaComisionesVersion==='2026-12'&&Number(monto)===37200)
+    return {honorarios:10000,comision:4000};
   if(servicioId==='retiro_desempleo'&&cliente?.tarifaComisionesVersion==='2026-11'){
     // Calcular en centavos enteros para evitar errores de redondeo con .005.
     const centavosHonorarios=monto>=35193?1000000:Math.round(monto*25);
@@ -960,9 +962,11 @@ function previewCalculo(){
   if(!preview) return;
   if(!monto){ preview.classList.remove('show'); return; }
   const clienteEditado=editingId?store.clientes.find(c=>c.id===editingId):null;
-  const nuevaTarifa=!editingId&&svcId==='retiro_desempleo'&&tarifaEquipoEmmanuel(asesorTarifaAltaActual());
-  const tarifaActiva=svcId==='retiro_desempleo'&&(nuevaTarifa||clienteEditado?.tarifaComisionesVersion==='2026-11');
-  const contexto=clienteEditado||(nuevaTarifa?{tarifaComisionesVersion:'2026-11'}:null);
+  const rate=!editingId&&typeof cyaContractDecemberRate==='function'?cyaContractDecemberRate({servicio:svcId}):null;
+  const nuevoEstandar=!!rate&&monto===rate.withdrawal;
+  const nuevaTarifa=!editingId&&svcId==='retiro_desempleo'&&(nuevoEstandar||tarifaEquipoEmmanuel(asesorTarifaAltaActual()));
+  const tarifaActiva=svcId==='retiro_desempleo'&&(nuevaTarifa||['2026-11','2026-12'].includes(clienteEditado?.tarifaComisionesVersion));
+  const contexto=clienteEditado||(nuevaTarifa?{tarifaComisionesVersion:nuevoEstandar?'2026-12':'2026-11'}:null);
   const calc=calcComision(monto,svcId,clienteEditado?.asesorId||asesorTarifaAltaActual(),contexto);
   const conColaborador=Boolean(document.getElementById('fc-colaborador')?.value);
   const colField=document.getElementById('fc-col-comision');

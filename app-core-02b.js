@@ -490,6 +490,8 @@ async function guardarCliente(){
     confirmacionAvance=await confirmarFirmaCliente({nombre},false);if(!confirmacionAvance)return;
   }
   const asesorCalculoId=commercial?commercial.advisorId:(oldCliente?.asesorId||leadOrigenConversion?.asesorId||asesorDestinoVista());
+  const nuevaTarifaContrato=!oldCliente&&typeof cyaContractDecemberRate==='function'?cyaContractDecemberRate({servicio:svc}):null;
+  const esNuevoEstandar=!!nuevaTarifaContrato&&Number(montoFin)===nuevaTarifaContrato.withdrawal;
   const cliente={...JSON.parse(JSON.stringify(oldCliente||{})),
     ...fechasReales,afore:getVal('fc-afore'),
     nombre,telefono:tel,email:getVal('fc-email'),ciudad:getVal('fc-ciudad'),
@@ -512,7 +514,7 @@ async function guardarCliente(){
     honorarios:honorariosFin===''?'':Number(honorariosFin),
     comision:comisionFin===''?'':Number(comisionFin),
     finanzasConfiguradas:editingId?true:[montoFin,honorariosFin,comisionFin].some(v=>v!==''),
-    tarifaComisionesVersion:oldCliente?.tarifaComisionesVersion||(!oldCliente&&svc==='retiro_desempleo'&&tarifaEquipoEmmanuel(asesorCalculoId)?'2026-11':undefined),
+    tarifaComisionesVersion:oldCliente?.tarifaComisionesVersion||(esNuevoEstandar?'2026-12':(!oldCliente&&svc==='retiro_desempleo'&&tarifaEquipoEmmanuel(asesorCalculoId)?'2026-11':undefined)),
   };
   // La nueva tarifa se asigna al crear el cliente; nunca se migra un expediente anterior.
   const calc=calcComision(Number(cliente.montoAfore)||0, cliente.servicio, asesorCalculoId,cliente);

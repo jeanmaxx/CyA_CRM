@@ -344,12 +344,15 @@ function onServicioChange(existingDocs){
     const clienteEditado=editingId?store.clientes.find(c=>c.id===editingId):null;
     // Los importes automáticos solo se cargan en altas nuevas. En edición
     // nunca reemplazar los importes históricos de clientes ya registrados.
-    if(!clienteEditado&&!getVal('fc-monto'))setVal('fc-monto',tarifaEquipoEmmanuel(asesorTarifaAltaActual())?35193:35190);
+    if(!clienteEditado&&!getVal('fc-monto')){
+      const rate=typeof cyaContractDecemberRate==='function'?cyaContractDecemberRate({servicio:svc}):null;
+      setVal('fc-monto',rate?.withdrawal??(tarifaEquipoEmmanuel(asesorTarifaAltaActual())?35193:35190));
+    }
     previewCalculo();
   } else if(svc==='correccion_imss'){
     // La corrección ante IMSS se cotiza al concluir; retirar únicamente valores automáticos heredados de Retiro.
     if(!editingId){
-      if(['35190','35193'].includes(String(getVal('fc-monto'))))setVal('fc-monto','');
+      if(['35190','35193','37200'].includes(String(getVal('fc-monto'))))setVal('fc-monto','');
       if(!document.getElementById('fc-honorarios')?.dataset.cyaManual)setVal('fc-honorarios','');
       if(!document.getElementById('fc-comision')?.dataset.cyaManual)setVal('fc-comision','');
     }

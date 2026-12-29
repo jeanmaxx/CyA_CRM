@@ -104,11 +104,16 @@
     }
 
     function newTariffClient(client){
-      return client?.tarifaComisionesVersion==='2026-11'||(!client&&!editingId&&document.getElementById('fc-servicio')?.value==='retiro_desempleo'&&tarifaEquipoEmmanuel(asesorTarifaAltaActual()));
+      const service=document.getElementById('fc-servicio')?.value;
+      const rate=!client&&!editingId&&typeof cyaContractDecemberRate==='function'?cyaContractDecemberRate({servicio:service}):null;
+      const standard=!!rate&&money(document.getElementById('fc-monto')?.value)===rate.withdrawal;
+      return ['2026-11','2026-12'].includes(client?.tarifaComisionesVersion)||(!client&&!editingId&&service==='retiro_desempleo'&&(standard||tarifaEquipoEmmanuel(asesorTarifaAltaActual())));
     }
 
     function suggestedCollaboratorCommission(){
-      const amount=money(document.getElementById('fc-monto')?.value)||35193;
+      const rate=!editingId&&typeof cyaContractDecemberRate==='function'?cyaContractDecemberRate({servicio:'retiro_desempleo'}):null;
+      const amount=money(document.getElementById('fc-monto')?.value)||rate?.withdrawal||35193;
+      if(rate&&amount===rate.withdrawal)return redondearMoneda(rate.commission/2);
       const estimate=calcComision(amount,'retiro_desempleo',null,{tarifaComisionesVersion:'2026-11'});
       return amount>=35193?2000:redondearMoneda(estimate.comision/2);
     }
