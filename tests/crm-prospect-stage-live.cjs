@@ -69,6 +69,24 @@ const count=key=>q(`[data-cya-drop-stage="${key}"] .lead-col-header>span:nth-chi
   lead.estado='archivado';lead.causaArchivoId='no_contesta';w.archivarLead();
   assert.equal(q('#lead-causa-archivo').value,'no_contesta','Previously archived cause remains unchanged');
   delete lead.causaArchivoId;lead.estado='semanas';
+  // Exact Meta response shape reported by the advisor: unknown IMSS, recent
+  // withdrawal, unknown weeks. Retain the questionnaire-specific reason.
+  w.editingLeadId='meta';
+  meta.metaLead.answers={imss_status_declared:'no_estoy_seguro_necesito_que_lo_revisen',
+    previous_withdrawal_declared:'sí,_hace_menos_de_5_años.',weeks_declared:'no_estoy_seguro_prefiero_que_lo_revisen'};
+  assert.equal(w.cyaMetaQualification(meta).recent,true);
+  for(const stage of ['semanas','sindos']){
+    meta.estado=stage;w.archivarLead();
+    assert.equal(q('#lead-causa-archivo').value,'retiro_5_cuestionario');
+    assert.equal(meta.estado,stage,'Opening the modal does not archive');
+  }
+  meta.elegibilidad={fechaRetiro:'2026-01-10'};w.archivarLead();
+  assert.equal(q('#lead-causa-archivo').value,'retiro_menos_5','Verified recent date still wins');
+  delete meta.elegibilidad;meta.causaArchivoId='no_contesta';w.archivarLead();
+  assert.equal(q('#lead-causa-archivo').value,'no_contesta','Saved reason remains');
+  delete meta.causaArchivoId;meta.metaLead.answers.imss_status_declared='opcion_b_si_estoy_cotizando';w.archivarLead();
+  assert.equal(q('#lead-causa-archivo').value,'imss_activo','Active IMSS classification still wins if both are declared');
+  meta.metaLead.answers={};meta.estado='semanas';w.editingLeadId='manual';
   w.CA_ORG_ID='other';w.archivarLead();
   assert.notEqual(q('#lead-causa-archivo').value,'imss_activo','Other organizations unchanged');
   w.CA_ORG_ID='ca000000-0000-4000-8000-000000000001';

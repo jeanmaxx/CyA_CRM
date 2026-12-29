@@ -851,8 +851,14 @@ function archivarLead(){
   const requiereRecontacto=fechaRetiro&&fechaISOLocal(new Date())<sumarMesesISO(fechaRetiro,59);
   const sugerirImss=cyaPriorizarEntradaAprobado()&&['semanas','sindos'].includes(lead?.estado)&&
     (!lead.servicio||lead.servicio==='retiro_desempleo')&&!lead.causaArchivoId&&!lead.causaArchivo;
+  // Use the same declared classification shown on the Meta card. A known
+  // withdrawal date still takes precedence; the questionnaire alone must
+  // never imply that we verified the date or create a recontact reminder.
+  const sugerirRetiroCuestionario=cyaPriorizarEntradaAprobado()&&lead&&lead.estado!=='archivado'&&
+    (!lead.servicio||lead.servicio==='retiro_desempleo')&&!lead.causaArchivoId&&!lead.causaArchivo&&
+    !fechaRetiro&&!lead.fechaUltimoRetiro&&window.cyaMetaQualification?.(lead)?.recent===true;
   const causaActual=cyaPriorizarEntradaAprobado()&&lead?.estado==='aprobado'?'aprobado_no_contesta':
-    requiereRecontacto?'retiro_menos_5':sugerirImss?'imss_activo':causaArchivoCodigo(lead);
+    requiereRecontacto?'retiro_menos_5':sugerirRetiroCuestionario?'retiro_5_cuestionario':sugerirImss?'imss_activo':causaArchivoCodigo(lead);
   const titulo=document.getElementById('modal-archivar-lead-title');
   if(titulo) titulo.textContent=lead?.estado==='archivado'?'Cambiar causa de archivo':'Archivar prospecto';
   const btnConfirmar=document.getElementById('lead-confirmar-archivo-btn');
