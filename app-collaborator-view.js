@@ -136,7 +136,7 @@
 (function loadWorkflowContinuity(){
   if(document.querySelector('script[data-cya-workflow-continuity]'))return;
   const script=document.createElement('script');
-  script.src='/app-workflow-continuity.js?v=20261015-commission1';
+  script.src='/app-workflow-continuity.js?v=20261229-recontact-rate';
   script.async=false;
   script.dataset.cyaWorkflowContinuity='1';
   document.head.appendChild(script);
