@@ -149,7 +149,7 @@
      :['montoRetiro','honorarios']):Object.keys(fields).filter(k=>k!=='colPct'||c.colaboradorId);
    const dlg=w.document.createElement('dialog');if(typeof dlg.showModal!=='function')return;
    modal=dlg;dlg.className='card';
-   dlg.style.cssText='width:min(690px,calc(100% - 24px));padding:18px;max-height:90vh;overflow:auto;background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border)';
+   dlg.style.cssText='position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(690px,calc(100% - 24px));max-width:none;height:fit-content;padding:18px;max-height:90vh;max-height:90dvh;overflow:auto;background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border)';
    dlg.setAttribute('aria-labelledby','cya-fr-title');
    dlg.innerHTML='<form><h2 class="section-title" id="cya-fr-title">Registro financiero · '+esc(c.nombre||'Cliente')+'</h2>'+summary(c)+
      '<p class="section-sub">Un cambio actualizará el expediente, la comparación, Finanzas, comisiones y los importes de documentos nuevos. No se modifica el historial de contratos ni se registra un pago.</p>'+
@@ -158,6 +158,8 @@
        '</span><input class="form-input" type="number" step="0.01" min="0" max="'+fields[k].max+'" data-financial-key="'+k+'"'+(contract?.confirmOnly?' readonly':'')+' value="'+esc(contract?.draft?.[k]??f[k])+'"></label>').join('')+'</div>'+
      '<label class="form-group"><span class="form-label">Motivo de la modificación</span><input class="form-input" data-reason minlength="5" maxlength="300" required></label>'+
      '<p role="status"></p><div class="btn-row"><button class="btn" type="button" data-cancel>Cancelar</button> <button class="btn btn-primary" type="submit">Revisar cambios</button></div></form>';
+   // An automatic update already has a concrete audit reason; keep it editable.
+   if(contract?.defaultReason)dlg.querySelector('[data-reason]').value=contract.defaultReason;
    const form=dlg.querySelector('form'),status=dlg.querySelector('[role=status]'),
      cancel=dlg.querySelector('[data-cancel]'),submit=dlg.querySelector('[type=submit]');
    let saving=false;const close=()=>{if(saving)return;dlg.remove();if(modal===dlg)modal=null;};

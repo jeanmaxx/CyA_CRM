@@ -154,15 +154,15 @@ function cyaContractFinancialDraft(){
     draft.comision=rule.commission;
     if(c.colaboradorId&&!tieneMontoFinanciero(c.colPct))draft.colPct=rule.collaboratorPct;
   }
-  return {c,draft,includeSplit};
+  return {c,draft,includeSplit,defaultReason:legacyAutomatic?'Actualización de importes anteriores a la referencia vigente desde el 18/12/2026.':''};
 }
 function cyaContractSaveAmounts(){
   try{
     cyaContractValidateMode();
     const pending=cyaContractFinancialDraft();
     if(!pending||(!Object.keys(pending.draft).length&&!pending.includeSplit)){showToast('No hay cambios de importe que guardar','info');return;}
-    const {c,draft,includeSplit}=pending, target=document.getElementById('ct-monto');
-    window.CyaClientFinancialRecord.open(c.id,{draft,includeSplit,confirmOnly:cyaContractMode()==='porcentaje',onApplied:(next)=>{
+    const {c,draft,includeSplit,defaultReason}=pending, target=document.getElementById('ct-monto');
+    window.CyaClientFinancialRecord.open(c.id,{draft,includeSplit,defaultReason,confirmOnly:cyaContractMode()==='porcentaje',onApplied:(next)=>{
       if(selectedClienteId!==next.id||!target?.isConnected)return;
       const f=window.CyaClientFinancialRecord.read(next);
       setVal('ct-monto',f.montoRetiro??'');setVal('ct-honorarios',f.honorarios??'');
