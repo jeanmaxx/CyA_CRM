@@ -168,6 +168,61 @@ async function test(){
     '{"montoRetiro":37200,"honorarios":10000,"comision":4200,"colPct":45}');
   assert.equal(run("store.clientes.find(c=>c.id==='december').estadoPago"),undefined);
   assert.equal(run("Object.keys(cyaContractFinancialDraft().draft).length"),0);
+  // Regression: a lead converted before the deployment is already in Clients,
+  // with the old automatic reference and commission but has no issued contract.
+  run(`
+    const recontactClient={...baseRateFixture,id:'recontact-old',nombre:'Primer contrato de prueba',
+      asesorId:sesionActiva.id,colaboradorId:'collaborator',etapa:'generando_contrato',
+      montoAfore:35193,honorarios:10000,honorariosCalc:10000,comision:5000,comisionCalc:5000,
+      colPct:40,colComision:2000,comisionManual:false,finanzasConfiguradas:true,
+      tarifaComisionesVersion:'2026-11',estadoPago:'Pendiente',
+      historial:[{tipo:'registro'},{tipo:'registro'},{tipo:'fecha'}],
+      prospectoOrigen:{archivoTipo:'temporal',recontactar:true,simulacionComercial:{fuenteRetiro:'afore',retiroVerificado:false,sinSaldoAforeConfirmado:false}}};
+    store.clientes.push(recontactClient);syncVersions.clients[recontactClient.id]='vOld';
+    syncBaseline.clients[recontactClient.id]={id:recontactClient.id};
+    openPerfil(recontactClient.id);
+  `);
+  const make=[...d.querySelectorAll('#modal-perfil button')].find(b=>/Generar nuevo contrato/.test(b.textContent));
+  assert(make,'The actual client entry point exists');
+  const writesBefore=run('rpcWrites.length');
+  make.click();await new Promise(r=>w.setTimeout(r,220));
+  assert.equal(d.querySelector('#ct-monto').value,'37200');
+  assert.equal(d.querySelector('#ct-honorarios').value,'10000');
+  assert.equal(run('recontactClient.montoAfore'),35193,'Selecting the client never writes');
+  assert.equal(run('rpcWrites.length'),writesBefore);
+  assert.equal(run("JSON.stringify(cyaContractFinancialDraft().draft)"),
+    '{"montoRetiro":37200,"comision":4000,"colPct":50}');
+  run("setVal('ct-monto',28000);cyaContractSync('monto')");
+  assert.equal(run("JSON.stringify(cyaContractFinancialDraft().draft)"),'{"montoRetiro":28000}','Manual quote does not force commission');
+  run("setVal('ct-monto',37200);cyaContractSync('monto')");
+  await run("generarContrato()");
+  const oldDlg=d.querySelector('dialog');
+  assert.equal(oldDlg.querySelector('[data-financial-key=montoRetiro]').value,'37200');
+  assert.equal(oldDlg.querySelector('[data-financial-key=comision]').value,'4000');
+  assert.equal(oldDlg.querySelector('[data-financial-key=colPct]').value,'50');
+  oldDlg.querySelector('[data-cancel]').click();
+  assert.equal(run('rpcWrites.length'),writesBefore,'Cancel before save never writes');
+  // Each protected scenario keeps the existing amount.
+  for(const variant of [
+    "{contratoFirmado:true}","{historialContratos:[{id:'issued'}]}","{comisionManual:true}",
+    "{finanzasUnificadasV1:true}","{colComision:1500}","{estadoPago:'Cobrado'}",
+    "{historial:[{tipo:'registro'},{tipo:'finanzas'}]}",
+    "{prospectoOrigen:{simulacionComercial:{retiroVerificado:true,retiroMontoVerificado:35193}}}",
+    "{prospectoOrigen:{simulacionComercial:{sinSaldoAforeConfirmado:true}}}",
+    "{montoAfore:28000}"
+  ]){
+    run("store.clientes[store.clientes.length-1]={...recontactClient,..."+variant+"}; seleccionarClienteAuto('recontact-old','Primer contrato de prueba')");
+    assert.equal(d.querySelector('#ct-monto').value,variant.includes('28000')?'28000':'35193',variant);
+  }
+  run("store.clientes[store.clientes.length-1]=recontactClient; seleccionarClienteAuto('recontact-old','Primer contrato de prueba'); cyaContractSaveAmounts()");
+  const correctedDialog=d.querySelector('dialog');
+  correctedDialog.querySelector('[data-reason]').value='Actualizar referencia vigente antes de primer contrato';
+  correctedDialog.querySelector('form').dispatchEvent(new w.Event('submit',{cancelable:true}));
+  await new Promise(r=>w.setTimeout(r,0));
+  assert.equal(d.querySelector('dialog'),null);
+  assert.equal(run("JSON.stringify(rpcWrites.at(-1).p_changes)"),'{"montoRetiro":37200,"comision":4000,"colPct":50}');
+  assert.equal(run("store.clientes.find(c=>c.id==='recontact-old').montoAfore"),37200);
+  assert.equal(run("Object.keys(cyaContractFinancialDraft().draft).length"),0);
   console.log('PASS stage 5 native surfaces: Finance, client comparison, new contract values and immutable paid controls');
  }finally{dom.window.close();}
 }

@@ -34,6 +34,26 @@ function cyaContractDecemberRate(c,createdAt=new Date()){
   const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Mexico_City'}).format(createdAt);
   return date>=CYA_CONTRACT_DECEMBER.since?CYA_CONTRACT_DECEMBER:null;
 }
+// Older automatic registrations may still carry November's standard amounts.
+ // Offer the current standard only for an unissued first contract with no recorded
+ // financial edit, verified quotation, or customized split. Never write on selection.
+function cyaContractLegacyAutomaticRate(c,record,createdAt=new Date()){
+  const rule=cyaContractDecemberRate(c,createdAt);
+  if(!rule||!record||c.etapa!=='generando_contrato'||c.finanzasUnificadasV1||c.comisionManual!==false||
+     c.tarifaComisionesVersion!=='2026-11'||c.contratoGenerado||c.contratoFirmado||
+     record.cobrado||record.montoRetiro!==CYA_CONTRACT_STANDARD.withdrawal||
+     record.honorarios!==CYA_CONTRACT_STANDARD.fee||record.comision!==5000||
+     Number(c.honorariosCalc)!==10000||Number(c.comisionCalc)!==5000||
+     tieneMontoFinanciero(c.maximoReferencia))return null;
+  if(!Array.isArray(c.historial)||!c.historial.length||
+     c.historial.some(h=>!['registro','fecha'].includes(h?.tipo)))return null;
+  const quote=c.prospectoOrigen?.simulacionComercial;
+  if(quote&&(quote.retiroVerificado===true||quote.sinSaldoAforeConfirmado===true||
+     tieneMontoFinanciero(quote.retiroMontoVerificado)||tieneMontoFinanciero(quote.retiroEstimado)))return null;
+  if(c.colaboradorId&&(record.colPct!==40||(tieneMontoFinanciero(c.colComision)&&Number(c.colComision)!==2000)))return null;
+  if(!c.colaboradorId&&tieneMontoFinanciero(c.colComision)&&Number(c.colComision)!==0)return null;
+  return rule;
+}
 let cyaContractSyncBusy=false;
 function cyaContractAmountNumber(id){const value=document.getElementById(id)?.value;return value===''||value==null?NaN:Number(value);}
 function cyaContractMode(){return getVal('ct-honorarios-modo')||'fijo';}
@@ -87,7 +107,8 @@ function cyaContractInitAmounts(c){
     const standard=shared?.enabled()?shared.read(c):null;
     const defaults=cyaContractDecemberRate(c)||CYA_CONTRACT_STANDARD;
     if(!shared?.enabled()||shared.allowed(c)&&!shared.blocked(c)){
-      if(!Number.isFinite(cyaContractAmountNumber('ct-monto')))setVal('ct-monto',standard?.montoRetiro??defaults.withdrawal);
+      if(cyaContractLegacyAutomaticRate(c,standard))setVal('ct-monto',defaults.withdrawal);
+      else if(!Number.isFinite(cyaContractAmountNumber('ct-monto')))setVal('ct-monto',standard?.montoRetiro??defaults.withdrawal);
       if(!Number.isFinite(cyaContractAmountNumber('ct-honorarios')))setVal('ct-honorarios',standard?.honorarios??defaults.fee);
     }
   }
@@ -122,9 +143,14 @@ function cyaContractFinancialDraft(){
   const rule=cyaContractMode()==='fijo'&&getVal('ct-servicio')==='retiro_desempleo'?cyaContractDecemberRate(c):null;
   // A flat collaborator amount from the old workflow is a saved override, too.
   const flatSaved=tieneMontoFinanciero(c.colComision);
-  const includeSplit=Boolean(rule&&!flatSaved);
   const fee=draft.honorarios??f.honorarios;
-  if(includeSplit&&f.comision===null&&fee!==null&&fee>=rule.commission){
+  const legacyAutomatic=Boolean(rule&&cyaContractLegacyAutomaticRate(c,f)&&
+    (draft.montoRetiro??f.montoRetiro)===rule.withdrawal&&fee===rule.fee);
+  const includeSplit=Boolean(rule&&(!flatSaved||legacyAutomatic));
+  if(legacyAutomatic){
+    draft.comision=rule.commission;
+    if(c.colaboradorId)draft.colPct=rule.collaboratorPct;
+  }else if(includeSplit&&f.comision===null&&fee!==null&&fee>=rule.commission){
     draft.comision=rule.commission;
     if(c.colaboradorId&&!tieneMontoFinanciero(c.colPct))draft.colPct=rule.collaboratorPct;
   }
@@ -158,7 +184,9 @@ function cyaContractFinancialControls(c){
     el.oninput=()=>cyaContractSync(kind);
   }
   target.innerHTML=editable?
-    '<p class="form-helper">Edita aquí el retiro y los honorarios. Guarda los cambios antes de generar el contrato.</p><button type="button" class="btn">Guardar importes</button>':
+    '<p class="form-helper">'+(cyaContractLegacyAutomaticRate(c,shared.read(c))?
+      'Referencia vigente sugerida para el primer contrato: $37,200. Revisa y guarda los importes antes de generar.':
+      'Edita aquí el retiro y los honorarios. Guarda los cambios antes de generar el contrato.')+'</p><button type="button" class="btn">Guardar importes</button>':
     '<p class="form-helper">Importes del expediente en solo lectura.</p>';
   const button=target.querySelector('button');if(button)button.onclick=cyaContractSaveAmounts;
   cyaContractSync('monto');
