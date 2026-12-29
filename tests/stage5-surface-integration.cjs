@@ -78,6 +78,7 @@ async function test(){
   await run("generarContrato()");
   const contractDialog=d.querySelector('dialog');
   assert.equal(contractDialog.querySelector('[data-financial-key=montoRetiro]').value,'29800.5');
+  assert.equal(contractDialog.querySelector('[data-reason]').value,'','Manual changes still request a reason');
   assert.equal(contractDialog.querySelector('[data-financial-key=honorarios]').value,'7200');
   assert.equal(run("wordContractCurrent"),null,'Unsaved changes cannot be emitted as a contract');
   contractDialog.querySelector('[data-reason]').value='Honorarios y retiro confirmados con el cliente';
@@ -216,12 +217,16 @@ async function test(){
   }
   run("store.clientes[store.clientes.length-1]=recontactClient; seleccionarClienteAuto('recontact-old','Primer contrato de prueba'); cyaContractSaveAmounts()");
   const correctedDialog=d.querySelector('dialog');
-  correctedDialog.querySelector('[data-reason]').value='Actualizar referencia vigente antes de primer contrato';
+  assert.equal(correctedDialog.style.position,'fixed');
+  assert.equal(correctedDialog.style.margin,'auto');
+  assert.match(correctedDialog.querySelector('[data-reason]').value,/referencia vigente desde el 18\/12\/2026/);
+  assert.equal(correctedDialog.querySelector('[data-reason]').readOnly,false);
   correctedDialog.querySelector('form').dispatchEvent(new w.Event('submit',{cancelable:true}));
   await new Promise(r=>w.setTimeout(r,0));
   assert.equal(d.querySelector('dialog'),null);
   assert.equal(run("JSON.stringify(rpcWrites.at(-1).p_changes)"),'{"montoRetiro":37200,"comision":4000,"colPct":50}');
   assert.equal(run("store.clientes.find(c=>c.id==='recontact-old').montoAfore"),37200);
+  assert.match(run('rpcWrites.at(-1).p_reason'),/referencia vigente desde el 18\/12\/2026/);
   assert.equal(run("Object.keys(cyaContractFinancialDraft().draft).length"),0);
   console.log('PASS stage 5 native surfaces: Finance, client comparison, new contract values and immutable paid controls');
  }finally{dom.window.close();}
